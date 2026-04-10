@@ -8,27 +8,38 @@ This is the canonical `tjj` punchlist.
    - Keep command modules thin and execution-only.
    - Push reusable behavior into domain services where it does not already live.
    - Keep renderers focused on user-facing result presentation.
+   - Current gap:
+     - command handlers still own too much orchestration, repo mutation, and stdout flow control
+     - we are not yet at top-tier Rust CLI quality standards
 
 2. Extend the new scripted smoke coverage as the CLI grows.
    - Keep `scripts/smoke_cli.sh` green.
    - Add new command flows there when lifecycle behavior expands.
 
-3. Finish the template command surface on top of the `clap` migration.
+3. Add Rust-native integration coverage for the core CLI lifecycle.
+   - Reduce dependence on shell-only substring assertions.
+   - Cover command results, exit codes, and file/runtime side effects from Rust tests.
+
+4. Polish the visible CLI contract.
+   - Replace provisional help text like `Rust CLI scaffold`.
+   - Tighten naming, help copy, and output consistency.
+
+5. Finish the template command surface on top of the `clap` migration.
    - Preserve the stdout/stderr contract:
      - stdout returns machine-consumable paths
      - stderr gives human guidance
    - Keep `--open` using `VISUAL` then `EDITOR`.
    - Preserve default-template inheritance for `task create`.
 
-4. Harden audit artifact verification and auditor integration.
+6. Harden audit artifact verification and auditor integration.
    - Keep `tjj` verifying signed artifacts only.
    - Rehearse the privileged auditor flow in a realistic repo setup.
 
-5. Polish watcher operations and deepen testbed rehearsal.
+7. Polish watcher operations and deepen testbed rehearsal.
    - Keep restore-after-write behavior predictable.
    - Rehearse stricter enforcement in the dedicated testbed before self-hosting.
 
-6. Add repo-local version-control discipline.
+8. Add repo-local version-control discipline.
    - Keep the `tjj` source under colocated `git` + `jj`.
    - Commit at meaningful boundaries.
    - Stop using adopter repos or symlinks as execution context for `tjj` development.
@@ -43,7 +54,6 @@ This is the canonical `tjj` punchlist.
 - `task cancel` exists with delete-vs-archive behavior and binding cleanup.
 - Default/local task-id allocation moved to `.tjj/runtime/ids/task.toml`.
 - The CLI has been split away from the previous monolithic `main.rs`.
-- Manual smoke checks now cover:
 - Repeatable scripted smoke coverage now exists in `scripts/smoke_cli.sh` for:
   - `template list|show|create`
   - `task create|start|status|cancel`
@@ -51,6 +61,7 @@ This is the canonical `tjj` punchlist.
   - `do --this`
   - `done`
   - `watch add|remove|start|status|stop`
+- The first post-`clap` command-boundary cleanup is underway in the `task` command path.
 
 ## Follow-On Work
 

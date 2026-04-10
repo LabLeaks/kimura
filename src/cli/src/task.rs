@@ -4,8 +4,27 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
+use crate::acceptance::close_task as evaluate_task_close;
+use crate::audit::create_audit_artifact;
 use crate::error::{Result, TaskStateError, TjjError};
-use crate::model::{CloseoutState, JjBinding, TaskContext, TaskFile, TjjConfig};
+use crate::lease::clear_lease_state;
+use crate::local::{clear_local_state, local_state_path};
+use crate::model::{
+    AuditResult, CancelResult, CloseResult, CloseoutState, JjBinding, TaskContext, TaskFile,
+    TjjConfig,
+};
+use crate::template::{default_template_path, resolve_template_ref};
+use crate::vcs::current_jj_change_id;
+use crate::workspace::{
+    read_workspace_task_id, workspace_state_path, write_workspace_task_id,
+};
+
+#[derive(Debug, Clone)]
+pub struct CreateTaskRequest {
+    pub title: String,
+    pub parent_task: String,
+    pub template_ref: Option<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -125,6 +144,200 @@ pub fn create_task_file(
         acceptance: Vec::new(),
         closeout: CloseoutState::default(),
     }
+}
+
+fn resolve_task_path(repo_root: &Path, task_id: &str) -> Result<PathBuf> {
+    let config = crate::config::load_repo_config(repo_root)?;
+    let tasks_dir = repo_root.join(&config.tasks_directory);
+    find_task_path_by_id(&tasks_dir, task_id)
+}
+
+fn clear_task_runtime_bindings(repo_root: &Path, task_id: &str) -> Result<Vec<String>> {
+    let workspaces_dir = repo_root.join(".tjj").join("workspaces");
+    let mut cleared = Vec::new();
+    let Ok(entries) = fs::read_dir(&workspaces_dir) else {
+        return Ok(cleared);
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("toml") {
+            continue;
+        }
+        let Some(workspace_name) = path.file_stem().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        if read_workspace_task_id(&path) != task_id {
+            continue;
+        }
+
+        write_workspace_task_id(&path, "")?;
+        clear_lease_state(&crate::lease::lease_state_path(repo_root, workspace_name))?;
+        clear_local_state(&local_state_path(repo_root, workspace_name))?;
+        cleared.push(workspace_name.to_string());
+    }
+
+    cleared.sort();
+    Ok(cleared)
+}
+
+pub fn create_task(
+    repo_root: &Path,
+    config: &TjjConfig,
+    workspace_name: &str,
+    request: &CreateTaskRequest,
+) -> Result<TaskFile> {
+    let tasks_dir = repo_root.join(&config.tasks_directory);
+    fs::create_dir_all(&tasks_dir).map_err(|source| TjjError::Io {
+        context: format!("creating {}", tasks_dir.display()),
+        source,
+    })?;
+
+    let task_id = next_task_id(repo_root, &tasks_dir)?;
+    let task_path = tasks_dir.join(format!("{task_id}.toml"));
+    let mut task = create_task_file(
+        task_path.clone(),
+        task_id,
+        request.title.clone(),
+        request.parent_task.clone(),
+        config,
+    );
+
+    let default_template = default_template_path(repo_root, config);
+    if default_template.exists() {
+        let template = parse_task_file(&default_template)?;
+        apply_template(&mut task, &template);
+    }
+    if let Some(template_ref) = &request.template_ref {
+        let path = resolve_template_ref(repo_root, config, template_ref);
+        if path != default_template {
+            let template = parse_task_file(&path)?;
+            apply_template(&mut task, &template);
+        }
+    }
+
+    write_task_file(&task)?;
+    if task.jj.workspace.is_empty() {
+        task.jj.workspace = workspace_name.to_string();
+    }
+    Ok(task)
+}
+
+pub fn start_task(
+    repo_root: &Path,
+    config: &TjjConfig,
+    workspace_name: &str,
+    task_id: &str,
+) -> Result<TaskFile> {
+    let tasks_dir = repo_root.join(&config.tasks_directory);
+    let task_path = find_task_path_by_id(&tasks_dir, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    task.jj.workspace = workspace_name.to_string();
+    task.jj.change_id = current_jj_change_id()?;
+    write_task_file(&task)?;
+    write_workspace_task_id(&workspace_state_path(repo_root, workspace_name), task_id)?;
+    Ok(task)
+}
+
+pub fn active_task(repo_root: &Path, workspace_name: &str) -> Result<Option<TaskFile>> {
+    let active_task_id = read_workspace_task_id(&workspace_state_path(repo_root, workspace_name));
+    if active_task_id.is_empty() {
+        return Ok(None);
+    }
+
+    let task_path = resolve_task_path(repo_root, &active_task_id).map_err(|error| match error {
+        TjjError::TaskState(TaskStateError::NotFound { .. }) => {
+            TaskStateError::WorkspaceTaskFileMissing {
+                task_id: active_task_id.clone(),
+            }
+            .into()
+        }
+        other => other,
+    })?;
+    parse_task_file(&task_path).map(Some)
+}
+
+pub fn load_task(repo_root: &Path, task_id: &str) -> Result<TaskFile> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    parse_task_file(&task_path)
+}
+
+pub fn close_existing_task(
+    repo_root: &Path,
+    config: &TjjConfig,
+    task_id: &str,
+    note: String,
+) -> Result<CloseResult> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    let result = evaluate_task_close(repo_root, config, &mut task, note)?;
+    write_task_file(&task)?;
+    Ok(result)
+}
+
+pub fn cancel_task(
+    repo_root: &Path,
+    config: &TjjConfig,
+    task_id: &str,
+    no_archive: bool,
+) -> Result<CancelResult> {
+    let tasks_dir = repo_root.join(&config.tasks_directory);
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    let cleared_workspaces = clear_task_runtime_bindings(repo_root, &task.id)?;
+
+    let has_history = task_has_execution_history(&task);
+    let deleted = no_archive || !has_history;
+    let archive_path = if deleted {
+        delete_task_file(&task_path)?;
+        None
+    } else {
+        Some(archive_task_file(&tasks_dir, &mut task)?)
+    };
+
+    Ok(CancelResult {
+        task_id: task.id.clone(),
+        deleted,
+        archived: archive_path.is_some(),
+        task_path,
+        archive_path,
+        cleared_workspaces,
+    })
+}
+
+pub fn audit_task(
+    repo_root: &Path,
+    config: &TjjConfig,
+    task_id: &str,
+    acceptance_id: &str,
+    verdict: &str,
+    summary: &str,
+    auditor_profile: Option<&str>,
+) -> Result<AuditResult> {
+    let task = load_task(repo_root, task_id)?;
+    let acceptance = task
+        .acceptance
+        .iter()
+        .find(|item| item.id == acceptance_id)
+        .ok_or_else(|| TaskStateError::AcceptanceNotFound {
+            acceptance_id: acceptance_id.to_string(),
+        })?;
+    if acceptance.item_type != "audited" {
+        return Err(TaskStateError::AcceptanceNotAudited {
+            acceptance_id: acceptance_id.to_string(),
+        }
+        .into());
+    }
+
+    create_audit_artifact(
+        repo_root,
+        config,
+        &task,
+        acceptance,
+        verdict,
+        summary,
+        auditor_profile,
+    )
 }
 
 pub fn task_has_execution_history(task: &TaskFile) -> bool {
