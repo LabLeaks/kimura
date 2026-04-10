@@ -1,0 +1,305 @@
+use crate::model::{AuditResult, CancelResult, CloseResult, TaskFile};
+
+pub fn render_execution_brief(task: &TaskFile) -> String {
+    let mut lines = vec![
+        "Execution brief".to_string(),
+        format!("Task: {} {}", task.id, task.title),
+        format!("Status: {}", task.status),
+        format!("Task file: {}", task.path.display()),
+        format!("Workspace: {}", task.jj.workspace),
+    ];
+    if !task.parent_task.is_empty() {
+        lines.push(format!("Parent task: {}", task.parent_task));
+    }
+    if !task.depends_on.is_empty() {
+        lines.push(format!("Depends on: {}", task.depends_on.join(", ")));
+    }
+    if !task.jj.change_id.is_empty() {
+        lines.push(format!("Change: {}", task.jj.change_id));
+    }
+    if !task.jj.bookmark.is_empty() {
+        lines.push(format!("Bookmark: {}", task.jj.bookmark));
+    }
+    lines.push(String::new());
+    lines.push("Description:".to_string());
+    if task.description.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        lines.push(format!("- {}", task.description));
+    }
+    lines.push("Planned work:".to_string());
+    if task.planned_work.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &task.planned_work {
+            lines.push(format!("- {item}"));
+        }
+    }
+    lines.push("Context refs:".to_string());
+    if task.context.refs.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &task.context.refs {
+            lines.push(format!("- {item}"));
+        }
+    }
+    lines.push("Context guidance:".to_string());
+    if task.context.guidance.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &task.context.guidance {
+            lines.push(format!("- {item}"));
+        }
+    }
+    lines.push("Acceptance:".to_string());
+    if task.acceptance.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &task.acceptance {
+            let mut detail = String::new();
+            if !item.command.is_empty() {
+                detail = format!(" command={}", item.command);
+            } else if !item.auditor_profile.is_empty() {
+                detail = format!(" auditor={}", item.auditor_profile);
+            }
+            lines.push(format!(
+                "- [{}] {}: {}{} status={}",
+                item.item_type, item.id, item.description, detail, item.status
+            ));
+        }
+    }
+    lines.join("\n")
+}
+
+pub fn render_task_status(task: &TaskFile) -> String {
+    let mut passed = 0usize;
+    let mut pending = 0usize;
+    let mut failed = 0usize;
+    for item in &task.acceptance {
+        match item.status.as_str() {
+            "passed" => passed += 1,
+            "failed" => failed += 1,
+            _ => pending += 1,
+        }
+    }
+
+    let mut lines = vec![
+        format!("Task: {} {}", task.id, task.title),
+        format!("Status: {}", task.status),
+        format!("Task file: {}", task.path.display()),
+        "JJ binding:".to_string(),
+        format!(
+            "- workspace: {}",
+            if task.jj.workspace.is_empty() {
+                "(unset)"
+            } else {
+                &task.jj.workspace
+            }
+        ),
+        format!(
+            "- change_id: {}",
+            if task.jj.change_id.is_empty() {
+                "(unset)"
+            } else {
+                &task.jj.change_id
+            }
+        ),
+        format!(
+            "- bookmark: {}",
+            if task.jj.bookmark.is_empty() {
+                "(unset)"
+            } else {
+                &task.jj.bookmark
+            }
+        ),
+    ];
+
+    if !task.parent_task.is_empty() {
+        lines.push(format!("Parent task: {}", task.parent_task));
+    }
+    if !task.depends_on.is_empty() {
+        lines.push(format!("Depends on: {}", task.depends_on.join(", ")));
+    }
+
+    lines.extend([
+        "Acceptance summary:".to_string(),
+        format!("- passed: {passed}"),
+        format!("- pending: {pending}"),
+        format!("- failed: {failed}"),
+    ]);
+
+    if pending > 0 || failed > 0 {
+        lines.push("Open acceptance items:".to_string());
+        for item in &task.acceptance {
+            if item.status != "passed" {
+                lines.push(format!(
+                    "- [{}] {}: {} ({})",
+                    item.item_type, item.id, item.description, item.status
+                ));
+            }
+        }
+    }
+
+    lines.join("\n")
+}
+
+pub fn render_task_show(task: &TaskFile) -> String {
+    let mut lines = vec![
+        format!("Task: {} {}", task.id, task.title),
+        format!("Status: {}", task.status),
+        format!("Task file: {}", task.path.display()),
+    ];
+
+    if !task.parent_task.is_empty() {
+        lines.push(format!("Parent task: {}", task.parent_task));
+    }
+    if !task.depends_on.is_empty() {
+        lines.push(format!("Depends on: {}", task.depends_on.join(", ")));
+    }
+
+    lines.push("Description:".to_string());
+    if task.description.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        lines.push(format!("- {}", task.description));
+    }
+
+    lines.push("Planned work:".to_string());
+    if task.planned_work.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &task.planned_work {
+            lines.push(format!("- {item}"));
+        }
+    }
+
+    lines.push("Context refs:".to_string());
+    if task.context.refs.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &task.context.refs {
+            lines.push(format!("- {item}"));
+        }
+    }
+
+    lines.push("Context guidance:".to_string());
+    if task.context.guidance.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &task.context.guidance {
+            lines.push(format!("- {item}"));
+        }
+    }
+
+    lines.push("JJ binding:".to_string());
+    lines.push(format!(
+        "- workspace: {}",
+        if task.jj.workspace.is_empty() {
+            "(unset)"
+        } else {
+            &task.jj.workspace
+        }
+    ));
+    lines.push(format!(
+        "- change_id: {}",
+        if task.jj.change_id.is_empty() {
+            "(unset)"
+        } else {
+            &task.jj.change_id
+        }
+    ));
+    lines.push(format!(
+        "- bookmark: {}",
+        if task.jj.bookmark.is_empty() {
+            "(unset)"
+        } else {
+            &task.jj.bookmark
+        }
+    ));
+
+    lines.push("Acceptance:".to_string());
+    if task.acceptance.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &task.acceptance {
+            let mut detail = String::new();
+            if !item.command.is_empty() {
+                detail = format!(" command={}", item.command);
+            } else if !item.auditor_profile.is_empty() {
+                detail = format!(" auditor={}", item.auditor_profile);
+            }
+            lines.push(format!(
+                "- [{}] {}: {}{} status={}",
+                item.item_type, item.id, item.description, detail, item.status
+            ));
+        }
+    }
+
+    lines.join("\n")
+}
+
+pub fn render_close_result(result: &CloseResult) -> String {
+    let mut lines = vec![
+        format!("Task close result: {}", result.task_id),
+        format!("Closed: {}", if result.closed { "yes" } else { "no" }),
+    ];
+
+    if !result.note.is_empty() {
+        lines.push(format!("Close note: {}", result.note));
+    }
+
+    lines.push("Programmatic acceptance:".to_string());
+    if result.passed_programmatic.is_empty() && result.failed_programmatic.is_empty() {
+        lines.push("- none".to_string());
+    } else {
+        for id in &result.passed_programmatic {
+            lines.push(format!("- passed: {id}"));
+        }
+        for id in &result.failed_programmatic {
+            lines.push(format!("- failed: {id}"));
+        }
+    }
+
+    if !result.pending_audited.is_empty() {
+        lines.push("Audited acceptance still required:".to_string());
+        for id in &result.pending_audited {
+            lines.push(format!("- {id}"));
+        }
+    }
+
+    lines.join("\n")
+}
+
+pub fn render_audit_result(result: &AuditResult) -> String {
+    [
+        format!("Task audit result: {}", result.task_id),
+        format!("Acceptance: {}", result.acceptance_id),
+        format!("Verdict: {}", result.verdict),
+        format!("Auditor profile: {}", result.auditor_profile),
+        format!("Artifact: {}", result.artifact_path.display()),
+    ]
+    .join("\n")
+}
+
+pub fn render_cancel_result(result: &CancelResult) -> String {
+    let mut lines = vec![
+        format!("Task cancel result: {}", result.task_id),
+        format!("Deleted: {}", if result.deleted { "yes" } else { "no" }),
+        format!("Archived: {}", if result.archived { "yes" } else { "no" }),
+        format!("Task path: {}", result.task_path.display()),
+    ];
+
+    if let Some(path) = &result.archive_path {
+        lines.push(format!("Archive path: {}", path.display()));
+    }
+    if result.cleared_workspaces.is_empty() {
+        lines.push("Cleared workspaces: (none)".to_string());
+    } else {
+        lines.push(format!(
+            "Cleared workspaces: {}",
+            result.cleared_workspaces.join(", ")
+        ));
+    }
+
+    lines.join("\n")
+}

@@ -1,0 +1,220 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::error::{Result, TjjError};
+use crate::model::TjjConfig;
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct TasksConfig {
+    directory: String,
+    template_directory: String,
+    default_template: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct AuditorsConfig {
+    default_profile: String,
+    artifact_directory: String,
+    secret_path: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct DefaultsConfig {
+    canonical_refs: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct EnforcementConfig {
+    protected_paths: Vec<String>,
+    ignored_paths: Vec<String>,
+    poll_interval_ms: u64,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct RepoConfigFile {
+    tasks: TasksConfig,
+    auditors: AuditorsConfig,
+    defaults: DefaultsConfig,
+    enforcement: EnforcementConfig,
+}
+
+fn normalize_scope_entry(value: &str) -> String {
+    let mut normalized = value.trim().replace('\\', "/");
+    while normalized.starts_with("./") {
+        normalized = normalized[2..].to_string();
+    }
+    normalized
+}
+
+pub fn normalize_scope(value: &str) -> String {
+    normalize_scope_entry(value)
+}
+
+pub fn normalize_scope_entries(values: &[String]) -> Vec<String> {
+    values
+        .iter()
+        .map(|value| normalize_scope_entry(value))
+        .filter(|value| !value.is_empty())
+        .collect()
+}
+
+fn ensure_ignored_scope(values: &mut Vec<String>, scope: &str) {
+    if !values.iter().any(|value| value == scope) {
+        values.push(scope.to_string());
+    }
+}
+
+pub fn find_repo_root() -> Result<PathBuf> {
+    let mut current = std::env::current_dir().map_err(|source| TjjError::Io {
+        context: "reading current directory".to_string(),
+        source,
+    })?;
+    loop {
+        if current.join(".tjj.toml").exists() {
+            return Ok(current);
+        }
+        if !current.pop() {
+            return Err(TjjError::RepoRootNotFound);
+        }
+    }
+}
+
+pub fn load_repo_config(repo_root: &Path) -> Result<TjjConfig> {
+    let config_path = repo_config_path(repo_root);
+    let raw = fs::read_to_string(&config_path).map_err(|source| TjjError::Io {
+        context: format!("reading {}", config_path.display()),
+        source,
+    })?;
+    let parsed: RepoConfigFile = toml::from_str(&raw).map_err(|source| TjjError::TomlParse {
+        path: config_path.clone(),
+        source,
+    })?;
+
+    let mut ignored_paths = normalize_scope_entries(&parsed.enforcement.ignored_paths);
+    ensure_ignored_scope(&mut ignored_paths, ".tjj/runtime/");
+
+    Ok(TjjConfig {
+        tasks_directory: if parsed.tasks.directory.is_empty() {
+            ".tjj/tasks".to_string()
+        } else {
+            parsed.tasks.directory
+        },
+        template_directory: if parsed.tasks.template_directory.is_empty() {
+            ".tjj/templates".to_string()
+        } else {
+            parsed.tasks.template_directory
+        },
+        default_template: if parsed.tasks.default_template.is_empty() {
+            ".tjj/templates/default.toml".to_string()
+        } else {
+            parsed.tasks.default_template
+        },
+        protected_paths: normalize_scope_entries(&parsed.enforcement.protected_paths),
+        ignored_paths,
+        default_watch_poll_ms: if parsed.enforcement.poll_interval_ms == 0 {
+            750
+        } else {
+            parsed.enforcement.poll_interval_ms
+        },
+        canonical_refs: parsed.defaults.canonical_refs,
+        default_auditor_profile: if parsed.auditors.default_profile.is_empty() {
+            "spark-auditor".to_string()
+        } else {
+            parsed.auditors.default_profile
+        },
+        artifact_directory: if parsed.auditors.artifact_directory.is_empty() {
+            ".tjj/audits".to_string()
+        } else {
+            parsed.auditors.artifact_directory
+        },
+        secret_path: if parsed.auditors.secret_path.is_empty() {
+            ".tjj-secret".to_string()
+        } else {
+            parsed.auditors.secret_path
+        },
+    })
+}
+
+fn repo_config_path(repo_root: &Path) -> PathBuf {
+    repo_root.join(".tjj.toml")
+}
+
+fn load_repo_config_value(repo_root: &Path) -> Result<toml::Value> {
+    let config_path = repo_config_path(repo_root);
+    let raw = fs::read_to_string(&config_path).map_err(|source| TjjError::Io {
+        context: format!("reading {}", config_path.display()),
+        source,
+    })?;
+    toml::from_str::<toml::Value>(&raw).map_err(|source| TjjError::TomlParse {
+        path: config_path,
+        source,
+    })
+}
+
+fn write_repo_config_value(repo_root: &Path, value: &toml::Value) -> Result<()> {
+    let config_path = repo_config_path(repo_root);
+    let rendered = toml::to_string(value).map_err(|source| TjjError::TomlSerialize {
+        context: format!("repo config {}", config_path.display()),
+        source,
+    })?;
+    fs::write(&config_path, rendered).map_err(|source| TjjError::Io {
+        context: format!("writing {}", config_path.display()),
+        source,
+    })
+}
+
+fn dedupe_scope_entries(values: Vec<String>) -> Vec<String> {
+    let mut deduped = Vec::new();
+    for value in values {
+        if !deduped.iter().any(|existing| existing == &value) {
+            deduped.push(value);
+        }
+    }
+    deduped
+}
+
+pub fn update_protected_scopes<F>(repo_root: &Path, update: F) -> Result<Vec<String>>
+where
+    F: FnOnce(&mut Vec<String>),
+{
+    let mut root = load_repo_config_value(repo_root)?;
+    let root_table = root
+        .as_table_mut()
+        .ok_or_else(|| TjjError::ConfigShape("root config is not a table".to_string()))?;
+    let enforcement_value = root_table
+        .entry("enforcement")
+        .or_insert_with(|| toml::Value::Table(toml::map::Map::new()));
+    let enforcement_table = enforcement_value
+        .as_table_mut()
+        .ok_or_else(|| TjjError::ConfigShape("[enforcement] is not a table".to_string()))?;
+    let protected_value = enforcement_table
+        .entry("protected_paths")
+        .or_insert_with(|| toml::Value::Array(Vec::new()));
+    let protected_array = protected_value.as_array_mut().ok_or_else(|| {
+        TjjError::ConfigShape("[enforcement].protected_paths is not an array".to_string())
+    })?;
+
+    let existing = protected_array
+        .iter()
+        .filter_map(|value| value.as_str().map(ToOwned::to_owned))
+        .collect::<Vec<_>>();
+    let mut protected_paths = dedupe_scope_entries(normalize_scope_entries(&existing));
+    update(&mut protected_paths);
+    protected_paths = dedupe_scope_entries(normalize_scope_entries(&protected_paths));
+
+    *protected_array = protected_paths
+        .iter()
+        .cloned()
+        .map(toml::Value::String)
+        .collect();
+
+    write_repo_config_value(repo_root, &root)?;
+    Ok(protected_paths)
+}

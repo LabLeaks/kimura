@@ -1,0 +1,34 @@
+{
+  "name": "tjj",
+  "version": "0.1.0",
+  "description": "Codex integration layer for the tjj task/change workflow engine, with jj-backed execution and typed acceptance.",
+  "author": {
+    "name": "GK"
+  },
+  "license": "MIT",
+  "keywords": [
+    "jj",
+    "tasks"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks.json",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "TJJ Codex",
+    "shortDescription": "Codex workflow control for tjj tasks",
+    "longDescription": "TJJ Codex is the Codex-side integration layer around the tjj task engine, so agentic work starts from explicit task context, runs inside jj-backed execution, and closes through typed acceptance and audited signoff.",
+    "developerName": "GK",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Start a new tjj task for a scoped code change.",
+      "Show the active tjj task and remaining acceptance.",
+      "Close the current tjj task if checks pass."
+    ],
+    "screenshots": [],
+    "brandColor": "#1D4ED8"
+  }
+}

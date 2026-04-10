@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "task_id": "T-001",
+  "acceptance_id": "audit",
+  "auditor_profile": "spark-auditor",
+  "target": {
+    "jj_change_id": "abc123",
+    "git_commit": "deadbeef"
+  },
+  "reviewed_refs": [
+    "contracts/merchant-api.md",
+    "contracts/runtime-api.md"
+  ],
+  "verdict": "pass",
+  "summary": "Implementation matches the canonical contract and invariant model for the scoped slice.",
+  "created_at": "2026-04-09T17:00:00Z",
+  "signature": {
+    "algorithm": "hmac-sha256",
+    "value": "[signed-with-.tjj-secret]"
+  }
+}

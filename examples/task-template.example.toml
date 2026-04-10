@@ -1,0 +1,32 @@
+description = "Implement the task against the declared contract and project standards, then close it cleanly."
+
+planned_work = [
+  "Confirm the implementation target and scope",
+  "Update code without drifting the contract or standards",
+  "Verify the close criteria before attempting closure"
+]
+
+[context]
+refs = [
+  "_project/standards/engineering-baseline.md",
+  "_project/standards/rust-cli.md",
+  "_project/standards/rust-style.md"
+]
+guidance = [
+  "Keep command handlers thin and push shape-specific logic into focused modules.",
+  "Prefer typed parsing and typed render models over stringly glue code."
+]
+
+[[acceptance]]
+id = "typecheck"
+type = "programmatic"
+description = "Typecheck passes"
+command = "npm run typecheck"
+status = "pending"
+
+[[acceptance]]
+id = "audit"
+type = "audited"
+description = "Auditor approves conformance to contract and project standards"
+auditor_profile = "spark-auditor"
+status = "pending"

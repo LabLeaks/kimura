@@ -1,0 +1,233 @@
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone)]
+pub struct TjjConfig {
+    pub tasks_directory: String,
+    pub template_directory: String,
+    pub default_template: String,
+    pub protected_paths: Vec<String>,
+    pub ignored_paths: Vec<String>,
+    pub default_watch_poll_ms: u64,
+    pub canonical_refs: Vec<String>,
+    pub default_auditor_profile: String,
+    pub artifact_directory: String,
+    pub secret_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AcceptanceItem {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default, rename = "type")]
+    pub item_type: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub command: String,
+    #[serde(default)]
+    pub auditor_profile: String,
+    #[serde(default)]
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CloseoutState {
+    #[serde(default)]
+    pub closed_at: String,
+    #[serde(default)]
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub archived_at: String,
+    #[serde(default)]
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub canceled_at: String,
+    #[serde(default)]
+    pub landed: bool,
+    #[serde(default)]
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TaskContext {
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<String>,
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub guidance: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct JjBinding {
+    #[serde(default)]
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_id: String,
+    #[serde(default)]
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub workspace: String,
+    #[serde(default)]
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub bookmark: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct TaskFile {
+    #[serde(skip)]
+    pub path: PathBuf,
+    pub id: String,
+    pub title: String,
+    pub status: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub parent_task: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub depends_on: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub planned_work: Vec<String>,
+    pub context: TaskContext,
+    pub jj: JjBinding,
+    pub closeout: CloseoutState,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub acceptance: Vec<AcceptanceItem>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CloseResult {
+    pub task_id: String,
+    pub closed: bool,
+    pub note: String,
+    pub passed_programmatic: Vec<String>,
+    pub failed_programmatic: Vec<String>,
+    pub pending_audited: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CancelResult {
+    pub task_id: String,
+    pub deleted: bool,
+    pub archived: bool,
+    pub task_path: PathBuf,
+    pub archive_path: Option<PathBuf>,
+    pub cleared_workspaces: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AuditResult {
+    pub task_id: String,
+    pub acceptance_id: String,
+    pub verdict: String,
+    pub auditor_profile: String,
+    pub artifact_path: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WatchRuntimeState {
+    pub workspace: String,
+    pub pid: u32,
+    pub repo_root: String,
+    pub poll_interval_ms: u64,
+    pub started_at: String,
+    pub heartbeat_at: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub session_additions: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub session_ignores: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub last_restore_at: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub last_restore_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct LeaseRuntimeState {
+    pub workspace: String,
+    pub task_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    pub acquired_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalMode {
+    #[default]
+    Do,
+    Try,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct LocalRuntimeState {
+    pub workspace: String,
+    pub task_id: String,
+    pub mode: LocalMode,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    pub started_at: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub try_origin_commit_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ArchivedTryState {
+    pub id: String,
+    pub task_id: String,
+    pub workspace: String,
+    pub description: String,
+    pub origin_commit_id: String,
+    pub created_at: String,
+    pub patch_file: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct LeaseStatusResult {
+    pub workspace: String,
+    pub lease_path: PathBuf,
+    pub active_task_id: String,
+    pub writes_authorized: bool,
+    pub lease: Option<LeaseRuntimeState>,
+}
+
+#[derive(Debug, Clone)]
+pub struct WatchStatusResult {
+    pub workspace: String,
+    pub state_path: PathBuf,
+    pub stop_path: PathBuf,
+    pub running: bool,
+    pub stop_requested: bool,
+    pub lease_status: LeaseStatusResult,
+    pub state: Option<WatchRuntimeState>,
+}
+
+#[derive(Debug, Clone)]
+pub struct WatchStartResult {
+    pub already_running: bool,
+    pub status: WatchStatusResult,
+}
+
+#[derive(Debug, Clone)]
+pub struct WatchStopResult {
+    pub stopped: bool,
+    pub status: WatchStatusResult,
+}
+
+#[derive(Debug, Clone)]
+pub struct LocalStatusResult {
+    pub workspace: String,
+    pub state_path: PathBuf,
+    pub active_task_id: String,
+    pub state: Option<LocalRuntimeState>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TryArchiveResult {
+    pub try_id: String,
+    pub metadata_path: PathBuf,
+    pub patch_path: PathBuf,
+}

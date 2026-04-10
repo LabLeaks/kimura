@@ -1,0 +1,48 @@
+version = 1
+id = "T-001"
+slug = "wire-live-checkout"
+title = "Wire live checkout to facade routes"
+status = "in_progress"
+parent_task = ""
+depends_on = []
+description = "Replace static checkout behavior with live create-session, bootstrap, presentment, and create-order calls."
+
+planned_work = [
+  "Align merchant page requests with canonical contract shapes",
+  "Wire live session bootstrap and presentment",
+  "Add deterministic browser regression"
+]
+
+[context]
+refs = [
+  "contracts/merchant-api.md",
+  "contracts/runtime-api.md"
+]
+guidance = [
+  "Reconcile implementation back to the canonical contract instead of drifting the contract to match scaffold code.",
+  "Do not close the task without deterministic checks and audit."
+]
+
+[jj]
+change_id = "qzzzzzzz"
+workspace = "default"
+bookmark = "task/T-001"
+
+[[acceptance]]
+id = "typecheck"
+type = "programmatic"
+description = "Typecheck passes"
+command = "npm run typecheck"
+status = "pending"
+
+[[acceptance]]
+id = "audit"
+type = "audited"
+description = "Spark auditor approves contract and invariant conformance"
+auditor_profile = "spark-auditor"
+status = "pending"
+
+[closeout]
+closed_at = ""
+landed = false
+notes = ""

@@ -1,0 +1,23 @@
+version = 1
+
+[repo]
+id = "oneintegration"
+trunk = "main"
+
+[jj]
+use_workspaces_for_parallel = true
+bookmark_prefix = "task/"
+
+[tasks]
+id_prefix = "T"
+id_width = 3
+directory = ".tjj/tasks"
+
+[acceptance]
+require_programmatic_before_close = true
+require_audited_signoff_before_close = true
+
+[auditors]
+default_profile = "spark-auditor"
+artifact_directory = ".tjj/audits"
+secret_path = ".tjj-secret"

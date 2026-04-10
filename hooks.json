@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "mise exec -- python3 ./.codex/plugins/tjj-codex/scripts/stop_guard.py"
+          }
+        ]
+      }
+    ]
+  }
+}
