@@ -1,10 +1,37 @@
-use std::env;
 use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
 
 use crate::commands::{init, local, task, template, watch};
 use crate::error::Result;
 use crate::render::render_error;
-use crate::usage::print_usage;
+
+#[derive(Debug, Parser)]
+#[command(name = "tjj", bin_name = "tjj", about = "Rust CLI scaffold", disable_help_subcommand = true)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    Init(init::InitArgs),
+    Do(local::DoArgs),
+    Try(local::TryArgs),
+    Done,
+    Task {
+        #[command(subcommand)]
+        command: task::TaskCommand,
+    },
+    Template {
+        #[command(subcommand)]
+        command: template::TemplateCommand,
+    },
+    Watch {
+        #[command(subcommand)]
+        command: watch::WatchCommand,
+    },
+}
 
 fn execute(result: Result<ExitCode>) -> ExitCode {
     match result {
@@ -17,19 +44,22 @@ fn execute(result: Result<ExitCode>) -> ExitCode {
 }
 
 pub fn run_from_env() -> ExitCode {
-    let args: Vec<String> = env::args().collect();
-
-    match args.as_slice() {
-        [_bin, command, rest @ ..] if command == "init" => execute(init::run(rest)),
-        [_bin, command, rest @ ..] if command == "do" => execute(local::run_do(rest)),
-        [_bin, command, rest @ ..] if command == "try" => execute(local::run_try(rest)),
-        [_bin, command, rest @ ..] if command == "done" => execute(local::run_done(rest)),
-        [_bin, command, rest @ ..] if command == "task" => execute(task::run(rest)),
-        [_bin, command, rest @ ..] if command == "template" => execute(template::run(rest)),
-        [_bin, command, rest @ ..] if command == "watch" => execute(watch::run(rest)),
-        _ => {
-            print_usage();
-            ExitCode::from(2)
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => {
+            let code = err.exit_code();
+            let _ = err.print();
+            return ExitCode::from(code.clamp(0, u8::MAX.into()) as u8);
         }
+    };
+
+    match cli.command {
+        Command::Init(args) => execute(init::run(args)),
+        Command::Do(args) => execute(local::run_do(args)),
+        Command::Try(args) => execute(local::run_try(args)),
+        Command::Done => execute(local::run_done()),
+        Command::Task { command } => execute(task::run(command)),
+        Command::Template { command } => execute(template::run(command)),
+        Command::Watch { command } => execute(watch::run(command)),
     }
 }

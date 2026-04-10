@@ -14,7 +14,6 @@ mod render;
 mod shell;
 mod task;
 mod template;
-mod usage;
 mod vcs;
 mod watch;
 mod workspace;

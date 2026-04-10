@@ -1,29 +1,20 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::{Result, TjjError, UsageError};
+use clap::ValueEnum;
+
+use crate::error::{Result, TjjError};
 use crate::vcs::{
     adopt_git_repo, detect_git_root, detect_jj_root, init_new_git_repo, init_new_jj_repo,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum InitProfile {
     Adopter,
     Testbed,
 }
 
 impl InitProfile {
-    fn parse(value: &str) -> Result<Self> {
-        match value {
-            "adopter" => Ok(Self::Adopter),
-            "testbed" => Ok(Self::Testbed),
-            other => Err(UsageError::InvalidInitProfile {
-                value: other.to_string(),
-            }
-            .into()),
-        }
-    }
-
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Adopter => "adopter",
@@ -32,23 +23,10 @@ impl InitProfile {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum InitVcsMode {
     Git,
     Jj,
-}
-
-impl InitVcsMode {
-    fn parse(value: &str) -> Result<Self> {
-        match value {
-            "git" => Ok(Self::Git),
-            "jj" => Ok(Self::Jj),
-            other => Err(UsageError::InvalidInitVcs {
-                value: other.to_string(),
-            }
-            .into()),
-        }
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -66,75 +44,6 @@ pub struct InitResult {
     pub profile: InitProfile,
     pub codex_scaffolded: bool,
     pub vcs_action: String,
-}
-
-pub fn parse_init_args(args: &[String]) -> Result<InitOptions> {
-    let mut profile = InitProfile::Adopter;
-    let mut with_codex = false;
-    let mut repo_id: Option<String> = None;
-    let mut vcs_mode: Option<InitVcsMode> = None;
-
-    let mut idx = 0usize;
-    while idx < args.len() {
-        match args[idx].as_str() {
-            "--codex" => {
-                with_codex = true;
-                idx += 1;
-            }
-            "--profile" => {
-                let Some(value) = args.get(idx + 1) else {
-                    return Err(UsageError::MissingFlagValue { flag: "--profile" }.into());
-                };
-                profile = InitProfile::parse(value)?;
-                idx += 2;
-            }
-            flag if flag.starts_with("--profile=") => {
-                let value = flag.trim_start_matches("--profile=");
-                profile = InitProfile::parse(value)?;
-                idx += 1;
-            }
-            "--repo-id" => {
-                let Some(value) = args.get(idx + 1) else {
-                    return Err(UsageError::MissingFlagValue { flag: "--repo-id" }.into());
-                };
-                repo_id = Some(value.clone());
-                idx += 2;
-            }
-            flag if flag.starts_with("--repo-id=") => {
-                let value = flag.trim_start_matches("--repo-id=");
-                repo_id = Some(value.to_string());
-                idx += 1;
-            }
-            "--vcs" => {
-                let Some(value) = args.get(idx + 1) else {
-                    return Err(UsageError::MissingFlagValue { flag: "--vcs" }.into());
-                };
-                vcs_mode = Some(InitVcsMode::parse(value)?);
-                idx += 2;
-            }
-            flag if flag.starts_with("--vcs=") => {
-                let value = flag.trim_start_matches("--vcs=");
-                vcs_mode = Some(InitVcsMode::parse(value)?);
-                idx += 1;
-            }
-            other if other.starts_with('-') => {
-                return Err(UsageError::InvalidInitFlag {
-                    flag: other.to_string(),
-                }
-                .into());
-            }
-            _ => {
-                return Err(UsageError::InitDoesNotAcceptPositionalArguments.into());
-            }
-        }
-    }
-
-    Ok(InitOptions {
-        profile,
-        with_codex,
-        repo_id,
-        vcs_mode,
-    })
 }
 
 pub fn run_init(start_dir: &Path, options: &InitOptions) -> Result<InitResult> {

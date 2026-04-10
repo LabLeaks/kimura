@@ -25,6 +25,13 @@ unsafe extern "C" {
 }
 
 #[derive(Debug, Clone)]
+pub struct WatchStartOptions {
+    pub poll_interval_ms: u64,
+    pub session_additions: Vec<String>,
+    pub session_ignores: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct WatchRunOptions {
     pub workspace_name: String,
     pub poll_interval_ms: u64,
@@ -247,58 +254,23 @@ fn cleanup_stale_watch(repo_root: &Path, workspace_name: &str) -> Result<()> {
 
 pub fn start_watch(
     repo_root: &Path,
-    config: &TjjConfig,
-    args: &[String],
+    _config: &TjjConfig,
+    options: &WatchStartOptions,
 ) -> Result<WatchStartResult> {
     let workspace_name = current_workspace_name();
-    let mut poll_interval_ms = config.default_watch_poll_ms;
-    let mut session_additions = Vec::new();
-    let mut session_ignores = Vec::new();
-
-    let mut idx = 0usize;
-    while idx < args.len() {
-        match args[idx].as_str() {
-            "--poll-ms" => {
-                let Some(value) = args.get(idx + 1) else {
-                    return Err(UsageError::MissingFlagValue { flag: "--poll-ms" }.into());
-                };
-                poll_interval_ms = value
-                    .parse::<u64>()
-                    .ok()
-                    .filter(|value| *value > 0)
-                    .ok_or_else(|| UsageError::InvalidWatchFlag {
-                        flag: format!("--poll-ms {}", value),
-                    })?;
-                idx += 2;
-            }
-            "--add" => {
-                let Some(value) = args.get(idx + 1) else {
-                    return Err(UsageError::MissingFlagValue { flag: "--add" }.into());
-                };
-                let scope = normalize_scope(value);
-                if !scope.is_empty() {
-                    session_additions.push(scope);
-                }
-                idx += 2;
-            }
-            "--ignore" => {
-                let Some(value) = args.get(idx + 1) else {
-                    return Err(UsageError::MissingFlagValue { flag: "--ignore" }.into());
-                };
-                let scope = normalize_scope(value);
-                if !scope.is_empty() {
-                    session_ignores.push(scope);
-                }
-                idx += 2;
-            }
-            other => {
-                return Err(UsageError::InvalidWatchFlag {
-                    flag: other.to_string(),
-                }
-                .into())
-            }
-        }
-    }
+    let poll_interval_ms = options.poll_interval_ms;
+    let session_additions = options
+        .session_additions
+        .iter()
+        .map(|value| normalize_scope(value))
+        .filter(|value| !value.is_empty())
+        .collect::<Vec<_>>();
+    let session_ignores = options
+        .session_ignores
+        .iter()
+        .map(|value| normalize_scope(value))
+        .filter(|value| !value.is_empty())
+        .collect::<Vec<_>>();
 
     ensure_watch_runtime_dir(repo_root)?;
     let existing = inspect_watch(repo_root, &workspace_name)?;
@@ -466,77 +438,6 @@ pub fn run_watch_loop(
     remove_file_if_exists(&state_path)?;
     remove_file_if_exists(&stop_path)?;
     Ok(())
-}
-
-pub fn parse_watch_run_args(args: &[String], default_poll_ms: u64) -> Result<WatchRunOptions> {
-    let mut workspace_name = String::new();
-    let mut poll_interval_ms = default_poll_ms;
-    let mut session_additions = Vec::new();
-    let mut session_ignores = Vec::new();
-    let mut idx = 0usize;
-    while idx < args.len() {
-        match args[idx].as_str() {
-            "--workspace" => {
-                let Some(value) = args.get(idx + 1) else {
-                    return Err(UsageError::MissingFlagValue {
-                        flag: "--workspace",
-                    }
-                    .into());
-                };
-                workspace_name = value.clone();
-                idx += 2;
-            }
-            "--add" => {
-                let Some(value) = args.get(idx + 1) else {
-                    return Err(UsageError::MissingFlagValue { flag: "--add" }.into());
-                };
-                let scope = normalize_scope(value);
-                if !scope.is_empty() {
-                    session_additions.push(scope);
-                }
-                idx += 2;
-            }
-            "--ignore" => {
-                let Some(value) = args.get(idx + 1) else {
-                    return Err(UsageError::MissingFlagValue { flag: "--ignore" }.into());
-                };
-                let scope = normalize_scope(value);
-                if !scope.is_empty() {
-                    session_ignores.push(scope);
-                }
-                idx += 2;
-            }
-            "--poll-ms" => {
-                let Some(value) = args.get(idx + 1) else {
-                    return Err(UsageError::MissingFlagValue { flag: "--poll-ms" }.into());
-                };
-                poll_interval_ms = value
-                    .parse::<u64>()
-                    .ok()
-                    .filter(|candidate| *candidate > 0)
-                    .ok_or_else(|| UsageError::InvalidWatchFlag {
-                        flag: format!("--poll-ms {}", value),
-                    })?;
-                idx += 2;
-            }
-            other => {
-                return Err(UsageError::InvalidWatchFlag {
-                    flag: other.to_string(),
-                }
-                .into())
-            }
-        }
-    }
-
-    if workspace_name.trim().is_empty() {
-        return Err(UsageError::WatchRunRequiresWorkspace.into());
-    }
-    Ok(WatchRunOptions {
-        workspace_name,
-        poll_interval_ms,
-        session_additions,
-        session_ignores,
-    })
 }
 
 pub fn add_watch_scopes(repo_root: &Path, args: &[String]) -> Result<Vec<String>> {

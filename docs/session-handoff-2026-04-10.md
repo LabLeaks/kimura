@@ -17,6 +17,8 @@ As of this handoff:
 - command logic now lives under `src/cli/src/commands/`
 - rendering now lives under `src/cli/src/render/`
 - `main.rs` is just the entrypoint
+- command parsing/help/validation now lives in `clap`
+- manual smoke coverage has been rerun for task/local/template/watch flows from a fresh temp repo
 
 Verification command:
 
@@ -126,9 +128,9 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 
 ### CLI strategy
 
-- The current command split is an intermediate cleanup, not the final interface shape.
-- The next major CLI refactor should move parsing/help/validation to `clap`.
-- We should not continue investing in bespoke flag parsing or custom usage plumbing.
+- The CLI command tree should live in typed `clap` structs/enums.
+- `clap` owns parsing, defaults, validation, and generated help output.
+- Do not reintroduce bespoke flag parsing or handwritten usage plumbing.
 - Lightweight interactive enhancements are acceptable later, but there is no commitment to a full TUI.
 
 ## What Changed In The Last Session
@@ -153,9 +155,20 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
    - `task create` applies the default template first, then an explicit template overlay
    - `--open` uses `VISUAL` then `EDITOR`
 
-3. Quality correction agreed but not yet executed
-   - the next major refactor should move command parsing/help/validation to `clap`
-   - we should not continue investing in hand-rolled CLI parsing
+3. `clap` migration landed
+   - the full command tree now parses through typed `clap` structs/enums
+   - handwritten top-level usage output was removed
+   - command modules now execute typed arguments instead of parsing raw argv slices
+
+4. Smoke verification rerun
+   - verified from a fresh temp repo:
+     - `init --vcs jj`
+     - `template list|create|show`
+     - `task create|start|status|cancel`
+     - `try`
+     - `do --this`
+     - `done`
+     - `watch add|remove|start|status|stop`
 
 ## Deprecated / Dropped Paths
 
@@ -169,28 +182,21 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 
 ## Bodies Buried / Risks / Incompleteness
 
-- The command split is real, but it still sits on top of bespoke parsing.
-- Some renderer logic still exists only because argument/help/error handling is hand-rolled.
-- Template UX needs smoke verification after the `clap` migration.
+- The command split is real, but some domain boundaries are still thinner in intent than in implementation.
+- Template UX has a manual smoke pass, but not repeatable scripted coverage yet.
 - Docs were partially stale around the old plugin/symlink development shape and have now been corrected, but future sessions should continue checking for drift.
 - The repo was initialized late, so the current initial commit is a single large baseline snapshot rather than a clean sequence of historical commits.
 - `jj` is initialized, but user identity is not yet configured for future `jj` commits.
 - I removed the old `oneintegration/plugins/tjj` symlink so future work should happen directly in this repo.
-- The current code compiles, but broader end-to-end CLI smoke coverage still needs to be rerun from this standalone repo context.
+- The current code compiles and the core CLI flow was manually smoked, but repeatable integration coverage still needs to be written.
 
 ## Recommended Immediate Next Step
 
-1. Add `clap` to the Rust CLI and define the full command tree there.
-2. Delete bespoke usage/manual parsing and shrink renderers that only exist to compensate for it.
-3. Re-run `cargo check`.
-4. Run targeted smoke tests for:
-   - `task create`
-   - `task start`
-   - `task cancel`
-   - `do` / `try` / `done`
-   - `template list|show|create`
-5. Update docs if the `clap` migration changes visible command shape.
-6. Commit that migration as the next clean checkpoint.
+1. Turn the current manual smoke pass into repeatable scripted checks.
+2. Keep tightening command/domain boundaries now that `clap` owns the contract.
+3. Harden audit artifact flow and privileged-auditor rehearsal.
+4. Keep polishing watcher behavior in the testbed before leaning on it for self-hosting.
+5. Commit the `clap` migration and smoke/doc updates as the next clean checkpoint.
 
 ## Important Repo Hygiene
 

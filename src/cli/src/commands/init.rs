@@ -1,11 +1,33 @@
 use std::env;
 use std::process::ExitCode;
 
-use crate::error::{Result, TjjError};
-use crate::init::{parse_init_args, run_init};
+use clap::Args;
 
-pub fn run(args: &[String]) -> Result<ExitCode> {
-    let options = parse_init_args(args)?;
+use crate::error::{Result, TjjError};
+use crate::init::{run_init, InitOptions, InitProfile, InitVcsMode};
+
+#[derive(Debug, Args)]
+pub struct InitArgs {
+    #[arg(long, value_enum, default_value_t = InitProfile::Adopter)]
+    pub profile: InitProfile,
+
+    #[arg(long = "codex")]
+    pub with_codex: bool,
+
+    #[arg(long = "repo-id")]
+    pub repo_id: Option<String>,
+
+    #[arg(long = "vcs", value_enum)]
+    pub vcs_mode: Option<InitVcsMode>,
+}
+
+pub fn run(args: InitArgs) -> Result<ExitCode> {
+    let options = InitOptions {
+        profile: args.profile,
+        with_codex: args.with_codex,
+        repo_id: args.repo_id,
+        vcs_mode: args.vcs_mode,
+    };
     let current_dir = env::current_dir().map_err(|source| TjjError::Io {
         context: "reading current directory".to_string(),
         source,

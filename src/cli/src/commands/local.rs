@@ -1,8 +1,10 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+use clap::Args;
+
 use crate::config::find_repo_root;
-use crate::error::{Result, TaskStateError, UsageError};
+use crate::error::{Result, TaskStateError};
 use crate::lease::{acquire_task_lease, inspect_lease, release_lease};
 use crate::local::{
     archive_active_try, clear_local_runtime, inspect_local_state, load_archived_try, promote_archived_try,
@@ -43,66 +45,30 @@ fn ensure_task_lease(
     }
 }
 
-#[derive(Default)]
-struct DoArgs {
-    use_current_try: bool,
-    archived_try_id: Option<String>,
-    description_parts: Vec<String>,
+#[derive(Debug, Args)]
+pub struct DoArgs {
+    #[arg(long = "this", conflicts_with = "archived_try_id")]
+    pub use_current_try: bool,
+
+    #[arg(long = "try", conflicts_with = "use_current_try")]
+    pub archived_try_id: Option<String>,
+
+    #[arg(
+        value_name = "description",
+        num_args = 1..,
+        required_unless_present_any = ["use_current_try", "archived_try_id"],
+        conflicts_with_all = ["use_current_try", "archived_try_id"]
+    )]
+    pub description_parts: Vec<String>,
 }
 
-impl DoArgs {
-    fn parse(args: &[String]) -> Result<Self> {
-        let mut parsed = Self::default();
-        let mut idx = 0usize;
-        while idx < args.len() {
-            match args[idx].as_str() {
-                "--this" => {
-                    parsed.use_current_try = true;
-                    idx += 1;
-                }
-                "--try" => {
-                    let Some(value) = args.get(idx + 1) else {
-                        return Err(UsageError::MissingFlagValue { flag: "--try" }.into());
-                    };
-                    parsed.archived_try_id = Some(value.clone());
-                    idx += 2;
-                }
-                value if value.starts_with("--") => {
-                    return Err(UsageError::InvalidDoFlag {
-                        flag: value.to_string(),
-                    }
-                    .into())
-                }
-                value => {
-                    parsed.description_parts.push(value.to_string());
-                    idx += 1;
-                }
-            }
-        }
-
-        let using_promotion = parsed.use_current_try || parsed.archived_try_id.is_some();
-        if parsed.use_current_try && parsed.archived_try_id.is_some() {
-            return Err(UsageError::InvalidDoFlag {
-                flag: "--this".to_string(),
-            }
-            .into());
-        }
-        if !using_promotion && parsed.description_parts.is_empty() {
-            return Err(UsageError::DoRequiresDescription.into());
-        }
-        if using_promotion && !parsed.description_parts.is_empty() {
-            return Err(UsageError::InvalidDoFlag {
-                flag: parsed.description_parts[0].clone(),
-            }
-            .into());
-        }
-
-        Ok(parsed)
-    }
+#[derive(Debug, Args)]
+pub struct TryArgs {
+    #[arg(value_name = "description", num_args = 1..)]
+    pub description_parts: Vec<String>,
 }
 
-pub fn run_do(args: &[String]) -> Result<ExitCode> {
-    let parsed = DoArgs::parse(args)?;
+pub fn run_do(parsed: DoArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let workspace_name = current_workspace_name();
     let active_task_id = active_task_for_workspace(&repo_root, &workspace_name)?;
@@ -207,15 +173,11 @@ pub fn run_do(args: &[String]) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-pub fn run_try(args: &[String]) -> Result<ExitCode> {
-    if args.is_empty() {
-        return Err(UsageError::TryRequiresDescription.into());
-    }
-
+pub fn run_try(args: TryArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let workspace_name = current_workspace_name();
     let active_task_id = active_task_for_workspace(&repo_root, &workspace_name)?;
-    let description = args.join(" ");
+    let description = args.description_parts.join(" ");
     let local = inspect_local_state(&repo_root, &workspace_name)?;
 
     match local.state {
@@ -267,11 +229,7 @@ pub fn run_try(args: &[String]) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-pub fn run_done(args: &[String]) -> Result<ExitCode> {
-    if !args.is_empty() {
-        return Err(UsageError::UnexpectedArguments { command: "done" }.into());
-    }
-
+pub fn run_done() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let workspace_name = current_workspace_name();
     let local = inspect_local_state(&repo_root, &workspace_name)?;

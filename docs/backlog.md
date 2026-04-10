@@ -4,46 +4,59 @@ This is the canonical `tjj` punchlist.
 
 ## Current Priority
 
-1. Replace the hand-rolled CLI contract with `clap`.
-   - Define the full command tree in typed `clap` structs/enums.
-   - Delete bespoke usage text and manual flag parsing.
-   - Let `clap` own validation, defaults, and help output.
+1. Tighten command/domain boundaries after the `clap` migration.
+   - Keep command modules thin and execution-only.
+   - Push reusable behavior into domain services where it does not already live.
+   - Keep renderers focused on user-facing result presentation.
 
-2. Finish the template command surface on top of the `clap` migration.
+2. Expand smoke coverage from the current manual checks into repeatable scripted checks.
+   - Cover:
+     - `task create`
+     - `task start`
+     - `task cancel`
+     - `do` / `try` / `done`
+     - `template list|show|create`
+     - `watch add|remove|start|status|stop`
+
+3. Finish the template command surface on top of the `clap` migration.
    - Preserve the stdout/stderr contract:
      - stdout returns machine-consumable paths
      - stderr gives human guidance
    - Keep `--open` using `VISUAL` then `EDITOR`.
    - Preserve default-template inheritance for `task create`.
 
-3. Tighten command/domain boundaries.
-   - Keep command modules thin.
-   - Keep task/watch/local behavior in domain services.
-   - Keep rendering focused on result presentation, not argument plumbing.
+4. Harden audit artifact verification and auditor integration.
+   - Keep `tjj` verifying signed artifacts only.
+   - Rehearse the privileged auditor flow in a realistic repo setup.
 
-4. Verify the current task lifecycle with targeted smoke tests.
-   - `task create`
-   - `task start`
-   - `task cancel`
-   - `do` / `try` / `done`
-   - `template list|show|create`
+5. Polish watcher operations and deepen testbed rehearsal.
+   - Keep restore-after-write behavior predictable.
+   - Rehearse stricter enforcement in the dedicated testbed before self-hosting.
 
-5. Add repo-local version-control discipline.
+6. Add repo-local version-control discipline.
    - Keep the `tjj` source under colocated `git` + `jj`.
    - Commit at meaningful boundaries.
    - Stop using adopter repos or symlinks as execution context for `tjj` development.
 
 ## Already Landed In Working Tree
 
+- The CLI command contract now uses typed `clap` parsing and generated help output.
+- Bespoke top-level usage text and manual flag parsing have been removed.
 - Numeric task ids are plain monotonic auto-increment integers.
 - Numeric try ids are plain auto-increment integers scoped to a task.
 - Task files no longer encode mutable slugs in the canonical path.
 - `task cancel` exists with delete-vs-archive behavior and binding cleanup.
 - Default/local task-id allocation moved to `.tjj/runtime/ids/task.toml`.
 - The CLI has been split away from the previous monolithic `main.rs`.
+- Manual smoke checks now cover:
+  - `template list|show|create`
+  - `task create|start|status|cancel`
+  - `try`
+  - `do --this`
+  - `done`
+  - `watch add|remove|start|status|stop`
 
 ## Follow-On Work
 
-- Audit artifact verification and auditor integration hardening.
-- Watcher operational polish and testbed rehearsal depth.
+- Controlled self-hosting rehearsal after watcher and audit flows are less provisional.
 - Lightweight interactive CLI enhancements if they help real task authoring.

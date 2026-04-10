@@ -2,10 +2,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use clap::{Args, Subcommand, ValueEnum};
+
 use crate::acceptance::close_task;
 use crate::audit::create_audit_artifact;
 use crate::config::{find_repo_root, load_repo_config};
-use crate::error::{Result, TaskStateError, TjjError, UsageError};
+use crate::error::{Result, TaskStateError, TjjError};
 use crate::lease::clear_lease_state;
 use crate::local::{clear_local_state, local_state_path};
 use crate::render::{
@@ -21,7 +23,113 @@ use crate::vcs::current_jj_change_id;
 use crate::workspace::{
     current_workspace_name, read_workspace_task_id, workspace_state_path, write_workspace_task_id,
 };
-use crate::usage::print_usage;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum AuditVerdict {
+    Pass,
+    Fail,
+}
+
+impl AuditVerdict {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Pass => "pass",
+            Self::Fail => "fail",
+        }
+    }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TaskCommand {
+    Create(TaskCreateArgs),
+    Start(TaskStartArgs),
+    Status,
+    Show(TaskShowArgs),
+    Audit(TaskAuditArgs),
+    Cancel(TaskCancelArgs),
+    Close(TaskCloseArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct TaskCreateArgs {
+    #[arg(long = "title", hide = true, conflicts_with = "title_parts")]
+    pub explicit_title: Option<String>,
+
+    #[arg(long = "parent", conflicts_with = "no_parent")]
+    pub parent_task: Option<String>,
+
+    #[arg(long = "no-parent")]
+    pub no_parent: bool,
+
+    #[arg(long = "template")]
+    pub template: Option<String>,
+
+    #[arg(
+        value_name = "title",
+        num_args = 1..,
+        required_unless_present = "explicit_title",
+        conflicts_with = "explicit_title"
+    )]
+    pub title_parts: Vec<String>,
+}
+
+impl TaskCreateArgs {
+    fn title(&self) -> String {
+        self.explicit_title
+            .clone()
+            .unwrap_or_else(|| self.title_parts.join(" "))
+            .trim()
+            .to_string()
+    }
+}
+
+#[derive(Debug, Args)]
+pub struct TaskStartArgs {
+    #[arg(value_name = "task-id")]
+    pub task_id: String,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskShowArgs {
+    #[arg(value_name = "task-id")]
+    pub task_id: String,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskCloseArgs {
+    #[arg(value_name = "task-id")]
+    pub task_id: String,
+
+    #[arg(long = "note")]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskCancelArgs {
+    #[arg(value_name = "task-id")]
+    pub task_id: String,
+
+    #[arg(long = "no-archive")]
+    pub no_archive: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskAuditArgs {
+    #[arg(value_name = "task-id")]
+    pub task_id: String,
+
+    #[arg(value_name = "acceptance-id")]
+    pub acceptance_id: String,
+
+    #[arg(long = "summary")]
+    pub summary: String,
+
+    #[arg(long = "verdict", value_enum, default_value_t = AuditVerdict::Pass)]
+    pub verdict: AuditVerdict,
+
+    #[arg(long = "auditor-profile")]
+    pub auditor_profile: Option<String>,
+}
 
 fn resolve_task_path(repo_root: &Path, task_id: &str) -> Result<PathBuf> {
     let config = load_repo_config(repo_root)?;
@@ -58,242 +166,7 @@ fn clear_task_runtime_bindings(repo_root: &Path, task_id: &str) -> Result<Vec<St
     Ok(cleared)
 }
 
-#[derive(Default)]
-struct TaskCreateArgs {
-    title_parts: Vec<String>,
-    explicit_title: Option<String>,
-    parent_task: Option<String>,
-    no_parent: bool,
-    template_path: Option<PathBuf>,
-}
-
-impl TaskCreateArgs {
-    fn parse(args: &[String], repo_root: &Path, config: &crate::model::TjjConfig) -> Result<Self> {
-        let mut parsed = Self::default();
-        let mut idx = 0usize;
-        while idx < args.len() {
-            match args[idx].as_str() {
-                flag if flag.starts_with("--template=") => {
-                    let raw_path = flag.trim_start_matches("--template=");
-                    if raw_path.is_empty() {
-                        return Err(UsageError::MissingFlagValue { flag: "--template" }.into());
-                    }
-                    parsed.template_path = Some(resolve_template_ref(repo_root, config, raw_path));
-                    idx += 1;
-                }
-                "--title" => {
-                    let Some(value) = args.get(idx + 1) else {
-                        return Err(UsageError::MissingFlagValue { flag: "--title" }.into());
-                    };
-                    parsed.explicit_title = Some(value.clone());
-                    idx += 2;
-                }
-                "--template" => {
-                    let Some(value) = args.get(idx + 1) else {
-                        return Err(UsageError::MissingFlagValue { flag: "--template" }.into());
-                    };
-                    parsed.template_path = Some(resolve_template_ref(repo_root, config, value));
-                    idx += 2;
-                }
-                "--parent" => {
-                    let Some(value) = args.get(idx + 1) else {
-                        return Err(UsageError::MissingFlagValue { flag: "--parent" }.into());
-                    };
-                    parsed.parent_task = Some(value.clone());
-                    idx += 2;
-                }
-                "--no-parent" => {
-                    parsed.no_parent = true;
-                    idx += 1;
-                }
-                other => {
-                    if other.starts_with("--") {
-                        return Err(UsageError::InvalidCreateFlag {
-                            flag: other.to_string(),
-                        }
-                        .into());
-                    }
-                    parsed.title_parts.push(other.to_string());
-                    idx += 1;
-                }
-            }
-        }
-
-        if parsed.explicit_title.is_some() && !parsed.title_parts.is_empty() {
-            return Err(UsageError::InvalidCreateFlag {
-                flag: parsed.title_parts[0].clone(),
-            }
-            .into());
-        }
-
-        Ok(parsed)
-    }
-
-    fn title(&self) -> Result<String> {
-        let title = self
-            .explicit_title
-            .clone()
-            .unwrap_or_else(|| self.title_parts.join(" "));
-        if title.trim().is_empty() {
-            return Err(UsageError::TaskCreateRequiresTitle.into());
-        }
-        Ok(title.trim().to_string())
-    }
-}
-
-#[derive(Default)]
-struct TaskCloseArgs {
-    task_id: Option<String>,
-    note: String,
-}
-
-impl TaskCloseArgs {
-    fn parse(args: &[String]) -> Result<Self> {
-        let Some(task_id) = args.first() else {
-            return Err(UsageError::RequiresOneTaskId {
-                command: "task close",
-            }
-            .into());
-        };
-        let mut parsed = Self {
-            task_id: Some(task_id.clone()),
-            note: String::new(),
-        };
-        let mut idx = 1usize;
-        while idx < args.len() {
-            match args[idx].as_str() {
-                "--note" => {
-                    let Some(value) = args.get(idx + 1) else {
-                        return Err(UsageError::MissingFlagValue { flag: "--note" }.into());
-                    };
-                    parsed.note = value.clone();
-                    idx += 2;
-                }
-                other => {
-                    return Err(UsageError::InvalidCloseFlag {
-                        flag: other.to_string(),
-                    }
-                    .into())
-                }
-            }
-        }
-        Ok(parsed)
-    }
-}
-
-#[derive(Default)]
-struct TaskCancelArgs {
-    task_id: Option<String>,
-    no_archive: bool,
-}
-
-impl TaskCancelArgs {
-    fn parse(args: &[String]) -> Result<Self> {
-        let mut parsed = Self::default();
-        for arg in args {
-            match arg.as_str() {
-                "--no-archive" => parsed.no_archive = true,
-                other if other.starts_with("--") => {
-                    return Err(UsageError::InvalidCancelFlag {
-                        flag: other.to_string(),
-                    }
-                    .into())
-                }
-                other => {
-                    if parsed.task_id.is_some() {
-                        return Err(UsageError::RequiresOneTaskId {
-                            command: "task cancel",
-                        }
-                        .into());
-                    }
-                    parsed.task_id = Some(other.to_string());
-                }
-            }
-        }
-
-        if parsed.task_id.is_none() {
-            return Err(UsageError::RequiresOneTaskId {
-                command: "task cancel",
-            }
-            .into());
-        }
-
-        Ok(parsed)
-    }
-}
-
-struct TaskAuditArgs {
-    task_id: String,
-    acceptance_id: String,
-    summary: String,
-    verdict: String,
-    auditor_profile: Option<String>,
-}
-
-impl TaskAuditArgs {
-    fn parse(args: &[String]) -> Result<Self> {
-        if args.len() < 2 {
-            return Err(UsageError::TaskAuditRequiresIds.into());
-        }
-        let mut parsed = Self {
-            task_id: args[0].clone(),
-            acceptance_id: args[1].clone(),
-            summary: String::new(),
-            verdict: "pass".to_string(),
-            auditor_profile: None,
-        };
-
-        let mut idx = 2usize;
-        while idx < args.len() {
-            match args[idx].as_str() {
-                "--summary" => {
-                    let Some(value) = args.get(idx + 1) else {
-                        return Err(UsageError::MissingFlagValue { flag: "--summary" }.into());
-                    };
-                    parsed.summary = value.clone();
-                    idx += 2;
-                }
-                "--verdict" => {
-                    let Some(value) = args.get(idx + 1) else {
-                        return Err(UsageError::MissingFlagValue { flag: "--verdict" }.into());
-                    };
-                    parsed.verdict = value.clone();
-                    idx += 2;
-                }
-                "--auditor-profile" => {
-                    let Some(value) = args.get(idx + 1) else {
-                        return Err(UsageError::MissingFlagValue {
-                            flag: "--auditor-profile",
-                        }
-                        .into());
-                    };
-                    parsed.auditor_profile = Some(value.clone());
-                    idx += 2;
-                }
-                other => {
-                    return Err(UsageError::InvalidAuditFlag {
-                        flag: other.to_string(),
-                    }
-                    .into())
-                }
-            }
-        }
-
-        if parsed.summary.trim().is_empty() {
-            return Err(UsageError::TaskAuditRequiresSummary.into());
-        }
-        if parsed.verdict != "pass" && parsed.verdict != "fail" {
-            return Err(UsageError::InvalidVerdict {
-                value: parsed.verdict.clone(),
-            }
-            .into());
-        }
-
-        Ok(parsed)
-    }
-}
-
-fn run_create(args: &[String]) -> Result<ExitCode> {
+fn run_create(args: TaskCreateArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
     let tasks_dir = repo_root.join(&config.tasks_directory);
@@ -304,12 +177,11 @@ fn run_create(args: &[String]) -> Result<ExitCode> {
 
     let workspace_name = current_workspace_name();
     let active_task = read_workspace_task_id(&workspace_state_path(&repo_root, &workspace_name));
-    let parsed = TaskCreateArgs::parse(args, &repo_root, &config)?;
-    let title = parsed.title()?;
+    let title = args.title();
 
-    let parent_task = if parsed.no_parent {
+    let parent_task = if args.no_parent {
         String::new()
-    } else if let Some(parent) = parsed.parent_task {
+    } else if let Some(parent) = args.parent_task {
         parent
     } else if active_task.is_empty() {
         String::new()
@@ -332,7 +204,8 @@ fn run_create(args: &[String]) -> Result<ExitCode> {
         let template = parse_task_file(&default_template)?;
         apply_template(&mut task, &template);
     }
-    if let Some(path) = parsed.template_path {
+    if let Some(template_ref) = args.template {
+        let path = resolve_template_ref(&repo_root, &config, &template_ref);
         if path != default_template {
             let template = parse_task_file(&path)?;
             apply_template(&mut task, &template);
@@ -345,25 +218,17 @@ fn run_create(args: &[String]) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_start(args: &[String]) -> Result<ExitCode> {
-    if args.len() != 1 {
-        return Err(UsageError::RequiresOneTaskId {
-            command: "task start",
-        }
-        .into());
-    }
-
+fn run_start(args: TaskStartArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
     let tasks_dir = repo_root.join(&config.tasks_directory);
     let workspace_name = current_workspace_name();
-    let task_id = &args[0];
-    let task_path = find_task_path_by_id(&tasks_dir, task_id)?;
+    let task_path = find_task_path_by_id(&tasks_dir, &args.task_id)?;
     let mut task = parse_task_file(&task_path)?;
     task.jj.workspace = workspace_name.clone();
     task.jj.change_id = current_jj_change_id()?;
     write_task_file(&task)?;
-    write_workspace_task_id(&workspace_state_path(&repo_root, &workspace_name), task_id)?;
+    write_workspace_task_id(&workspace_state_path(&repo_root, &workspace_name), &args.task_id)?;
 
     println!("Started task {} in workspace {}", task.id, workspace_name);
     println!();
@@ -371,14 +236,7 @@ fn run_start(args: &[String]) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_status(args: &[String]) -> Result<ExitCode> {
-    if !args.is_empty() {
-        return Err(UsageError::UnexpectedArguments {
-            command: "task status",
-        }
-        .into());
-    }
-
+fn run_status() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let workspace_name = current_workspace_name();
     let active_task = read_workspace_task_id(&workspace_state_path(&repo_root, &workspace_name));
@@ -401,27 +259,25 @@ fn run_status(args: &[String]) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_show(args: &[String]) -> Result<ExitCode> {
-    if args.len() != 1 {
-        return Err(UsageError::RequiresOneTaskId {
-            command: "task show",
-        }
-        .into());
-    }
+fn run_show(args: TaskShowArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
-    let task_path = resolve_task_path(&repo_root, &args[0])?;
+    let task_path = resolve_task_path(&repo_root, &args.task_id)?;
     let task = parse_task_file(&task_path)?;
     println!("{}", render_task_show(&task));
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_close(args: &[String]) -> Result<ExitCode> {
-    let parsed = TaskCloseArgs::parse(args)?;
+fn run_close(args: TaskCloseArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
-    let task_path = resolve_task_path(&repo_root, parsed.task_id.as_deref().unwrap_or_default())?;
+    let task_path = resolve_task_path(&repo_root, &args.task_id)?;
     let mut task = parse_task_file(&task_path)?;
-    let result = close_task(&repo_root, &config, &mut task, parsed.note)?;
+    let result = close_task(
+        &repo_root,
+        &config,
+        &mut task,
+        args.note.unwrap_or_default(),
+    )?;
     write_task_file(&task)?;
     println!("{}", render_close_result(&result));
     Ok(if result.closed {
@@ -431,18 +287,16 @@ fn run_close(args: &[String]) -> Result<ExitCode> {
     })
 }
 
-fn run_cancel(args: &[String]) -> Result<ExitCode> {
-    let parsed = TaskCancelArgs::parse(args)?;
+fn run_cancel(args: TaskCancelArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
     let tasks_dir = repo_root.join(&config.tasks_directory);
-    let task_id = parsed.task_id.unwrap_or_default();
-    let task_path = resolve_task_path(&repo_root, &task_id)?;
+    let task_path = resolve_task_path(&repo_root, &args.task_id)?;
     let mut task = parse_task_file(&task_path)?;
     let cleared_workspaces = clear_task_runtime_bindings(&repo_root, &task.id)?;
 
     let has_history = task_has_execution_history(&task);
-    let deleted = parsed.no_archive || !has_history;
+    let deleted = args.no_archive || !has_history;
     let archive_path = if deleted {
         delete_task_file(&task_path)?;
         None
@@ -462,22 +316,21 @@ fn run_cancel(args: &[String]) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_audit(args: &[String]) -> Result<ExitCode> {
-    let parsed = TaskAuditArgs::parse(args)?;
+fn run_audit(args: TaskAuditArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
-    let task_path = resolve_task_path(&repo_root, &parsed.task_id)?;
+    let task_path = resolve_task_path(&repo_root, &args.task_id)?;
     let task = parse_task_file(&task_path)?;
     let acceptance = task
         .acceptance
         .iter()
-        .find(|item| item.id == parsed.acceptance_id)
+        .find(|item| item.id == args.acceptance_id)
         .ok_or_else(|| TaskStateError::AcceptanceNotFound {
-            acceptance_id: parsed.acceptance_id.clone(),
+            acceptance_id: args.acceptance_id.clone(),
         })?;
     if acceptance.item_type != "audited" {
         return Err(TaskStateError::AcceptanceNotAudited {
-            acceptance_id: parsed.acceptance_id.clone(),
+            acceptance_id: args.acceptance_id.clone(),
         }
         .into());
     }
@@ -487,31 +340,22 @@ fn run_audit(args: &[String]) -> Result<ExitCode> {
         &config,
         &task,
         acceptance,
-        &parsed.verdict,
-        &parsed.summary,
-        parsed.auditor_profile.as_deref(),
+        args.verdict.as_str(),
+        &args.summary,
+        args.auditor_profile.as_deref(),
     )?;
     println!("{}", render_audit_result(&result));
     Ok(ExitCode::SUCCESS)
 }
 
-pub fn run(args: &[String]) -> Result<ExitCode> {
-    let Some((subcommand, rest)) = args.split_first() else {
-        print_usage();
-        return Ok(ExitCode::from(2));
-    };
-
-    match subcommand.as_str() {
-        "create" => run_create(rest),
-        "start" => run_start(rest),
-        "status" => run_status(rest),
-        "show" => run_show(rest),
-        "audit" => run_audit(rest),
-        "cancel" => run_cancel(rest),
-        "close" => run_close(rest),
-        _ => {
-            print_usage();
-            Ok(ExitCode::from(2))
-        }
+pub fn run(command: TaskCommand) -> Result<ExitCode> {
+    match command {
+        TaskCommand::Create(args) => run_create(args),
+        TaskCommand::Start(args) => run_start(args),
+        TaskCommand::Status => run_status(),
+        TaskCommand::Show(args) => run_show(args),
+        TaskCommand::Audit(args) => run_audit(args),
+        TaskCommand::Cancel(args) => run_cancel(args),
+        TaskCommand::Close(args) => run_close(args),
     }
 }

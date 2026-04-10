@@ -6,74 +6,8 @@ pub type Result<T> = std::result::Result<T, TjjError>;
 
 #[derive(Debug, Error)]
 pub enum UsageError {
-    #[error("init does not accept positional arguments")]
-    InitDoesNotAcceptPositionalArguments,
-
-    #[error("task create requires a title")]
-    TaskCreateRequiresTitle,
-
-    #[error("{command} requires a template name")]
-    TemplateRequiresName { command: &'static str },
-
-    #[error("{flag} requires a value")]
-    MissingFlagValue { flag: &'static str },
-
-    #[error("{command} does not accept arguments")]
-    UnexpectedArguments { command: &'static str },
-
-    #[error("{command} requires exactly one task id")]
-    RequiresOneTaskId { command: &'static str },
-
-    #[error("task audit requires <task-id> <acceptance-id>")]
-    TaskAuditRequiresIds,
-
-    #[error("unrecognized create flag: {flag}")]
-    InvalidCreateFlag { flag: String },
-
-    #[error("unrecognized close flag: {flag}")]
-    InvalidCloseFlag { flag: String },
-
-    #[error("unrecognized cancel flag: {flag}")]
-    InvalidCancelFlag { flag: String },
-
-    #[error("unrecognized template flag: {flag}")]
-    InvalidTemplateFlag { flag: String },
-
-    #[error("unrecognized watch flag: {flag}")]
-    InvalidWatchFlag { flag: String },
-
-    #[error("unrecognized audit flag: {flag}")]
-    InvalidAuditFlag { flag: String },
-
-    #[error("task audit requires --summary")]
-    TaskAuditRequiresSummary,
-
-    #[error("invalid verdict: {value}")]
-    InvalidVerdict { value: String },
-
-    #[error("unrecognized init flag: {flag}")]
-    InvalidInitFlag { flag: String },
-
-    #[error("invalid init profile: {value}")]
-    InvalidInitProfile { value: String },
-
-    #[error("invalid init vcs mode: {value}")]
-    InvalidInitVcs { value: String },
-
-    #[error("watch run requires --workspace <name>")]
-    WatchRunRequiresWorkspace,
-
     #[error("{command} requires at least one matcher")]
     WatchRequiresMatcher { command: &'static str },
-
-    #[error("do requires a description")]
-    DoRequiresDescription,
-
-    #[error("try requires a description")]
-    TryRequiresDescription,
-
-    #[error("unrecognized do flag: {flag}")]
-    InvalidDoFlag { flag: String },
 }
 
 #[derive(Debug, Error)]

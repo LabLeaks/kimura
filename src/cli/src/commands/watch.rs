@@ -1,58 +1,92 @@
 use std::process::ExitCode;
 
+use clap::{value_parser, Args, Subcommand};
+
 use crate::config::{find_repo_root, load_repo_config};
-use crate::error::{Result, UsageError};
+use crate::error::Result;
 use crate::render::{
     render_watch_scope_list, render_watch_start_result, render_watch_status, render_watch_stop_result,
 };
-use crate::usage::print_usage;
 use crate::watch::{
-    add_watch_scopes, parse_watch_run_args, remove_watch_scopes, run_watch_loop, start_watch, stop_watch,
-    watch_status,
+    add_watch_scopes, remove_watch_scopes, run_watch_loop, start_watch, stop_watch, watch_status,
+    WatchRunOptions, WatchStartOptions,
 };
 
-pub fn run(args: &[String]) -> Result<ExitCode> {
+#[derive(Debug, Subcommand)]
+pub enum WatchCommand {
+    Start(WatchStartArgs),
+    Add(WatchMatcherArgs),
+    Remove(WatchMatcherArgs),
+    List,
+    Status,
+    Stop,
+    #[command(hide = true)]
+    Run(WatchRunArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct WatchStartArgs {
+    #[arg(long = "poll-ms", value_parser = value_parser!(u64).range(1..))]
+    pub poll_interval_ms: Option<u64>,
+
+    #[arg(long = "add")]
+    pub session_additions: Vec<String>,
+
+    #[arg(long = "ignore")]
+    pub session_ignores: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct WatchMatcherArgs {
+    #[arg(value_name = "matcher", num_args = 1..)]
+    pub matchers: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct WatchRunArgs {
+    #[arg(long = "workspace")]
+    pub workspace_name: String,
+
+    #[arg(long = "poll-ms", value_parser = value_parser!(u64).range(1..))]
+    pub poll_interval_ms: Option<u64>,
+
+    #[arg(long = "add")]
+    pub session_additions: Vec<String>,
+
+    #[arg(long = "ignore")]
+    pub session_ignores: Vec<String>,
+}
+
+pub fn run(command: WatchCommand) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
 
-    let Some((subcommand, rest)) = args.split_first() else {
-        print_usage();
-        return Ok(ExitCode::from(2));
-    };
-
-    match subcommand.as_str() {
-        "start" => {
-            let result = start_watch(&repo_root, &config, rest)?;
+    match command {
+        WatchCommand::Start(args) => {
+            let options = WatchStartOptions {
+                poll_interval_ms: args.poll_interval_ms.unwrap_or(config.default_watch_poll_ms),
+                session_additions: args.session_additions,
+                session_ignores: args.session_ignores,
+            };
+            let result = start_watch(&repo_root, &config, &options)?;
             println!("{}", render_watch_start_result(&result));
             Ok(ExitCode::SUCCESS)
         }
-        "add" => {
-            let scopes = add_watch_scopes(&repo_root, rest)?;
+        WatchCommand::Add(args) => {
+            let scopes = add_watch_scopes(&repo_root, &args.matchers)?;
             println!("{}", render_watch_scope_list(&scopes));
             Ok(ExitCode::SUCCESS)
         }
-        "remove" => {
-            let scopes = remove_watch_scopes(&repo_root, rest)?;
+        WatchCommand::Remove(args) => {
+            let scopes = remove_watch_scopes(&repo_root, &args.matchers)?;
             println!("{}", render_watch_scope_list(&scopes));
             Ok(ExitCode::SUCCESS)
         }
-        "list" => {
-            if !rest.is_empty() {
-                return Err(UsageError::UnexpectedArguments {
-                    command: "watch list",
-                }
-                .into());
-            }
+        WatchCommand::List => {
             println!("{}", render_watch_scope_list(&config.protected_paths));
             Ok(ExitCode::SUCCESS)
         }
-        "status" => {
-            if !rest.is_empty() {
-                return Err(UsageError::UnexpectedArguments {
-                    command: "watch status",
-                }
-                .into());
-            }
+        WatchCommand::Status => {
             let result = watch_status(&repo_root)?;
             println!("{}", render_watch_status(&result));
             Ok(if result.running {
@@ -61,13 +95,7 @@ pub fn run(args: &[String]) -> Result<ExitCode> {
                 ExitCode::from(1)
             })
         }
-        "stop" => {
-            if !rest.is_empty() {
-                return Err(UsageError::UnexpectedArguments {
-                    command: "watch stop",
-                }
-                .into());
-            }
+        WatchCommand::Stop => {
             let result = stop_watch(&repo_root)?;
             println!("{}", render_watch_stop_result(&result));
             Ok(if result.stopped {
@@ -76,14 +104,15 @@ pub fn run(args: &[String]) -> Result<ExitCode> {
                 ExitCode::from(1)
             })
         }
-        "run" => {
-            let options = parse_watch_run_args(rest, config.default_watch_poll_ms)?;
+        WatchCommand::Run(args) => {
+            let options = WatchRunOptions {
+                workspace_name: args.workspace_name,
+                poll_interval_ms: args.poll_interval_ms.unwrap_or(config.default_watch_poll_ms),
+                session_additions: args.session_additions,
+                session_ignores: args.session_ignores,
+            };
             run_watch_loop(&repo_root, &config, &options)?;
             Ok(ExitCode::SUCCESS)
-        }
-        _ => {
-            print_usage();
-            Ok(ExitCode::from(2))
         }
     }
 }
