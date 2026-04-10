@@ -5,8 +5,10 @@ use chrono::Utc;
 
 use crate::error::{Result, TaskStateError, TjjError};
 use crate::model::{
-    ArchivedTryState, LocalMode, LocalRuntimeState, LocalStatusResult, TryArchiveResult,
+    ArchivedTryState, DoCommandResult, DoneCommandResult, LocalMode, LocalRuntimeState,
+    LocalStatusResult, TryArchiveResult, TryCommandResult,
 };
+use crate::lease::{acquire_task_lease, inspect_lease, release_lease};
 use crate::vcs::{
     git_apply_patch, jj_diff_git_paths, jj_diff_name_only, jj_restore_paths_from_revision,
 };
@@ -125,6 +127,37 @@ pub fn inspect_local_state(repo_root: &Path, workspace_name: &str) -> Result<Loc
         active_task_id: read_workspace_task_id(&workspace_state_path(repo_root, workspace_name)),
         state: load_local_state(&state_path)?,
     })
+}
+
+fn active_task_for_workspace(repo_root: &Path, workspace_name: &str) -> Result<String> {
+    let active_task_id = read_workspace_task_id(&workspace_state_path(repo_root, workspace_name));
+    if active_task_id.is_empty() {
+        return Err(TaskStateError::WorkspaceHasNoActiveTask {
+            workspace: workspace_name.to_string(),
+        }
+        .into());
+    }
+    Ok(active_task_id)
+}
+
+fn ensure_task_lease(
+    repo_root: &Path,
+    workspace_name: &str,
+    active_task_id: &str,
+    description: &str,
+) -> Result<()> {
+    let existing = inspect_lease(repo_root, workspace_name)?;
+    match existing.lease {
+        Some(lease) if lease.task_id == active_task_id => Ok(()),
+        Some(_) => Err(TaskStateError::LeaseAlreadyActive {
+            workspace: workspace_name.to_string(),
+        }
+        .into()),
+        None => {
+            acquire_task_lease(repo_root, workspace_name, active_task_id, description)?;
+            Ok(())
+        }
+    }
 }
 
 pub fn start_do_state(
@@ -284,4 +317,198 @@ pub fn promote_archived_try(repo_root: &Path, archived: &ArchivedTryState) -> Re
         return Ok(());
     }
     git_apply_patch(repo_root, &patch_path)
+}
+
+pub fn execute_do(
+    repo_root: &Path,
+    workspace_name: &str,
+    use_current_try: bool,
+    archived_try_id: Option<&str>,
+    description: Option<&str>,
+) -> Result<DoCommandResult> {
+    let active_task_id = active_task_for_workspace(repo_root, workspace_name)?;
+    let local = inspect_local_state(repo_root, workspace_name)?;
+
+    match local.state {
+        None => {
+            if use_current_try {
+                return Err(TaskStateError::NoActiveTry {
+                    workspace: workspace_name.to_string(),
+                }
+                .into());
+            }
+            if let Some(archived_try_id) = archived_try_id {
+                let archived = load_archived_try(repo_root, &active_task_id, archived_try_id)?;
+                if archived.task_id != active_task_id {
+                    return Err(TaskStateError::ArchivedTryWrongTask {
+                        try_id: archived.id,
+                        task_id: archived.task_id,
+                        active_task_id,
+                    }
+                    .into());
+                }
+                ensure_task_lease(repo_root, workspace_name, &active_task_id, &archived.description)?;
+                promote_archived_try(repo_root, &archived)?;
+                let local_status = start_do_state(
+                    repo_root,
+                    workspace_name,
+                    &active_task_id,
+                    &archived.description,
+                )?;
+                return Ok(DoCommandResult {
+                    message: "Promoted archived try into active do".to_string(),
+                    archived_try: None,
+                    local_status,
+                });
+            }
+
+            let description = description.unwrap_or_default();
+            ensure_task_lease(repo_root, workspace_name, &active_task_id, description)?;
+            let local_status = start_do_state(repo_root, workspace_name, &active_task_id, description)?;
+            Ok(DoCommandResult {
+                message: "Started active do".to_string(),
+                archived_try: None,
+                local_status,
+            })
+        }
+        Some(state) if state.mode == LocalMode::Do => Err(TaskStateError::ActiveLocalDo {
+            workspace: workspace_name.to_string(),
+        }
+        .into()),
+        Some(state) => {
+            if use_current_try {
+                let local_status =
+                    start_do_state(repo_root, workspace_name, &active_task_id, &state.description)?;
+                return Ok(DoCommandResult {
+                    message: "Promoted current try into active do".to_string(),
+                    archived_try: None,
+                    local_status,
+                });
+            }
+
+            let archived_current = archive_active_try(repo_root, &state)?;
+            if let Some(archived_try_id) = archived_try_id {
+                let archived = load_archived_try(repo_root, &active_task_id, archived_try_id)?;
+                if archived.task_id != active_task_id {
+                    return Err(TaskStateError::ArchivedTryWrongTask {
+                        try_id: archived.id,
+                        task_id: archived.task_id,
+                        active_task_id,
+                    }
+                    .into());
+                }
+                promote_archived_try(repo_root, &archived)?;
+                let local_status = start_do_state(
+                    repo_root,
+                    workspace_name,
+                    &active_task_id,
+                    &archived.description,
+                )?;
+                return Ok(DoCommandResult {
+                    message: "Promoted archived try into active do".to_string(),
+                    archived_try: Some(archived_current),
+                    local_status,
+                });
+            }
+
+            restore_try_origin(repo_root, &state)?;
+            let description = description.unwrap_or_default();
+            let local_status = start_do_state(repo_root, workspace_name, &active_task_id, description)?;
+            Ok(DoCommandResult {
+                message: "Started active do from try origin".to_string(),
+                archived_try: Some(archived_current),
+                local_status,
+            })
+        }
+    }
+}
+
+pub fn execute_try(
+    repo_root: &Path,
+    workspace_name: &str,
+    description: &str,
+) -> Result<TryCommandResult> {
+    let active_task_id = active_task_for_workspace(repo_root, workspace_name)?;
+    let local = inspect_local_state(repo_root, workspace_name)?;
+
+    match local.state {
+        None => {
+            ensure_task_lease(repo_root, workspace_name, &active_task_id, description)?;
+            let origin_commit_id = crate::vcs::current_jj_commit_id_in(repo_root)?;
+            let local_status = start_try_state(
+                repo_root,
+                workspace_name,
+                &active_task_id,
+                description,
+                &origin_commit_id,
+            )?;
+            Ok(TryCommandResult {
+                message: "Started try set".to_string(),
+                archived_try: None,
+                local_status,
+            })
+        }
+        Some(state) if state.mode == LocalMode::Do => {
+            let origin_commit_id = crate::vcs::current_jj_commit_id_in(repo_root)?;
+            let local_status = start_try_state(
+                repo_root,
+                workspace_name,
+                &active_task_id,
+                description,
+                &origin_commit_id,
+            )?;
+            Ok(TryCommandResult {
+                message: "Switched from active do into try mode".to_string(),
+                archived_try: None,
+                local_status,
+            })
+        }
+        Some(state) => {
+            let archived_try = archive_active_try(repo_root, &state)?;
+            restore_try_origin(repo_root, &state)?;
+            let local_status = start_try_state(
+                repo_root,
+                workspace_name,
+                &active_task_id,
+                description,
+                &state.try_origin_commit_id,
+            )?;
+            Ok(TryCommandResult {
+                message: "Started next try from shared origin".to_string(),
+                archived_try: Some(archived_try),
+                local_status,
+            })
+        }
+    }
+}
+
+pub fn execute_done(repo_root: &Path, workspace_name: &str) -> Result<DoneCommandResult> {
+    let local = inspect_local_state(repo_root, workspace_name)?;
+    let Some(state) = local.state else {
+        return Err(TaskStateError::NoActiveLocalState {
+            workspace: workspace_name.to_string(),
+        }
+        .into());
+    };
+    if state.mode == LocalMode::Try {
+        return Err(TaskStateError::DoneWhileTryActive {
+            workspace: workspace_name.to_string(),
+        }
+        .into());
+    }
+
+    let lease = inspect_lease(repo_root, workspace_name)?;
+    let Some(_lease) = lease.lease else {
+        return Err(TaskStateError::NoActiveLease {
+            workspace: workspace_name.to_string(),
+        }
+        .into());
+    };
+
+    let local_status = clear_local_runtime(repo_root, workspace_name)?;
+    let lease_status = release_lease(repo_root, workspace_name)?;
+    Ok(DoneCommandResult {
+        local_status,
+        lease_status,
+    })
 }

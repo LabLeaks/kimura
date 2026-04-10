@@ -61,7 +61,7 @@ This is the canonical `tjj` punchlist.
   - `do --this`
   - `done`
   - `watch add|remove|start|status|stop`
-- The first post-`clap` command-boundary cleanup is underway in the `task` command path.
+- The first post-`clap` command-boundary cleanup is underway in the `task` and `local` command paths.
 
 ## Follow-On Work
 

@@ -231,3 +231,23 @@ pub struct TryArchiveResult {
     pub metadata_path: PathBuf,
     pub patch_path: PathBuf,
 }
+
+#[derive(Debug, Clone)]
+pub struct DoCommandResult {
+    pub message: String,
+    pub archived_try: Option<TryArchiveResult>,
+    pub local_status: LocalStatusResult,
+}
+
+#[derive(Debug, Clone)]
+pub struct TryCommandResult {
+    pub message: String,
+    pub archived_try: Option<TryArchiveResult>,
+    pub local_status: LocalStatusResult,
+}
+
+#[derive(Debug, Clone)]
+pub struct DoneCommandResult {
+    pub local_status: LocalStatusResult,
+    pub lease_status: LeaseStatusResult,
+}
