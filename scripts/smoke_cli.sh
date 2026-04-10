@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+CLI_MANIFEST="${REPO_ROOT}/src/cli/Cargo.toml"
+
+log() {
+  printf '\n[%s] %s\n' "$(date '+%H:%M:%S')" "$*"
+}
+
+fail() {
+  printf 'smoke failure: %s\n' "$*" >&2
+  exit 1
+}
+
+assert_contains() {
+  local haystack="$1"
+  local needle="$2"
+  if [[ "${haystack}" != *"${needle}"* ]]; then
+    fail "expected output to contain: ${needle}"
+  fi
+}
+
+run_cli() {
+  mise exec rust@stable -- cargo run --manifest-path "${CLI_MANIFEST}" -- "$@"
+}
+
+log "building rust CLI"
+mise exec rust@stable -- cargo build --manifest-path "${CLI_MANIFEST}"
+
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/tjj-smoke.XXXXXX")"
+cleanup() {
+  rm -rf "${TMP_ROOT}"
+}
+trap cleanup EXIT
+
+log "using temp repo ${TMP_ROOT}"
+cd "${TMP_ROOT}"
+
+help_output="$(run_cli --help 2>&1)"
+assert_contains "${help_output}" "Usage: tjj <COMMAND>"
+
+log "initializing jj repo"
+init_output="$(run_cli init --vcs jj 2>&1)"
+assert_contains "${init_output}" "Initialized tjj repo:"
+assert_contains "${init_output}" "VCS: created new colocated jj repo"
+
+log "verifying template flows"
+template_list_output="$(run_cli template list 2>&1)"
+assert_contains "${template_list_output}" "default (default)"
+
+template_create_output="$(run_cli template create review 2>&1)"
+assert_contains "${template_create_output}" ".tjj/templates/review.toml"
+
+template_show_output="$(run_cli template show review 2>&1)"
+assert_contains "${template_show_output}" ".tjj/templates/review.toml"
+
+log "verifying task lifecycle"
+task_create_output="$(run_cli task create first smoke task 2>&1)"
+assert_contains "${task_create_output}" "Created task 1: first smoke task"
+
+task_start_output="$(run_cli task start 1 2>&1)"
+assert_contains "${task_start_output}" "Started task 1 in workspace"
+assert_contains "${task_start_output}" "Execution brief"
+
+task_status_output="$(run_cli task status 2>&1)"
+assert_contains "${task_status_output}" "Active task: 1"
+
+try_output="$(run_cli try speculative path 2>&1)"
+assert_contains "${try_output}" "Active local mode: try"
+
+do_output="$(run_cli do --this 2>&1)"
+assert_contains "${do_output}" "Promoted current try into active do"
+
+done_output="$(run_cli done 2>&1)"
+assert_contains "${done_output}" "Closed active do"
+assert_contains "${done_output}" "Active do lease: no"
+
+second_task_output="$(run_cli task create second smoke task --no-parent 2>&1)"
+assert_contains "${second_task_output}" "Created task 2: second smoke task"
+
+cancel_output="$(run_cli task cancel 2 --no-archive 2>&1)"
+assert_contains "${cancel_output}" "Task cancel result: 2"
+assert_contains "${cancel_output}" "Deleted: yes"
+
+log "verifying watch flows"
+watch_add_output="$(run_cli watch add src docs 2>&1)"
+assert_contains "${watch_add_output}" "Protected watch scopes:"
+assert_contains "${watch_add_output}" "- src"
+assert_contains "${watch_add_output}" "- docs"
+
+watch_start_output="$(run_cli watch start --add README.md 2>&1)"
+assert_contains "${watch_start_output}" "Started watcher for workspace"
+assert_contains "${watch_start_output}" "Watcher running: yes"
+
+watch_status_output="$(run_cli watch status 2>&1)"
+assert_contains "${watch_status_output}" "Watcher running: yes"
+
+watch_remove_output="$(run_cli watch remove docs 2>&1)"
+assert_contains "${watch_remove_output}" "- src"
+
+watch_stop_output="$(run_cli watch stop 2>&1)"
+assert_contains "${watch_stop_output}" "Stopped watcher for workspace"
+assert_contains "${watch_stop_output}" "Watcher running: no"
+
+log "smoke checks passed"

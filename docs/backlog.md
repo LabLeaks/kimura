@@ -9,14 +9,9 @@ This is the canonical `tjj` punchlist.
    - Push reusable behavior into domain services where it does not already live.
    - Keep renderers focused on user-facing result presentation.
 
-2. Expand smoke coverage from the current manual checks into repeatable scripted checks.
-   - Cover:
-     - `task create`
-     - `task start`
-     - `task cancel`
-     - `do` / `try` / `done`
-     - `template list|show|create`
-     - `watch add|remove|start|status|stop`
+2. Extend the new scripted smoke coverage as the CLI grows.
+   - Keep `scripts/smoke_cli.sh` green.
+   - Add new command flows there when lifecycle behavior expands.
 
 3. Finish the template command surface on top of the `clap` migration.
    - Preserve the stdout/stderr contract:
@@ -49,6 +44,7 @@ This is the canonical `tjj` punchlist.
 - Default/local task-id allocation moved to `.tjj/runtime/ids/task.toml`.
 - The CLI has been split away from the previous monolithic `main.rs`.
 - Manual smoke checks now cover:
+- Repeatable scripted smoke coverage now exists in `scripts/smoke_cli.sh` for:
   - `template list|show|create`
   - `task create|start|status|cancel`
   - `try`

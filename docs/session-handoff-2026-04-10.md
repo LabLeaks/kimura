@@ -19,6 +19,7 @@ As of this handoff:
 - `main.rs` is just the entrypoint
 - command parsing/help/validation now lives in `clap`
 - manual smoke coverage has been rerun for task/local/template/watch flows from a fresh temp repo
+- repeatable scripted smoke coverage now exists at `scripts/smoke_cli.sh`
 
 Verification command:
 
@@ -170,6 +171,9 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
      - `done`
      - `watch add|remove|start|status|stop`
 
+5. Scripted smoke harness added
+   - `scripts/smoke_cli.sh` now builds the Rust CLI and replays the temp-repo smoke flow end to end
+
 ## Deprecated / Dropped Paths
 
 - Do not revive the idea that `tjj` should be developed through `oneintegration/plugins/tjj`.
@@ -183,7 +187,7 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 ## Bodies Buried / Risks / Incompleteness
 
 - The command split is real, but some domain boundaries are still thinner in intent than in implementation.
-- Template UX has a manual smoke pass, but not repeatable scripted coverage yet.
+- Scripted smoke coverage exists for the core lifecycle, but it is still a shell harness rather than integrated Rust tests.
 - Docs were partially stale around the old plugin/symlink development shape and have now been corrected, but future sessions should continue checking for drift.
 - The repo was initialized late, so the current initial commit is a single large baseline snapshot rather than a clean sequence of historical commits.
 - `jj` is initialized, but user identity is not yet configured for future `jj` commits.
@@ -192,11 +196,11 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 
 ## Recommended Immediate Next Step
 
-1. Turn the current manual smoke pass into repeatable scripted checks.
-2. Keep tightening command/domain boundaries now that `clap` owns the contract.
+1. Keep tightening command/domain boundaries now that `clap` owns the contract.
+2. Extend `scripts/smoke_cli.sh` as new lifecycle behavior lands.
 3. Harden audit artifact flow and privileged-auditor rehearsal.
 4. Keep polishing watcher behavior in the testbed before leaning on it for self-hosting.
-5. Commit the `clap` migration and smoke/doc updates as the next clean checkpoint.
+5. Start shifting local repo operations onto `jj` by default, while keeping Git compatibility where integrations require it.
 
 ## Important Repo Hygiene
 
