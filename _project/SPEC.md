@@ -23,6 +23,7 @@ Repo-local config lives in `.tjj.toml`.
 It defines repo workflow policy such as:
 - verification commands
 - canonical refs/defaults
+- required rollup base
 - protected-path configuration
 - auditor defaults
 
@@ -43,6 +44,7 @@ A task owns:
 Task graph rules:
 - parent/child links are dependency links, not cosmetic grouping
 - a parent task cannot close while any descendant task is still open
+- child tasks inherit parent context recursively by default
 - descendant work must roll up into the parent before the parent participates in higher-level rollup
 
 Task identity rules:
@@ -141,6 +143,11 @@ Default parenting rule:
 - `--parent` overrides
 - `--no-parent` forces a root task
 
+Default child-context rule:
+- child tasks inherit parent context recursively by default
+- this context inheritance is part of the task-first execution model
+- an `--isolated` escape hatch is deferred and must not ship yet
+
 Template rule:
 - a default task template is inherited automatically when present
 - an explicit template overlays on top of the default template
@@ -167,10 +174,14 @@ Must report:
 - active task
 - current `jj` binding
 - acceptance summary
+- visible child/subtask state when present
 
 ### `tjj task show <task-id>`
 
-Must show the durable task record, including local history and archived tries when present.
+Must show the durable task record, including:
+- local history
+- archived tries when present
+- child/subtask visibility when present
 
 ### `tjj task cancel <task-id>`
 
@@ -180,6 +191,7 @@ Behavior:
 - draft or no-history tasks are hard deleted by default
 - started/history-bearing tasks are archived by default
 - `--no-archive` is the explicit destructive override
+- cancel cascades through descendants using the same regular cancel/archive behavior recursively
 - active workspace/runtime bindings for the task are cleared
 - task ids are never reused
 
@@ -201,14 +213,16 @@ Task rollup is the local task-integration primitive.
 It must:
 - operate on closed tasks only
 - produce one clean local integrated line on a chosen base
-- preserve provenance for the included tasks
+- preserve references/provenance for the included tasks
 - archive rolled-up source tasks rather than deleting them
 - avoid remote/bookmark side effects
 
 Rollup rules:
 - rollup is distinct from publish
 - rollup is distinct from Git/JJ branch merge semantics
+- the default rollup base comes from required repo-level config
 - subtask rollup is fractal: descendants roll up into their parent before the parent rolls up further
+- rollup does not collapse multiple tasks into one new task identity
 - rollup should map onto native `jj` graph operations rather than inventing a parallel VCS layer
 
 ## 5. Local Change Model
@@ -374,6 +388,5 @@ Rules:
 ## 12. Current Implementation Gaps
 
 Known gaps relative to target spec:
-- bookmark-related schema/config fields still exist even though bookmark/remote workflows are out of scope for `tjj`
 - retrieval packet inputs are not yet fully populated beyond the currently implemented anchors
 - `task close` verifies signed audit artifacts but does not yet invoke the privileged auditor flow itself

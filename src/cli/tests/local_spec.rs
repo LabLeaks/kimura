@@ -1109,6 +1109,51 @@ fn task_cancel_no_archive_forces_delete_even_with_history() {
 }
 
 #[test]
+fn task_cancel_cascades_regular_behavior_through_descendants() {
+    let repo_root = unique_temp_dir("cancel-cascade");
+    init_started_task(&repo_root, "1");
+    run_ok(&repo_root, &["do", "parent", "history"]);
+    write_file(&repo_root, "parent.txt", "parent\n");
+    run_ok(&repo_root, &["done"]);
+
+    run_ok(&repo_root, &["task", "create", "child"]);
+    run_ok(&repo_root, &["task", "start", "2"]);
+    run_ok(&repo_root, &["do", "child", "history"]);
+    write_file(&repo_root, "child.txt", "child\n");
+    run_ok(&repo_root, &["done"]);
+
+    let grandchild_output = run_ok(&repo_root, &["task", "create", "grandchild"]);
+    assert!(grandchild_output.contains("Created task 3: grandchild"));
+
+    let output = run_ok(&repo_root, &["task", "cancel", "1"]);
+    assert!(output.contains("Task cancel result: 1"));
+    assert!(output.contains("Deleted: no"));
+    assert!(output.contains("Archived: yes"));
+    assert!(output.contains("Cascaded tasks: 3, 2"));
+
+    assert!(
+        repo_root
+            .join(".tjj")
+            .join("tasks")
+            .join("archive")
+            .join("1.toml")
+            .exists()
+    );
+    assert!(
+        repo_root
+            .join(".tjj")
+            .join("tasks")
+            .join("archive")
+            .join("2.toml")
+            .exists()
+    );
+    assert!(
+        !repo_root.join(".tjj").join("tasks").join("3.toml").exists(),
+        "draft descendant should be deleted by regular cancel behavior"
+    );
+}
+
+#[test]
 fn watcher_restores_unauthorized_protected_changes_and_records_restore() {
     let repo_root = unique_temp_dir("watch-unauthorized-restore");
     init_started_task(&repo_root, "1");

@@ -17,9 +17,6 @@ pub fn render_execution_brief(task: &TaskFile) -> String {
     if !task.jj.change_id.is_empty() {
         lines.push(format!("Change: {}", task.jj.change_id));
     }
-    if !task.jj.bookmark.is_empty() {
-        lines.push(format!("Bookmark: {}", task.jj.bookmark));
-    }
     lines.push(String::new());
     lines.push("Description:".to_string());
     if task.description.is_empty() {
@@ -102,14 +99,6 @@ pub fn render_task_status(task: &TaskFile) -> String {
                 "(unset)"
             } else {
                 &task.jj.change_id
-            }
-        ),
-        format!(
-            "- bookmark: {}",
-            if task.jj.bookmark.is_empty() {
-                "(unset)"
-            } else {
-                &task.jj.bookmark
             }
         ),
     ];
@@ -208,14 +197,6 @@ pub fn render_task_show(task: &TaskFile) -> String {
             "(unset)"
         } else {
             &task.jj.change_id
-        }
-    ));
-    lines.push(format!(
-        "- bookmark: {}",
-        if task.jj.bookmark.is_empty() {
-            "(unset)"
-        } else {
-            &task.jj.bookmark
         }
     ));
     lines.push(format!("Do checkpoints: {}", task.do_history.len()));
@@ -330,6 +311,14 @@ pub fn render_cancel_result(result: &CancelResult) -> String {
 
     if let Some(path) = &result.archive_path {
         lines.push(format!("Archive path: {}", path.display()));
+    }
+    if result.cascaded_task_ids.is_empty() {
+        lines.push("Cascaded tasks: (none)".to_string());
+    } else {
+        lines.push(format!(
+            "Cascaded tasks: {}",
+            result.cascaded_task_ids.join(", ")
+        ));
     }
     if result.cleared_workspaces.is_empty() {
         lines.push("Cleared workspaces: (none)".to_string());

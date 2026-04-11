@@ -31,8 +31,9 @@ struct DefaultsConfig {
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
-struct JjConfig {
-    bookmark_prefix: String,
+struct RepoConfig {
+    trunk: String,
+    rollup_base: String,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -46,7 +47,7 @@ struct EnforcementConfig {
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
 struct RepoConfigFile {
-    jj: JjConfig,
+    repo: RepoConfig,
     tasks: TasksConfig,
     auditors: AuditorsConfig,
     defaults: DefaultsConfig,
@@ -154,10 +155,14 @@ pub fn load_repo_config(repo_root: &Path) -> Result<TjjConfig> {
         } else {
             parsed.tasks.default_template
         },
-        bookmark_prefix: if parsed.jj.bookmark_prefix.is_empty() {
-            "task/".to_string()
+        rollup_base: if parsed.repo.rollup_base.is_empty() {
+            if parsed.repo.trunk.is_empty() {
+                "main".to_string()
+            } else {
+                parsed.repo.trunk
+            }
         } else {
-            parsed.jj.bookmark_prefix
+            parsed.repo.rollup_base
         },
         protected_paths: normalize_scope_entries(&parsed.enforcement.protected_paths),
         ignored_paths,
@@ -285,15 +290,16 @@ mod tests {
     }
 
     #[test]
-    fn load_repo_config_parses_bookmark_prefix() {
-        let repo_root = unique_temp_dir("bookmark-prefix");
+    fn load_repo_config_parses_rollup_base() {
+        let repo_root = unique_temp_dir("rollup-base");
         fs::write(
             repo_root.join(".tjj.toml"),
             r#"
 version = 1
 
-[jj]
-bookmark_prefix = "feature/"
+[repo]
+trunk = "main"
+rollup_base = "release/train"
 
 [tasks]
 directory = ".tjj/tasks"
@@ -317,6 +323,6 @@ poll_interval_ms = 750
         .expect("failed to write config");
 
         let config = load_repo_config(&repo_root).expect("config should load");
-        assert_eq!(config.bookmark_prefix, "feature/");
+        assert_eq!(config.rollup_base, "release/train");
     }
 }

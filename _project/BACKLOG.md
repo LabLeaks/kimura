@@ -13,9 +13,9 @@ For every backlog item:
 ## Current Priority
 
 1. Rebase the workflow onto native `jj` primitives before further Rust-polish work.
-   - Prefer wrapping native `jj` change, workspace, bookmark, and recovery primitives over custom VCS-like state.
+   - Prefer wrapping native `jj` change, workspace, and recovery primitives over custom VCS-like state.
    - Preserve the task-first model from `_project/SPEC.md`.
-   - Start with `do` / `try` / `done`, then task-home/workspace binding, then bookmark/publication flow.
+   - Start with `do` / `try` / `done`, then task-home/workspace binding, then rollup and remaining command-family audits.
    - Use `docs/jj-surface-audit.md`, `docs/jj-do-try-audit.md`, and `docs/jj-tjj-mapping.md`.
 
 2. Make `task start` fully task-first.
@@ -27,18 +27,16 @@ For every backlog item:
      - keep reworking `.tjj/workspaces/` so it reflects substrate/runtime state rather than driving the product model
      - keep spec tests aligned with the task-home contract
 
-3. Audit bookmark/publication flow against native `jj`.
-   - Decision is now locked:
-     - bookmarks and all remote concerns remain native `jj`/Git substrate
-     - `tjj` does not wrap publish/land/push/fetch/remotes
-   - Current audit note: `_project/research/bookmark-publication-audit.md`
-   - Decision frame: `_project/prds/bookmark-publication-workflow.md`
-   - Follow-on cleanup:
-     - remove or de-emphasize bookmark-specific schema/config fields unless a concrete local-only use case appears
-   - Parking lot:
-     - publish remains a separate, deferred concept
-     - if a future publish helper ever exists, it must come after rollup and remain distinct from it
-     - actual remote push/fetch/remotes must still remain outside `tjj`
+3. Remove residual bookmark schema/config/code from `tjj`.
+   - The boundary decision is already locked:
+     - `tjj` does not own bookmark workflows
+     - `tjj` does not own publish/land/push/fetch/remotes
+   - Remove:
+     - task bookmark metadata
+     - bookmark-prefix config
+     - bookmark rendering/output
+     - bookmark-focused product docs that imply a first-class surface
+   - Keep only the general substrate statement that `jj`/Git own remote concerns.
 
 4. Define and implement task rollup as the next task-first graph primitive.
    - Canonical design doc: `_project/prds/task-rollup-workflow.md`
@@ -50,6 +48,8 @@ For every backlog item:
    - Preserve the fractal subtask rule:
      - descendants close first
      - descendants roll up into parent before parent rolls up further
+     - cancel cascades through descendant tasks
+     - child tasks inherit parent context recursively by default
    - Keep the implementation thin over native `jj` graph operations.
    - Build full behavioral spec coverage around the rollup contract before calling it complete.
 
@@ -64,7 +64,6 @@ For every backlog item:
    - Already audited deeply enough to guide implementation:
      - `do` / `try` / `done`
      - task-home / `task start` mapping
-     - bookmark/publication boundary
      - watcher behavior invariants
      - template stdout/stderr contract
      - close/audit verification behavior
@@ -92,7 +91,10 @@ For every backlog item:
 8. Harden audit flow.
    - Keep `tjj` verifying signed artifacts only.
    - Rehearse the privileged auditor path in realistic setups.
-   - After the `jj`-native pass, add `task check` as a non-closing preflight surface for automated, auditor, or combined evaluation.
+   - Settle the remaining product split explicitly:
+     - what `task audit` means as a manual command
+     - whether `task close` ever invokes the privileged auditor path directly
+     - what `task check` should own as a non-closing preflight surface for automated, auditor, or combined evaluation
 
 9. Continue watcher hardening and operational rehearsal.
    - Keep restore-after-write behavior predictable.
@@ -108,6 +110,7 @@ For every backlog item:
 - CLI parsing now uses `clap`.
 - Numeric task ids and task-scoped numeric try ids are landed.
 - `task cancel` delete-vs-archive behavior is implemented and covered.
+- `task cancel` now cascades through descendants recursively using the regular cancel/archive rules.
 - `done` records durable task-local checkpoints.
 - Archived try catalog metadata now lives in durable task metadata and points at native `jj` changes.
 - `task close` now refuses open descendant tasks recursively.

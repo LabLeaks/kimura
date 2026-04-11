@@ -479,6 +479,69 @@ fn open_descendant_task_ids(tasks_dir: &Path, task_id: &str) -> Result<Vec<Strin
     Ok(descendants.into_iter().collect())
 }
 
+fn descendant_task_ids_postorder(tasks_dir: &Path, task_id: &str) -> Result<Vec<String>> {
+    let tasks = load_live_tasks(tasks_dir)?;
+    let mut children_by_parent: HashMap<String, Vec<String>> = HashMap::new();
+    for task in tasks {
+        if !task.parent_task.is_empty() {
+            children_by_parent
+                .entry(task.parent_task.clone())
+                .or_default()
+                .push(task.id.clone());
+        }
+    }
+    for children in children_by_parent.values_mut() {
+        children.sort();
+    }
+
+    fn walk(
+        parent_id: &str,
+        children_by_parent: &HashMap<String, Vec<String>>,
+        ordered: &mut Vec<String>,
+    ) {
+        if let Some(children) = children_by_parent.get(parent_id) {
+            for child_id in children {
+                walk(child_id, children_by_parent, ordered);
+                ordered.push(child_id.clone());
+            }
+        }
+    }
+
+    let mut ordered = Vec::new();
+    walk(task_id, &children_by_parent, &mut ordered);
+    Ok(ordered)
+}
+
+fn cancel_single_task(
+    repo_root: &Path,
+    tasks_dir: &Path,
+    task_id: &str,
+    no_archive: bool,
+) -> Result<CancelResult> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    let cleared_workspaces = clear_task_runtime_bindings(repo_root, &task.id)?;
+
+    let has_history = task_has_execution_history(&task);
+    let deleted = no_archive || !has_history;
+    let archive_path = if deleted {
+        delete_task_file(&task_path)?;
+        None
+    } else {
+        Some(archive_task_file(tasks_dir, &mut task)?)
+    };
+
+    Ok(CancelResult {
+        task_id: task.id.clone(),
+        deleted,
+        archived: archive_path.is_some(),
+        task_path,
+        archive_path,
+        cleared_workspaces,
+        cascaded_task_ids: Vec::new(),
+    })
+}
+
 pub fn close_existing_task(
     repo_root: &Path,
     config: &TjjConfig,
@@ -509,27 +572,14 @@ pub fn cancel_task(
     no_archive: bool,
 ) -> Result<CancelResult> {
     let tasks_dir = repo_root.join(&config.tasks_directory);
-    let task_path = resolve_task_path(repo_root, task_id)?;
-    let mut task = parse_task_file(&task_path)?;
-    let cleared_workspaces = clear_task_runtime_bindings(repo_root, &task.id)?;
+    let cascaded_task_ids = descendant_task_ids_postorder(&tasks_dir, task_id)?;
+    for descendant_id in &cascaded_task_ids {
+        cancel_single_task(repo_root, &tasks_dir, descendant_id, no_archive)?;
+    }
 
-    let has_history = task_has_execution_history(&task);
-    let deleted = no_archive || !has_history;
-    let archive_path = if deleted {
-        delete_task_file(&task_path)?;
-        None
-    } else {
-        Some(archive_task_file(&tasks_dir, &mut task)?)
-    };
-
-    Ok(CancelResult {
-        task_id: task.id.clone(),
-        deleted,
-        archived: archive_path.is_some(),
-        task_path,
-        archive_path,
-        cleared_workspaces,
-    })
+    let mut result = cancel_single_task(repo_root, &tasks_dir, task_id, no_archive)?;
+    result.cascaded_task_ids = cascaded_task_ids;
+    Ok(result)
 }
 
 pub fn audit_task(
@@ -570,7 +620,6 @@ pub fn audit_task(
 pub fn task_has_execution_history(task: &TaskFile) -> bool {
     !task.jj.change_id.is_empty()
         || !task.jj.workspace.is_empty()
-        || !task.jj.bookmark.is_empty()
         || !task.do_history.is_empty()
         || !task.archived_tries.is_empty()
         || !task.closeout.closed_at.is_empty()

@@ -73,17 +73,11 @@ Assessment:
 Current behavior:
 - cancel currently deletes or archives the selected task based on task history and flags
 - it clears runtime/workspace bindings for the selected task
-- it does not yet have explicit policy for descendants
+- it now cascades through descendants using the same regular cancel/archive behavior recursively
 
 Assessment:
-- this is the biggest remaining task-graph ambiguity in the current command family
-
-Open question:
-- should cancel refuse when open descendants exist, cascade, detach descendants, or archive the whole subtree?
-
-Current recommendation:
-- do not guess
-- settle cancel semantics explicitly in the spec before changing implementation
+- the product decision is now explicit: cancel should cascade through descendants using the same regular cancel/archive behavior recursively
+- this is now aligned with the updated spec
 
 ## Bottom Line
 
@@ -93,13 +87,13 @@ What is already in good enough shape:
 - `task create` parent inference
 - `task start` task-first home behavior
 - `task close` descendant-close enforcement
+- `task cancel` recursive descendant handling
 
 What still needs explicit follow-on work:
 - descendant visibility in `task status` / `task show`
-- descendant-aware `task cancel` policy
 
 ## Recommended Next Work
 
 1. Keep `task close` descendant enforcement covered in the Rust harness.
-2. Decide `task cancel` semantics for tasks with descendants before changing that behavior.
+2. Keep recursive descendant-aware `task cancel` covered in the Rust harness.
 3. After rollup is implemented, revisit `task status` / `task show` so they surface graph/rollup readiness more directly.

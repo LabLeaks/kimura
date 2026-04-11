@@ -7,6 +7,7 @@
 It is:
 - VCS-first rather than ticket-system-first
 - task-first rather than workspace-first
+- dependency-aware rather than flat-task-only
 - designed to make execution context, acceptance, and closure explicit
 
 It is not:
@@ -32,6 +33,7 @@ Make task-scoped execution explicit, auditable, enforceable, and closeable.
 That means:
 - every meaningful change starts from a task
 - task context is injected at start, not reconstructed later
+- child tasks inherit parent context unless deliberately isolated in a future explicit escape hatch
 - local edit intent is explicit through `do` / `try` / `done`
 - protected repo edits are watcher-enforced
 - closure follows declared acceptance, not memory
@@ -56,7 +58,6 @@ Where `jj` already has a primitive, `tjj` should wrap, constrain, and explain it
 Primary substrate areas:
 - changes
 - workspaces
-- bookmarks
 - recovery via operation log
 - restore/status/diff inspection
 
@@ -78,6 +79,7 @@ Tasks are not only execution units. They are also the unit of local integration 
 That means:
 - subtasks are dependent work, not loose tags
 - descendant tasks close before their parent can close
+- descendant tasks inherit parent execution context by default
 - descendant work rolls up into the parent before the parent rolls up further
 - higher-level integration should still be expressible in tasks rather than only raw `jj` revisions
 

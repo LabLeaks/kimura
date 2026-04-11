@@ -8,7 +8,7 @@ pub struct TjjConfig {
     pub template_directory: String,
     pub default_template: String,
     #[allow(dead_code)]
-    pub bookmark_prefix: String,
+    pub rollup_base: String,
     pub protected_paths: Vec<String>,
     pub ignored_paths: Vec<String>,
     pub default_watch_poll_ms: u64,
@@ -97,9 +97,6 @@ pub struct JjBinding {
     #[serde(default)]
     #[serde(skip_serializing_if = "String::is_empty")]
     pub workspace: String,
-    #[serde(default)]
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub bookmark: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -147,6 +144,7 @@ pub struct CancelResult {
     pub task_path: PathBuf,
     pub archive_path: Option<PathBuf>,
     pub cleared_workspaces: Vec<String>,
+    pub cascaded_task_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
