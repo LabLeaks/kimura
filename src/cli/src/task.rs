@@ -154,7 +154,11 @@ fn resolve_task_path(repo_root: &Path, task_id: &str) -> Result<PathBuf> {
     find_task_path_by_id(&tasks_dir, task_id)
 }
 
-fn clear_task_runtime_bindings(repo_root: &Path, task_id: &str) -> Result<Vec<String>> {
+fn clear_task_runtime_bindings_except(
+    repo_root: &Path,
+    task_id: &str,
+    keep_workspace: Option<&str>,
+) -> Result<Vec<String>> {
     let workspaces_dir = repo_root.join(".tjj").join("workspaces");
     let mut cleared = Vec::new();
     let Ok(entries) = fs::read_dir(&workspaces_dir) else {
@@ -169,6 +173,9 @@ fn clear_task_runtime_bindings(repo_root: &Path, task_id: &str) -> Result<Vec<St
         let Some(workspace_name) = path.file_stem().and_then(|value| value.to_str()) else {
             continue;
         };
+        if keep_workspace.is_some_and(|value| value == workspace_name) {
+            continue;
+        }
         if read_workspace_task_id(&path) != task_id {
             continue;
         }
@@ -181,6 +188,10 @@ fn clear_task_runtime_bindings(repo_root: &Path, task_id: &str) -> Result<Vec<St
 
     cleared.sort();
     Ok(cleared)
+}
+
+fn clear_task_runtime_bindings(repo_root: &Path, task_id: &str) -> Result<Vec<String>> {
+    clear_task_runtime_bindings_except(repo_root, task_id, None)
 }
 
 pub fn create_task(
@@ -234,6 +245,7 @@ pub fn start_task(
     let tasks_dir = repo_root.join(&config.tasks_directory);
     let task_path = find_task_path_by_id(&tasks_dir, task_id)?;
     let mut task = parse_task_file(&task_path)?;
+    clear_task_runtime_bindings_except(repo_root, &task.id, Some(workspace_name))?;
     task.jj.workspace = workspace_name.to_string();
     task.jj.change_id = current_jj_change_id()?;
     write_task_file(&task)?;

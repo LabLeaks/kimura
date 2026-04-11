@@ -99,6 +99,7 @@ This is the canonical `tjj` punchlist.
 - Rust-native integration coverage now exists for the local change model in `src/cli/tests/local_spec.rs`.
 - `do` now emits a typed local retrieval packet rendered at the command edge.
 - Rust-native integration coverage now exercises multi-workspace task binding against real `jj workspace` behavior.
+- Rust-native integration coverage now exercises exclusive task rebinding across workspaces, including old-workspace runtime cleanup when a task moves.
 - `done` now records durable do checkpoints in the task file and that contract is covered in Rust tests.
 - Rust-native integration coverage now exercises close/audit behavior for no-acceptance close, programmatic acceptance, audited acceptance, tampered audit rejection, and non-audited audit rejection.
 - Rust-native integration coverage now exercises `task cancel` behavior for draft deletion, history-bearing archival, `--no-archive`, and runtime-binding cleanup.

@@ -23,6 +23,7 @@ As of this handoff:
 - Rust-native integration coverage now exists for the local change model in `src/cli/tests/local_spec.rs`
 - `do` now emits a local retrieval packet in addition to local-state status
 - multi-workspace task binding is now covered against real `jj workspace` behavior
+- task rebinding now clears old workspace/runtime state so one task is active in one workspace at a time
 - `done` now records durable do checkpoints in task metadata and that contract is covered in Rust tests
 - close/audit behavior is now covered in Rust tests for no-acceptance close, programmatic acceptance, audited acceptance, tampered audit rejection, and non-audited audit rejection
 - `task cancel` behavior is now covered in Rust tests for draft deletion, history-bearing archival, `--no-archive`, and runtime-binding cleanup

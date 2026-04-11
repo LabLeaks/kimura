@@ -579,6 +579,45 @@ fn workspace_binding_uses_real_current_jj_workspace() {
 }
 
 #[test]
+fn task_start_rebinds_a_task_to_one_workspace_only() {
+    let repo_root = unique_temp_dir("workspace-rebind-exclusive");
+    init_started_task(&repo_root, "1");
+    run_ok(&repo_root, &["do", "default", "workspace"]);
+
+    let sibling = repo_root.join("sibling");
+    let add_output = run_jj(&repo_root, &["workspace", "add", "sibling"]);
+    assert!(
+        add_output.status.success(),
+        "jj workspace add failed: {}",
+        combined_output(&add_output)
+    );
+
+    let start_output = run_ok_in(&sibling, &["task", "start", "1"]);
+    assert!(start_output.contains("Started task 1 in workspace sibling"));
+
+    let default_status = run_ok(&repo_root, &["task", "status"]);
+    assert!(default_status.contains("No active tjj task for workspace: default"));
+
+    let sibling_status = run_ok_in(&sibling, &["task", "status"]);
+    assert!(sibling_status.contains("Workspace: sibling"));
+    assert!(sibling_status.contains("Active task: 1"));
+
+    assert_eq!(
+        read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "default")),
+        ""
+    );
+    assert_eq!(
+        read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "sibling")),
+        "1"
+    );
+    assert!(!local_state_path(&repo_root, "default").exists());
+    assert!(!lease_state_path(&repo_root, "default").exists());
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(task["jj"]["workspace"].as_str().unwrap_or_default(), "sibling");
+}
+
+#[test]
 fn done_records_durable_checkpoint_and_keeps_task_open() {
     let repo_root = unique_temp_dir("done-checkpoint");
     init_started_task(&repo_root, "1");
