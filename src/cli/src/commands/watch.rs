@@ -5,7 +5,8 @@ use clap::{value_parser, Args, Subcommand};
 use crate::config::{find_repo_root, load_repo_config};
 use crate::error::Result;
 use crate::render::{
-    render_watch_scope_list, render_watch_start_result, render_watch_status, render_watch_stop_result,
+    render_watch_scope_add_result, render_watch_scope_list_result, render_watch_scope_remove_result,
+    render_watch_start_result, render_watch_status, render_watch_stop_result,
 };
 use crate::watch::{
     add_watch_scopes, remove_watch_scopes, run_watch_loop, start_watch, stop_watch, watch_status,
@@ -74,16 +75,16 @@ pub fn run(command: WatchCommand) -> Result<ExitCode> {
         }
         WatchCommand::Add(args) => {
             let scopes = add_watch_scopes(&repo_root, &args.matchers)?;
-            println!("{}", render_watch_scope_list(&scopes));
+            println!("{}", render_watch_scope_add_result(&scopes));
             Ok(ExitCode::SUCCESS)
         }
         WatchCommand::Remove(args) => {
             let scopes = remove_watch_scopes(&repo_root, &args.matchers)?;
-            println!("{}", render_watch_scope_list(&scopes));
+            println!("{}", render_watch_scope_remove_result(&scopes));
             Ok(ExitCode::SUCCESS)
         }
         WatchCommand::List => {
-            println!("{}", render_watch_scope_list(&config.protected_paths));
+            println!("{}", render_watch_scope_list_result(&config.protected_paths));
             Ok(ExitCode::SUCCESS)
         }
         WatchCommand::Status => {

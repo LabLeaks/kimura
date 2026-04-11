@@ -20,5 +20,6 @@ pub use template::{
     render_template_resolved_message,
 };
 pub use watch::{
-    render_watch_scope_list, render_watch_start_result, render_watch_status, render_watch_stop_result,
+    render_watch_scope_add_result, render_watch_scope_list_result, render_watch_scope_remove_result,
+    render_watch_start_result, render_watch_status, render_watch_stop_result,
 };

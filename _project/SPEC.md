@@ -195,14 +195,16 @@ Must report:
 - active task
 - current `jj` binding
 - acceptance-contract summary
-- visible child/subtask state when present
+- live child/subtask state when present
+- rolled-up descendant provenance when present, separate from live subtasks
 
 ### `tjj task show <task-id>`
 
 Must show the durable task record, including:
 - local history
 - archived tries when present
-- child/subtask visibility when present
+- live child/subtask visibility when present
+- rolled-up descendant provenance when present
 
 ### `tjj task cancel <task-id>`
 

@@ -84,6 +84,7 @@ Rule:
 - acceptance summary
 - task-local history
 - current task binding view
+- rolled-up descendant provenance
 
 Rule:
 - status/show should surface `jj` facts through the task model

@@ -559,6 +559,33 @@ fn load_live_tasks(tasks_dir: &Path) -> Result<Vec<TaskFile>> {
     Ok(tasks)
 }
 
+fn load_archived_tasks(tasks_dir: &Path) -> Result<Vec<TaskFile>> {
+    let archive_dir = archived_tasks_dir(tasks_dir);
+    if !archive_dir.exists() {
+        return Ok(Vec::new());
+    }
+
+    let mut tasks = Vec::new();
+    for entry in fs::read_dir(&archive_dir).map_err(|source| TjjError::Io {
+        context: format!("reading {}", archive_dir.display()),
+        source,
+    })? {
+        let entry = entry.map_err(|source| TjjError::Io {
+            context: format!("reading {}", archive_dir.display()),
+            source,
+        })?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        if path.extension().and_then(|value| value.to_str()) != Some("toml") {
+            continue;
+        }
+        tasks.push(parse_task_file(&path)?);
+    }
+    Ok(tasks)
+}
+
 pub fn load_descendant_tasks(repo_root: &Path, task_id: &str) -> Result<Vec<TaskFile>> {
     let config = crate::config::load_repo_config(repo_root)?;
     let tasks_dir = repo_root.join(&config.tasks_directory);
@@ -571,6 +598,42 @@ pub fn load_descendant_tasks(repo_root: &Path, task_id: &str) -> Result<Vec<Task
                 .or_default()
                 .push(task);
         }
+    }
+    for children in children_by_parent.values_mut() {
+        children.sort_by(|left, right| left.id.cmp(&right.id));
+    }
+
+    fn collect(
+        parent_id: &str,
+        children_by_parent: &HashMap<String, Vec<TaskFile>>,
+        output: &mut Vec<TaskFile>,
+    ) {
+        if let Some(children) = children_by_parent.get(parent_id) {
+            for child in children {
+                output.push(child.clone());
+                collect(&child.id, children_by_parent, output);
+            }
+        }
+    }
+
+    let mut descendants = Vec::new();
+    collect(task_id, &children_by_parent, &mut descendants);
+    Ok(descendants)
+}
+
+pub fn load_rolled_up_descendant_tasks(repo_root: &Path, task_id: &str) -> Result<Vec<TaskFile>> {
+    let config = crate::config::load_repo_config(repo_root)?;
+    let tasks_dir = repo_root.join(&config.tasks_directory);
+    let tasks = load_archived_tasks(&tasks_dir)?;
+    let mut children_by_parent: HashMap<String, Vec<TaskFile>> = HashMap::new();
+    for task in tasks {
+        if task.status != TaskStatus::RolledUp || task.parent_task.is_empty() {
+            continue;
+        }
+        children_by_parent
+            .entry(task.parent_task.clone())
+            .or_default()
+            .push(task);
     }
     for children in children_by_parent.values_mut() {
         children.sort_by(|left, right| left.id.cmp(&right.id));

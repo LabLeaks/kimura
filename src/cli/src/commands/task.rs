@@ -12,7 +12,8 @@ use crate::render::{
 };
 use crate::task::{
     accept_existing_task, active_task, cancel_task, check_existing_task, create_task,
-    load_descendant_tasks, load_task, review_task, signoff_task, start_task, CreateTaskRequest,
+    load_descendant_tasks, load_rolled_up_descendant_tasks, load_task, review_task, signoff_task,
+    start_task, CreateTaskRequest,
 };
 
 #[derive(Debug, Subcommand)]
@@ -173,17 +174,30 @@ fn run_status() -> Result<ExitCode> {
         println!("{}", render_no_active_task_status(&workspace_name));
         return Ok(ExitCode::SUCCESS);
     };
-    let descendants = load_descendant_tasks(&repo_root, &task.id)?;
+    let live_descendants = load_descendant_tasks(&repo_root, &task.id)?;
+    let rolled_up_descendants = load_rolled_up_descendant_tasks(&repo_root, &task.id)?;
 
-    println!("{}", render_active_task_status(&workspace_name, &task, &descendants));
+    println!(
+        "{}",
+        render_active_task_status(
+            &workspace_name,
+            &task,
+            &live_descendants,
+            &rolled_up_descendants
+        )
+    );
     Ok(ExitCode::SUCCESS)
 }
 
 fn run_show(args: TaskShowArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let task = load_task(&repo_root, &args.task_id)?;
-    let descendants = load_descendant_tasks(&repo_root, &task.id)?;
-    println!("{}", render_task_show(&task, &descendants));
+    let live_descendants = load_descendant_tasks(&repo_root, &task.id)?;
+    let rolled_up_descendants = load_rolled_up_descendant_tasks(&repo_root, &task.id)?;
+    println!(
+        "{}",
+        render_task_show(&task, &live_descendants, &rolled_up_descendants)
+    );
     Ok(ExitCode::SUCCESS)
 }
 

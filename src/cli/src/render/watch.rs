@@ -122,3 +122,25 @@ pub fn render_watch_scope_list(scopes: &[String]) -> String {
     }
     lines.join("\n")
 }
+
+pub fn render_watch_scope_add_result(scopes: &[String]) -> String {
+    vec![
+        "Updated protected watch scopes.".to_string(),
+        String::new(),
+        render_watch_scope_list(scopes),
+    ]
+    .join("\n")
+}
+
+pub fn render_watch_scope_remove_result(scopes: &[String]) -> String {
+    vec![
+        "Updated protected watch scopes.".to_string(),
+        String::new(),
+        render_watch_scope_list(scopes),
+    ]
+    .join("\n")
+}
+
+pub fn render_watch_scope_list_result(scopes: &[String]) -> String {
+    render_watch_scope_list(scopes)
+}

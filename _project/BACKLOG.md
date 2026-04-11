@@ -59,8 +59,7 @@ For every backlog item:
      - child tasks inherit parent context recursively by default
    - Keep the implementation thin over native `jj` graph operations.
    - Keep extending the contract around the landed slice:
-     - surface rollup provenance better in task status/show
-     - tighten task status/show around acceptance vs rolled-up descendants
+     - keep refining rollup provenance in task status/show now that live subtasks and rolled-up descendants are surfaced separately
    - Build full behavioral spec coverage around the rollup contract before calling it complete.
 
 5. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
@@ -75,6 +74,7 @@ For every backlog item:
      - local `do` / `try` / `done` now render through typed composite command renderers instead of stitching multi-block output in the command handlers
      - `task` and `init` command surfaces now also route user-facing output through render helpers instead of assembling multi-line output inline in command handlers
      - template command messaging now routes through render helpers instead of assembling repeated strings inline
+     - watch add/remove/list now route through named render helpers instead of bare scope dumps from the command layer
      - review-artifact signature algorithm is now a typed internal enum rather than a raw string in the runtime model
      - stale prelaunch compatibility aliases and support notes have been removed where they no longer reflect current product truth
    - Remaining follow-on:
@@ -105,8 +105,8 @@ For every backlog item:
      - `init`
      - the watch command family as a command surface
    - Current audit note:
-     - `task status` / `task show` are now aligned on acceptance-language and live-subtask visibility
-     - remaining product question: should rolled-up archived descendants also surface in task views, or are those views intentionally live-subtask-only?
+     - `task status` / `task show` are now aligned on acceptance-language and split live subtasks from rolled-up descendants
+     - rolled-up descendant provenance is now explicit in task views instead of disappearing into the archive layer
 
 7. Extend the spec harness.
    - Keep `scripts/smoke_cli.sh` green.

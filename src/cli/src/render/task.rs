@@ -3,14 +3,14 @@ use crate::model::{
     SignoffResult, TaskFile,
 };
 
-fn render_descendants(lines: &mut Vec<String>, descendants: &[TaskFile]) {
-    lines.push("Subtasks:".to_string());
-    if descendants.is_empty() {
+fn render_task_list_section(lines: &mut Vec<String>, heading: &str, tasks: &[TaskFile]) {
+    lines.push(format!("{heading}:"));
+    if tasks.is_empty() {
         lines.push("- (none)".to_string());
-        return;
-    }
-    for task in descendants {
-        lines.push(format!("- {} {} ({})", task.id, task.title, task.status));
+    } else {
+        for task in tasks {
+            lines.push(format!("- {} {} ({})", task.id, task.title, task.status));
+        }
     }
 }
 
@@ -102,13 +102,14 @@ pub fn render_task_start_result(task: &TaskFile) -> String {
 pub fn render_active_task_status(
     workspace_name: &str,
     task: &TaskFile,
-    descendants: &[TaskFile],
+    live_descendants: &[TaskFile],
+    rolled_up_descendants: &[TaskFile],
 ) -> String {
     [
         format!("Workspace: {workspace_name}"),
         format!("Active task: {}", task.id),
         String::new(),
-        render_task_status(task, descendants),
+        render_task_status(task, live_descendants, rolled_up_descendants),
     ]
     .join("\n")
 }
@@ -117,7 +118,11 @@ pub fn render_no_active_task_status(workspace_name: &str) -> String {
     format!("No active tjj task for workspace: {workspace_name}")
 }
 
-pub fn render_task_status(task: &TaskFile, descendants: &[TaskFile]) -> String {
+pub fn render_task_status(
+    task: &TaskFile,
+    live_descendants: &[TaskFile],
+    rolled_up_descendants: &[TaskFile],
+) -> String {
     let mut passed = 0usize;
     let mut pending = 0usize;
     let mut failed = 0usize;
@@ -180,12 +185,19 @@ pub fn render_task_status(task: &TaskFile, descendants: &[TaskFile]) -> String {
         }
     }
 
-    render_descendants(&mut lines, descendants);
+    render_task_list_section(&mut lines, "Live subtasks", live_descendants);
+    if !rolled_up_descendants.is_empty() {
+        render_task_list_section(&mut lines, "Rolled-up descendants", rolled_up_descendants);
+    }
 
     lines.join("\n")
 }
 
-pub fn render_task_show(task: &TaskFile, descendants: &[TaskFile]) -> String {
+pub fn render_task_show(
+    task: &TaskFile,
+    live_descendants: &[TaskFile],
+    rolled_up_descendants: &[TaskFile],
+) -> String {
     let mut lines = vec![
         format!("Task: {} {}", task.id, task.title),
         format!("Status: {}", task.status),
@@ -306,7 +318,10 @@ pub fn render_task_show(task: &TaskFile, descendants: &[TaskFile]) -> String {
         }
     }
 
-    render_descendants(&mut lines, descendants);
+    render_task_list_section(&mut lines, "Live subtasks", live_descendants);
+    if !rolled_up_descendants.is_empty() {
+        render_task_list_section(&mut lines, "Rolled-up descendants", rolled_up_descendants);
+    }
 
     lines.join("\n")
 }

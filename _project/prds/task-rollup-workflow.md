@@ -139,8 +139,7 @@ This slice should not:
 ## Remaining Follow-On
 
 Still to tighten after the first slice:
-- how much rollup provenance should surface directly in `task show` / `task status`
-- how much accepted-vs-rolled-up descendant state should surface directly in task views
+- `task show` / `task status` should surface rolled-up descendant provenance explicitly, separate from live subtasks
 - whether later rollup UX needs explicit labels/notes in addition to task ids and base selection
 
 ## Recommended Next Work

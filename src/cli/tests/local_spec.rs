@@ -1128,14 +1128,50 @@ fn task_status_and_show_use_acceptance_language_and_surface_live_subtasks() {
     let status_output = run_ok(&repo_root, &["task", "status"]);
     assert!(status_output.contains("Acceptance contract summary:"));
     assert!(status_output.contains("Open acceptance-contract items:"));
-    assert!(status_output.contains("Subtasks:"));
+    assert!(status_output.contains("Live subtasks:"));
     assert!(status_output.contains("- 2 child (planned)"));
 
     let show_output = run_ok(&repo_root, &["task", "show", "1"]);
     assert!(show_output.contains("Acceptance contract:"));
     assert!(show_output.contains("- [check] check: status contract command=printf ok status=pending"));
-    assert!(show_output.contains("Subtasks:"));
+    assert!(show_output.contains("Live subtasks:"));
     assert!(show_output.contains("- 2 child (planned)"));
+}
+
+#[test]
+fn task_status_and_show_surface_rolled_up_descendants_separately() {
+    let repo_root = unique_temp_dir("task-view-rolled-up-descendants");
+    init_started_task(&repo_root, "1");
+
+    run_ok(&repo_root, &["task", "create", "child", "two"]);
+    run_ok(&repo_root, &["task", "start", "2"]);
+    run_ok(&repo_root, &["do", "child", "two"]);
+    run_ok(&repo_root, &["done"]);
+    run_ok(&repo_root, &["task", "accept", "2"]);
+
+    run_ok(&repo_root, &["task", "start", "1"]);
+    run_ok(&repo_root, &["task", "create", "child", "three"]);
+    run_ok(&repo_root, &["task", "start", "3"]);
+    run_ok(&repo_root, &["do", "child", "three"]);
+    run_ok(&repo_root, &["done"]);
+    run_ok(&repo_root, &["task", "accept", "3"]);
+
+    run_ok(&repo_root, &["rollup", "2", "3"]);
+    run_ok(&repo_root, &["task", "start", "1"]);
+
+    let status_output = run_ok(&repo_root, &["task", "status"]);
+    assert!(status_output.contains("Live subtasks:"));
+    assert!(status_output.contains("- (none)"));
+    assert!(status_output.contains("Rolled-up descendants:"));
+    assert!(status_output.contains("- 2 child two (rolled_up)"));
+    assert!(status_output.contains("- 3 child three (rolled_up)"));
+
+    let show_output = run_ok(&repo_root, &["task", "show", "1"]);
+    assert!(show_output.contains("Live subtasks:"));
+    assert!(show_output.contains("- (none)"));
+    assert!(show_output.contains("Rolled-up descendants:"));
+    assert!(show_output.contains("- 2 child two (rolled_up)"));
+    assert!(show_output.contains("- 3 child three (rolled_up)"));
 }
 
 #[test]
