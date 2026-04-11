@@ -60,6 +60,7 @@ For every backlog item:
 
 6. Complete the command-surface audit, not just the product-boundary audit.
    - Do not assume prior deep dives on `do` / `try` / `done` and bookmark/publication settle the rest of the CLI.
+   - Current task-graph command audit: `_project/research/task-graph-command-audit.md`
    - Already audited deeply enough to guide implementation:
      - `do` / `try` / `done`
      - task-home / `task start` mapping
