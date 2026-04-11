@@ -24,6 +24,7 @@ As of this handoff:
 - `do` now emits a local retrieval packet in addition to local-state status
 - multi-workspace task binding is now covered against real `jj workspace` behavior
 - `done` now records durable do checkpoints in task metadata and that contract is covered in Rust tests
+- close/audit behavior is now covered in Rust tests for no-acceptance close, programmatic acceptance, audited acceptance, tampered audit rejection, and non-audited audit rejection
 - watcher invariants are now covered in Rust tests for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local overlay behavior
 - a `jj`-native-first audit note now exists at `docs/jj-native-first.md`
 
@@ -115,6 +116,8 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 - The term is just `audited`, not `semantic audit`.
 - `tjj` should verify signed audit artifacts, not trust raw secret input.
 - The privileged auditor is the only path that should be able to read `.tjj-secret`.
+- Current implementation gap:
+  - `task close` verifies existing signed artifacts, but it does not yet invoke the auditor path itself
 
 ### Cancel / lifecycle behavior
 

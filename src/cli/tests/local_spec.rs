@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use serde_json::Value as JsonValue;
 use toml::Value;
 
 static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -75,12 +76,24 @@ fn run_ok_in(cwd: &Path, args: &[&str]) -> String {
     combined_output(&output)
 }
 
+fn run_err(repo_root: &Path, args: &[&str]) -> String {
+    let output = run_cli(repo_root, args);
+    if output.status.success() {
+        panic!("command unexpectedly succeeded: tjj {:?}", args);
+    }
+    combined_output(&output)
+}
+
 fn write_file(repo_root: &Path, path: &str, contents: &str) {
     fs::write(repo_root.join(path), contents).expect("failed to write test file");
 }
 
 fn read_file(repo_root: &Path, path: &str) -> String {
     fs::read_to_string(repo_root.join(path)).expect("failed to read test file")
+}
+
+fn try_read_file(repo_root: &Path, path: &str) -> Option<String> {
+    fs::read_to_string(repo_root.join(path)).ok()
 }
 
 fn run_jj(repo_root: &Path, args: &[&str]) -> Output {
@@ -131,6 +144,33 @@ fn write_workspace_task_id(repo_root: &Path, workspace_name: &str, task_id: &str
     });
 }
 
+fn write_secret(repo_root: &Path, contents: &str) {
+    fs::write(repo_root.join(".tjj-secret"), contents).expect("failed to write .tjj-secret");
+}
+
+fn audit_artifact_path(repo_root: &Path, task_id: &str, acceptance_id: &str) -> PathBuf {
+    repo_root
+        .join(".tjj")
+        .join("audits")
+        .join(task_id)
+        .join(format!("{acceptance_id}.json"))
+}
+
+fn read_audit_artifact(repo_root: &Path, task_id: &str, acceptance_id: &str) -> JsonValue {
+    let path = audit_artifact_path(repo_root, task_id, acceptance_id);
+    let raw = fs::read_to_string(&path).unwrap_or_else(|err| {
+        panic!("failed to read audit artifact {}: {err}", path.display())
+    });
+    serde_json::from_str(&raw)
+        .unwrap_or_else(|err| panic!("failed to parse audit artifact {}: {err}", path.display()))
+}
+
+fn write_audit_artifact(repo_root: &Path, task_id: &str, acceptance_id: &str, value: &JsonValue) {
+    let path = audit_artifact_path(repo_root, task_id, acceptance_id);
+    fs::write(&path, serde_json::to_string_pretty(value).expect("failed to render audit artifact"))
+        .unwrap_or_else(|err| panic!("failed to write audit artifact {}: {err}", path.display()));
+}
+
 fn ensure_table<'a>(value: &'a mut Value, key: &str) -> &'a mut toml::map::Map<String, Value> {
     if !matches!(value.get(key), Some(Value::Table(_))) {
         value[key] = Value::Table(Default::default());
@@ -138,6 +178,29 @@ fn ensure_table<'a>(value: &'a mut Value, key: &str) -> &'a mut toml::map::Map<S
     value[key]
         .as_table_mut()
         .expect("value should be a table after initialization")
+}
+
+fn set_task_acceptance(repo_root: &Path, task_id: &str, acceptance: Vec<Value>) {
+    let mut task = task_file(repo_root, task_id);
+    let root = task
+        .as_table_mut()
+        .expect("task root should be a TOML table");
+    root.insert("acceptance".to_string(), Value::Array(acceptance));
+    write_task_file(repo_root, task_id, &task);
+}
+
+fn set_task_context_refs(repo_root: &Path, task_id: &str, refs: Vec<&str>) {
+    let mut task = task_file(repo_root, task_id);
+    let context = ensure_table(&mut task, "context");
+    context.insert(
+        "refs".to_string(),
+        Value::Array(
+            refs.into_iter()
+                .map(|value| Value::String(value.to_string()))
+                .collect(),
+        ),
+    );
+    write_task_file(repo_root, task_id, &task);
 }
 
 fn archived_try_file(repo_root: &Path, task_id: &str, try_id: &str) -> Value {
@@ -482,6 +545,248 @@ fn done_records_durable_checkpoint_and_keeps_task_open() {
 }
 
 #[test]
+fn task_close_with_no_acceptance_closes_task_and_records_note() {
+    let repo_root = unique_temp_dir("close-no-acceptance");
+    init_started_task(&repo_root, "1");
+
+    let output = run_ok(&repo_root, &["task", "close", "1", "--note", "ship it"]);
+    assert!(output.contains("Task close result: 1"));
+    assert!(output.contains("Closed: yes"));
+    assert!(output.contains("Close note: ship it"));
+    assert!(output.contains("Programmatic acceptance:"));
+    assert!(output.contains("- none"));
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(task_status(&repo_root, "1"), "closed");
+    assert_eq!(task["closeout"]["notes"].as_str().unwrap_or_default(), "ship it");
+    assert!(!task["closeout"]["closed_at"].as_str().unwrap_or_default().is_empty());
+}
+
+#[test]
+fn task_close_runs_programmatic_acceptance_and_marks_it_passed() {
+    let repo_root = unique_temp_dir("close-programmatic");
+    init_started_task(&repo_root, "1");
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("prog".to_string())),
+                ("type".to_string(), Value::String("programmatic".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("programmatic contract".to_string()),
+                ),
+                (
+                    "command".to_string(),
+                    Value::String("printf programmatic-ok".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    let output = run_ok(&repo_root, &["task", "close", "1"]);
+    assert!(output.contains("Closed: yes"));
+    assert!(output.contains("- passed: prog"));
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(task_status(&repo_root, "1"), "closed");
+    assert_eq!(
+        task["acceptance"][0]["status"].as_str().unwrap_or_default(),
+        "passed"
+    );
+}
+
+#[test]
+fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
+    let repo_root = unique_temp_dir("close-audited");
+    init_started_task(&repo_root, "1");
+    write_secret(&repo_root, "audit-secret\n");
+    set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![
+            Value::Table(
+                [
+                    ("id".to_string(), Value::String("prog".to_string())),
+                    ("type".to_string(), Value::String("programmatic".to_string())),
+                    (
+                        "description".to_string(),
+                        Value::String("programmatic contract".to_string()),
+                    ),
+                    (
+                        "command".to_string(),
+                        Value::String("printf ok".to_string()),
+                    ),
+                ]
+                .into_iter()
+                .collect(),
+            ),
+            Value::Table(
+                [
+                    ("id".to_string(), Value::String("audit".to_string())),
+                    ("type".to_string(), Value::String("audited".to_string())),
+                    (
+                        "description".to_string(),
+                        Value::String("audited signoff".to_string()),
+                    ),
+                    (
+                        "auditor_profile".to_string(),
+                        Value::String("spark-auditor".to_string()),
+                    ),
+                ]
+                .into_iter()
+                .collect(),
+            ),
+        ],
+    );
+
+    let blocked = run_err(&repo_root, &["task", "close", "1"]);
+    assert!(blocked.contains("Closed: no"));
+    assert!(blocked.contains("- passed: prog"));
+    assert!(blocked.contains("Audited acceptance still required:"));
+    assert!(blocked.contains("- audit"));
+
+    let task = task_file(&repo_root, "1");
+    assert_ne!(task_status(&repo_root, "1"), "closed");
+    assert_eq!(
+        task["acceptance"][0]["status"].as_str().unwrap_or_default(),
+        "passed"
+    );
+    assert_eq!(
+        task["acceptance"][1]["status"].as_str().unwrap_or_default(),
+        "pending"
+    );
+
+    let audit_output = run_ok(
+        &repo_root,
+        &[
+            "task",
+            "audit",
+            "1",
+            "audit",
+            "--summary",
+            "looks good",
+            "--verdict",
+            "pass",
+        ],
+    );
+    assert!(audit_output.contains("Task audit result: 1"));
+    assert!(audit_output.contains("Acceptance: audit"));
+    assert!(audit_artifact_path(&repo_root, "1", "audit").exists());
+
+    let closed = run_ok(&repo_root, &["task", "close", "1", "--note", "accepted"]);
+    assert!(closed.contains("Closed: yes"));
+    assert_eq!(task_status(&repo_root, "1"), "closed");
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(
+        task["acceptance"][1]["status"].as_str().unwrap_or_default(),
+        "passed"
+    );
+    assert_eq!(task["closeout"]["notes"].as_str().unwrap_or_default(), "accepted");
+}
+
+#[test]
+fn task_close_rejects_tampered_audit_artifact() {
+    let repo_root = unique_temp_dir("close-tampered-audit");
+    init_started_task(&repo_root, "1");
+    write_secret(&repo_root, "audit-secret\n");
+    set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("audit".to_string())),
+                ("type".to_string(), Value::String("audited".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("audited signoff".to_string()),
+                ),
+                (
+                    "auditor_profile".to_string(),
+                    Value::String("spark-auditor".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    run_ok(
+        &repo_root,
+        &[
+            "task",
+            "audit",
+            "1",
+            "audit",
+            "--summary",
+            "looks good",
+            "--verdict",
+            "pass",
+        ],
+    );
+    let mut artifact = read_audit_artifact(&repo_root, "1", "audit");
+    artifact["summary"] = JsonValue::String("tampered".to_string());
+    write_audit_artifact(&repo_root, "1", "audit", &artifact);
+
+    let blocked = run_err(&repo_root, &["task", "close", "1"]);
+    assert!(blocked.contains("Closed: no"));
+    assert!(blocked.contains("Audited acceptance still required:"));
+    assert!(blocked.contains("- audit"));
+    assert_ne!(task_status(&repo_root, "1"), "closed");
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(
+        task["acceptance"][0]["status"].as_str().unwrap_or_default(),
+        "pending"
+    );
+}
+
+#[test]
+fn task_audit_rejects_non_audited_acceptance_items() {
+    let repo_root = unique_temp_dir("audit-non-audited");
+    init_started_task(&repo_root, "1");
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("prog".to_string())),
+                ("type".to_string(), Value::String("programmatic".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("programmatic contract".to_string()),
+                ),
+                (
+                    "command".to_string(),
+                    Value::String("printf ok".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    let output = run_err(
+        &repo_root,
+        &[
+            "task",
+            "audit",
+            "1",
+            "prog",
+            "--summary",
+            "should fail",
+        ],
+    );
+    assert!(output.contains("acceptance item is not audited: prog"));
+}
+
+#[test]
 fn watcher_restores_unauthorized_protected_changes_and_records_restore() {
     let repo_root = unique_temp_dir("watch-unauthorized-restore");
     init_started_task(&repo_root, "1");
@@ -497,7 +802,7 @@ fn watcher_restores_unauthorized_protected_changes_and_records_restore() {
     wait_until(
         "watcher to restore protected path",
         Duration::from_secs(5),
-        || read_file(&repo_root, "protected.txt") == "base\n",
+        || try_read_file(&repo_root, "protected.txt").as_deref() == Some("base\n"),
     );
 
     assert_eq!(read_file(&repo_root, "notes.txt"), "unprotected\n");
@@ -558,8 +863,10 @@ fn watcher_denies_protected_changes_when_lease_task_mismatches_active_task() {
     wait_until(
         "watcher to restore mismatched protected path",
         Duration::from_secs(5),
-        || read_file(&repo_root, "protected.txt") == "base\n",
+        || try_read_file(&repo_root, "protected.txt").as_deref() == Some("base\n"),
     );
+
+    assert_eq!(read_file(&repo_root, "protected.txt"), "base\n");
 
     let status = watch.status();
     assert!(status.contains("Active task: 2"));
@@ -588,7 +895,7 @@ fn watcher_applies_session_additions_and_ignores() {
     wait_until(
         "watcher to restore session-added protected path",
         Duration::from_secs(5),
-        || read_file(&repo_root, "added.txt") == "base add\n",
+        || try_read_file(&repo_root, "added.txt").as_deref() == Some("base add\n"),
     );
 
     assert_eq!(read_file(&repo_root, "ignored.txt"), "keep me\n");

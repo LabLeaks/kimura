@@ -58,6 +58,8 @@ This is the canonical `tjj` punchlist.
    - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Keep `tjj` verifying signed artifacts only.
    - Rehearse the privileged auditor flow in a realistic repo setup.
+   - Current gap:
+     - `task close` verifies existing signed artifacts but does not yet invoke the auditor path itself
 
 8. Polish watcher operations and deepen testbed rehearsal.
    - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
@@ -93,6 +95,7 @@ This is the canonical `tjj` punchlist.
 - `do` now emits a typed local retrieval packet rendered at the command edge.
 - Rust-native integration coverage now exercises multi-workspace task binding against real `jj workspace` behavior.
 - `done` now records durable do checkpoints in the task file and that contract is covered in Rust tests.
+- Rust-native integration coverage now exercises close/audit behavior for no-acceptance close, programmatic acceptance, audited acceptance, tampered audit rejection, and non-audited audit rejection.
 - Rust-native integration coverage now exercises watcher invariants for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local `--add` / `--ignore` overlays.
 - The first post-`clap` command-boundary cleanup is underway in the `task` and `local` command paths.
 - A `jj`-native-first audit note now exists in `docs/jj-native-first.md`.
