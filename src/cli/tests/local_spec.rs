@@ -167,6 +167,19 @@ fn write_workspace_task_id(repo_root: &Path, workspace_name: &str, task_id: &str
     });
 }
 
+fn read_workspace_task_id_from_path(path: &Path) -> String {
+    let raw = fs::read_to_string(path).unwrap_or_default();
+    raw.parse::<Value>()
+        .ok()
+        .and_then(|value| {
+            value
+                .get("task_id")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+        })
+        .unwrap_or_default()
+}
+
 fn write_secret(repo_root: &Path, contents: &str) {
     fs::write(repo_root.join(".tjj-secret"), contents).expect("failed to write .tjj-secret");
 }
@@ -279,6 +292,29 @@ fn watch_runtime_state(repo_root: &Path, workspace_name: &str) -> Value {
     });
     raw.parse::<Value>()
         .unwrap_or_else(|err| panic!("failed to parse watch state {}: {err}", path.display()))
+}
+
+fn workspace_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
+    repo_root
+        .join(".tjj")
+        .join("workspaces")
+        .join(format!("{workspace_name}.toml"))
+}
+
+fn local_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
+    repo_root
+        .join(".tjj")
+        .join("runtime")
+        .join("local")
+        .join(format!("{workspace_name}.toml"))
+}
+
+fn lease_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
+    repo_root
+        .join(".tjj")
+        .join("runtime")
+        .join("leases")
+        .join(format!("{workspace_name}.toml"))
 }
 
 fn current_jj_change_id(repo_root: &Path) -> String {
@@ -909,6 +945,91 @@ fn template_open_prefers_visual_over_editor() {
     assert!(marker_contents.contains(
         &normalized_path_string(&repo_root.join(".tjj").join("templates").join("default.toml"))
     ));
+}
+
+#[test]
+fn task_cancel_deletes_draft_tasks_without_history() {
+    let repo_root = unique_temp_dir("cancel-draft-delete");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+    run_ok(&repo_root, &["task", "create", "draft", "task"]);
+
+    let output = run_ok(&repo_root, &["task", "cancel", "1"]);
+    assert!(output.contains("Task cancel result: 1"));
+    assert!(output.contains("Deleted: yes"));
+    assert!(output.contains("Archived: no"));
+
+    assert!(!repo_root.join(".tjj").join("tasks").join("1.toml").exists());
+    assert!(!repo_root
+        .join(".tjj")
+        .join("tasks")
+        .join("archive")
+        .join("1.toml")
+        .exists());
+}
+
+#[test]
+fn task_cancel_archives_history_bearing_tasks_and_clears_runtime_bindings() {
+    let repo_root = unique_temp_dir("cancel-archive-history");
+    init_started_task(&repo_root, "1");
+    run_ok(&repo_root, &["do", "cancelable", "work"]);
+
+    let output = run_ok(&repo_root, &["task", "cancel", "1"]);
+    assert!(output.contains("Deleted: no"));
+    assert!(output.contains("Archived: yes"));
+    assert!(output.contains("Cleared workspaces: default"));
+
+    let archived_path = repo_root
+        .join(".tjj")
+        .join("tasks")
+        .join("archive")
+        .join("1.toml");
+    assert!(!repo_root.join(".tjj").join("tasks").join("1.toml").exists());
+    assert!(archived_path.exists());
+
+    let archived = {
+        let raw = fs::read_to_string(&archived_path).unwrap_or_else(|err| {
+            panic!("failed to read archived task {}: {err}", archived_path.display())
+        });
+        raw.parse::<Value>().unwrap_or_else(|err| {
+            panic!(
+                "failed to parse archived task {}: {err}",
+                archived_path.display()
+            )
+        })
+    };
+    assert_eq!(archived["status"].as_str().unwrap_or_default(), "canceled");
+    assert!(!archived["closeout"]["canceled_at"].as_str().unwrap_or_default().is_empty());
+    assert!(!archived["closeout"]["archived_at"].as_str().unwrap_or_default().is_empty());
+
+    assert_eq!(
+        read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "default")),
+        ""
+    );
+    assert!(!local_state_path(&repo_root, "default").exists());
+    assert!(!lease_state_path(&repo_root, "default").exists());
+}
+
+#[test]
+fn task_cancel_no_archive_forces_delete_even_with_history() {
+    let repo_root = unique_temp_dir("cancel-no-archive");
+    init_started_task(&repo_root, "1");
+    run_ok(&repo_root, &["do", "force", "delete"]);
+
+    let output = run_ok(&repo_root, &["task", "cancel", "1", "--no-archive"]);
+    assert!(output.contains("Deleted: yes"));
+    assert!(output.contains("Archived: no"));
+
+    assert!(!repo_root.join(".tjj").join("tasks").join("1.toml").exists());
+    assert!(!repo_root
+        .join(".tjj")
+        .join("tasks")
+        .join("archive")
+        .join("1.toml")
+        .exists());
+    assert_eq!(
+        read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "default")),
+        ""
+    );
 }
 
 #[test]

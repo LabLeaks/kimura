@@ -100,6 +100,7 @@ This is the canonical `tjj` punchlist.
 - Rust-native integration coverage now exercises multi-workspace task binding against real `jj workspace` behavior.
 - `done` now records durable do checkpoints in the task file and that contract is covered in Rust tests.
 - Rust-native integration coverage now exercises close/audit behavior for no-acceptance close, programmatic acceptance, audited acceptance, tampered audit rejection, and non-audited audit rejection.
+- Rust-native integration coverage now exercises `task cancel` behavior for draft deletion, history-bearing archival, `--no-archive`, and runtime-binding cleanup.
 - Rust-native integration coverage now exercises the template stdout/stderr contract and `VISUAL`-before-`EDITOR` behavior for `--open`.
 - Rust-native integration coverage now exercises watcher invariants for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local `--add` / `--ignore` overlays.
 - The first post-`clap` command-boundary cleanup is underway in the `task` and `local` command paths.
