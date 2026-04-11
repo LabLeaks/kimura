@@ -9,35 +9,36 @@ use crate::model::{
     LocalRuntimeState, LocalStatusResult, TryArchiveResult, TryCommandResult,
 };
 use crate::lease::{acquire_task_lease, inspect_lease, release_lease};
+use crate::task::{
+    append_archived_try, append_do_checkpoint, load_archived_try_for_task, load_task,
+    sync_task_jj_binding, write_task_file,
+};
 use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
     jj_new_change, jj_restore_from_revision,
 };
 use crate::workspace::{read_workspace_task_id, workspace_state_path};
-use crate::task::{append_do_checkpoint, load_task, sync_task_jj_binding};
 
 fn now_rfc3339() -> String {
     Utc::now().to_rfc3339()
+}
+
+#[derive(Debug, Clone)]
+struct PendingArchivedTry {
+    task_id: String,
+    workspace: String,
+    description: String,
+    origin_commit_id: String,
+    change_id: String,
+    commit_id: String,
 }
 
 fn local_runtime_dir(repo_root: &Path) -> PathBuf {
     repo_root.join(".tjj").join("runtime").join("local")
 }
 
-fn tries_runtime_dir(repo_root: &Path) -> PathBuf {
-    repo_root.join(".tjj").join("runtime").join("tries")
-}
-
 pub fn local_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
     local_runtime_dir(repo_root).join(format!("{workspace_name}.toml"))
-}
-
-fn task_tries_dir(repo_root: &Path, task_id: &str) -> PathBuf {
-    tries_runtime_dir(repo_root).join(task_id)
-}
-
-fn archived_try_metadata_path(repo_root: &Path, task_id: &str, try_id: &str) -> PathBuf {
-    task_tries_dir(repo_root, task_id).join(format!("{try_id}.toml"))
 }
 
 fn ensure_local_runtime_dir(repo_root: &Path) -> Result<()> {
@@ -46,15 +47,6 @@ fn ensure_local_runtime_dir(repo_root: &Path) -> Result<()> {
         context: format!("creating {}", path.display()),
         source,
     })
-}
-
-fn ensure_task_tries_dir(repo_root: &Path, task_id: &str) -> Result<PathBuf> {
-    let path = task_tries_dir(repo_root, task_id);
-    fs::create_dir_all(&path).map_err(|source| TjjError::Io {
-        context: format!("creating {}", path.display()),
-        source,
-    })?;
-    Ok(path)
 }
 
 pub fn load_local_state(path: &Path) -> Result<Option<LocalRuntimeState>> {
@@ -205,29 +197,7 @@ pub fn clear_local_runtime(repo_root: &Path, workspace_name: &str) -> Result<Loc
     inspect_local_state(repo_root, workspace_name)
 }
 
-fn next_try_id(repo_root: &Path, task_id: &str) -> Result<String> {
-    let tries_dir = ensure_task_tries_dir(repo_root, task_id)?;
-    let mut highest = 0usize;
-    let entries = fs::read_dir(&tries_dir).map_err(|source| TjjError::Io {
-        context: format!("reading {}", tries_dir.display()),
-        source,
-    })?;
-    for entry in entries.flatten() {
-        let Some(name) = entry.file_name().to_str().map(|value| value.to_string()) else {
-            continue;
-        };
-        if !name.ends_with(".toml") {
-            continue;
-        }
-        let stem = name.trim_end_matches(".toml");
-        if let Ok(value) = stem.parse::<usize>() {
-            highest = highest.max(value);
-        }
-    }
-    Ok((highest + 1).to_string())
-}
-
-pub fn archive_active_try(repo_root: &Path, state: &LocalRuntimeState) -> Result<TryArchiveResult> {
+fn capture_active_try(repo_root: &Path, state: &LocalRuntimeState) -> Result<PendingArchivedTry> {
     if state.mode != LocalMode::Try {
         return Err(TaskStateError::NoActiveTry {
             workspace: state.workspace.clone(),
@@ -235,55 +205,32 @@ pub fn archive_active_try(repo_root: &Path, state: &LocalRuntimeState) -> Result
         .into());
     }
 
-    let try_id = next_try_id(repo_root, &state.task_id)?;
-    let metadata_path = archived_try_metadata_path(repo_root, &state.task_id, &try_id);
     let change_id = current_jj_change_id_in(repo_root)?;
     let commit_id = current_jj_commit_id_in(repo_root)?;
-
-    let metadata = ArchivedTryState {
-        id: try_id.clone(),
+    Ok(PendingArchivedTry {
         task_id: state.task_id.clone(),
         workspace: state.workspace.clone(),
         description: state.description.clone(),
         origin_commit_id: state.try_origin_commit_id.clone(),
-        created_at: now_rfc3339(),
-        change_id: change_id.clone(),
-        commit_id: commit_id.clone(),
-        patch_file: String::new(),
-    };
-    let rendered = toml::to_string(&metadata).map_err(|source| TjjError::TomlSerialize {
-        context: format!("archived try {}", metadata_path.display()),
-        source,
-    })?;
-    fs::write(&metadata_path, rendered).map_err(|source| TjjError::Io {
-        context: format!("writing {}", metadata_path.display()),
-        source,
-    })?;
-
-    Ok(TryArchiveResult {
-        try_id,
-        metadata_path,
         change_id,
         commit_id,
     })
 }
 
+fn persist_archived_try(repo_root: &Path, archived: &PendingArchivedTry) -> Result<TryArchiveResult> {
+    append_archived_try(
+        repo_root,
+        &archived.task_id,
+        &archived.workspace,
+        &archived.description,
+        &archived.origin_commit_id,
+        &archived.change_id,
+        &archived.commit_id,
+    )
+}
+
 pub fn load_archived_try(repo_root: &Path, task_id: &str, try_id: &str) -> Result<ArchivedTryState> {
-    let metadata_path = archived_try_metadata_path(repo_root, task_id, try_id);
-    if !metadata_path.exists() {
-        return Err(TaskStateError::ArchivedTryNotFound {
-            try_id: try_id.to_string(),
-        }
-        .into());
-    }
-    let raw = fs::read_to_string(&metadata_path).map_err(|source| TjjError::Io {
-        context: format!("reading {}", metadata_path.display()),
-        source,
-    })?;
-    toml::from_str(&raw).map_err(|source| TjjError::TomlParse {
-        path: metadata_path,
-        source,
-    })
+    load_archived_try_for_task(repo_root, task_id, try_id)
 }
 
 pub fn promote_archived_try(repo_root: &Path, archived: &ArchivedTryState) -> Result<()> {
@@ -317,6 +264,7 @@ pub fn execute_do(
                 .into());
             }
             if let Some(archived_try_id) = archived_try_id {
+                let latest_task = load_task(repo_root, &active_task_id)?;
                 let archived = load_archived_try(repo_root, &active_task_id, archived_try_id)?;
                 if archived.task_id != active_task_id {
                     return Err(TaskStateError::ArchivedTryWrongTask {
@@ -328,6 +276,7 @@ pub fn execute_do(
                 }
                 ensure_task_lease(repo_root, workspace_name, &active_task_id, &archived.description)?;
                 promote_archived_try(repo_root, &archived)?;
+                write_task_file(&latest_task)?;
                 let local_status = start_do_state(
                     repo_root,
                     workspace_name,
@@ -374,8 +323,9 @@ pub fn execute_do(
                 });
             }
 
-            let archived_current = archive_active_try(repo_root, &state)?;
+            let archived_current = capture_active_try(repo_root, &state)?;
             if let Some(archived_try_id) = archived_try_id {
+                let latest_task = load_task(repo_root, &active_task_id)?;
                 let archived = load_archived_try(repo_root, &active_task_id, archived_try_id)?;
                 if archived.task_id != active_task_id {
                     return Err(TaskStateError::ArchivedTryWrongTask {
@@ -386,12 +336,14 @@ pub fn execute_do(
                     .into());
                 }
                 promote_archived_try(repo_root, &archived)?;
+                write_task_file(&latest_task)?;
                 let local_status = start_do_state(
                     repo_root,
                     workspace_name,
                     &active_task_id,
                     &archived.description,
                 )?;
+                let archived_current = persist_archived_try(repo_root, &archived_current)?;
                 let retrieval_packet =
                     build_local_retrieval_packet(repo_root, &active_task_id, &archived.description)?;
                 return Ok(DoCommandResult {
@@ -403,8 +355,11 @@ pub fn execute_do(
             }
 
             let description = description.unwrap_or_default();
+            let latest_task = load_task(repo_root, &active_task_id)?;
             jj_new_change(repo_root, &state.try_origin_commit_id, Some(description))?;
+            write_task_file(&latest_task)?;
             let local_status = start_do_state(repo_root, workspace_name, &active_task_id, description)?;
+            let archived_current = persist_archived_try(repo_root, &archived_current)?;
             let retrieval_packet =
                 build_local_retrieval_packet(repo_root, &active_task_id, description)?;
             Ok(DoCommandResult {
@@ -444,8 +399,10 @@ pub fn execute_try(
             })
         }
         Some(state) if state.mode == LocalMode::Do => {
+            let latest_task = load_task(repo_root, &active_task_id)?;
             let origin_commit_id = current_jj_commit_id_in(repo_root)?;
             jj_new_change(repo_root, &origin_commit_id, Some(description))?;
+            write_task_file(&latest_task)?;
             let local_status = start_try_state(
                 repo_root,
                 workspace_name,
@@ -460,8 +417,10 @@ pub fn execute_try(
             })
         }
         Some(state) => {
-            let archived_try = archive_active_try(repo_root, &state)?;
+            let archived_try = capture_active_try(repo_root, &state)?;
+            let latest_task = load_task(repo_root, &active_task_id)?;
             jj_new_change(repo_root, &state.try_origin_commit_id, Some(description))?;
+            write_task_file(&latest_task)?;
             let local_status = start_try_state(
                 repo_root,
                 workspace_name,
@@ -469,6 +428,7 @@ pub fn execute_try(
                 description,
                 &state.try_origin_commit_id,
             )?;
+            let archived_try = persist_archived_try(repo_root, &archived_try)?;
             Ok(TryCommandResult {
                 message: "Started next try from shared origin".to_string(),
                 archived_try: Some(archived_try),

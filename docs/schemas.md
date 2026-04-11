@@ -168,6 +168,20 @@ This is what makes `tjj` VCS-first rather than ticket-first.
 `done` appends to this history.
 This is durable task-local history, not machine-local runtime state.
 
+### Archived tries
+- `[[archived_tries]]`
+  - `id`
+  - `workspace`
+  - `description`
+  - `origin_commit_id`
+  - `change_id`
+  - `commit_id`
+  - `created_at`
+
+Archived tries are durable task-local history.
+The payload is a native `jj` change/commit reference, while the task-scoped try id remains `tjj`
+metadata.
+
 ### Acceptance
 - `[[acceptance]]`
   - `id`

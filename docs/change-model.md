@@ -148,7 +148,7 @@ After promotion, the agent may:
 
 Example:
 - task `1` is active
-- archived try `1` is indexed under `.tjj/runtime/tries/1/1.toml` and points at a native `jj` change
+- archived try `1` is indexed in task `1`'s durable `archived_tries` metadata and points at a native `jj` change
 - `tjj do --try 1` promotes `1:1` into the active linear `do`
 
 ### `tjj done`

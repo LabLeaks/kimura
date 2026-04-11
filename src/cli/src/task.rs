@@ -10,8 +10,8 @@ use crate::error::{Result, TaskStateError, TjjError};
 use crate::lease::clear_lease_state;
 use crate::local::{clear_local_state, local_state_path};
 use crate::model::{
-    AuditResult, CancelResult, CloseResult, CloseoutState, DoCheckpoint, JjBinding, TaskContext,
-    TaskFile, TjjConfig,
+    ArchivedTryState, AuditResult, CancelResult, CloseResult, CloseoutState, DoCheckpoint,
+    JjBinding, TaskContext, TaskFile, TryArchiveResult, TjjConfig,
 };
 use crate::template::{default_template_path, resolve_template_ref};
 use crate::vcs::{current_jj_change_id, current_jj_change_id_in};
@@ -142,6 +142,7 @@ pub fn create_task_file(
         },
         jj: JjBinding::default(),
         do_history: Vec::new(),
+        archived_tries: Vec::new(),
         acceptance: Vec::new(),
         closeout: CloseoutState::default(),
     }
@@ -274,6 +275,64 @@ pub fn append_do_checkpoint(
     Ok(checkpoint)
 }
 
+fn next_archived_try_id(task: &TaskFile) -> String {
+    let highest = task
+        .archived_tries
+        .iter()
+        .filter_map(|item| item.id.parse::<usize>().ok())
+        .max()
+        .unwrap_or(0);
+    (highest + 1).to_string()
+}
+
+pub fn append_archived_try(
+    repo_root: &Path,
+    task_id: &str,
+    workspace_name: &str,
+    description: &str,
+    origin_commit_id: &str,
+    change_id: &str,
+    commit_id: &str,
+) -> Result<TryArchiveResult> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    let try_id = next_archived_try_id(&task);
+    task.archived_tries.push(ArchivedTryState {
+        id: try_id.clone(),
+        task_id: task.id.clone(),
+        workspace: workspace_name.to_string(),
+        description: description.trim().to_string(),
+        origin_commit_id: origin_commit_id.to_string(),
+        created_at: Utc::now().to_rfc3339(),
+        change_id: change_id.to_string(),
+        commit_id: commit_id.to_string(),
+        patch_file: String::new(),
+    });
+    write_task_file(&task)?;
+    Ok(TryArchiveResult {
+        try_id,
+        change_id: change_id.to_string(),
+        commit_id: commit_id.to_string(),
+    })
+}
+
+pub fn load_archived_try_for_task(
+    repo_root: &Path,
+    task_id: &str,
+    try_id: &str,
+) -> Result<ArchivedTryState> {
+    let task = load_task(repo_root, task_id)?;
+    task.archived_tries
+        .into_iter()
+        .find(|item| item.id == try_id)
+        .ok_or_else(|| {
+            TaskStateError::ArchivedTryNotFound {
+                try_id: try_id.to_string(),
+            }
+            .into()
+        })
+}
+
 pub fn active_task(repo_root: &Path, workspace_name: &str) -> Result<Option<TaskFile>> {
     let active_task_id = read_workspace_task_id(&workspace_state_path(repo_root, workspace_name));
     if active_task_id.is_empty() {
@@ -380,6 +439,7 @@ pub fn task_has_execution_history(task: &TaskFile) -> bool {
         || !task.jj.workspace.is_empty()
         || !task.jj.bookmark.is_empty()
         || !task.do_history.is_empty()
+        || !task.archived_tries.is_empty()
         || !task.closeout.closed_at.is_empty()
         || !task.closeout.archived_at.is_empty()
         || !task.closeout.canceled_at.is_empty()

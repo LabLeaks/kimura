@@ -104,6 +104,7 @@ This is the canonical `tjj` punchlist.
 - Rust-native integration coverage now exercises `task cancel` behavior for draft deletion, history-bearing archival, `--no-archive`, and runtime-binding cleanup.
 - Rust-native integration coverage now exercises the template stdout/stderr contract and `VISUAL`-before-`EDITOR` behavior for `--open`.
 - Rust-native integration coverage now exercises watcher invariants for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local `--add` / `--ignore` overlays.
+- Archived try catalog metadata now lives in durable task-local history instead of machine-local runtime state, while still pointing at native `jj` changes.
 - The first post-`clap` command-boundary cleanup is underway in the `task` and `local` command paths.
 - A `jj`-native-first audit note now exists in `docs/jj-native-first.md`.
 

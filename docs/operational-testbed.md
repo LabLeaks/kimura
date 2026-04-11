@@ -56,7 +56,7 @@ That includes at least:
 - audited close path when relevant
 - numeric task/try identity flow:
   - task file `.tjj/tasks/1.toml`
-  - archived try metadata `.tjj/runtime/tries/1/1.toml`
+  - archived try metadata in task `1`'s `archived_tries` history
   - promotion via `tjj do --try 1`
 
 ## What the testbed should contain

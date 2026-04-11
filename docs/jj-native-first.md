@@ -34,7 +34,7 @@ The standard is "preserve the `tjj` spec while deleting redundant VCS-like scaff
 
 Current implementation:
 - runtime local state under `.tjj/runtime/local/`
-- archived try metadata under `.tjj/runtime/tries/<task>/`
+- archived try metadata in task-local durable metadata
 - archived tries are now indexed to native `jj` changes, but the surrounding runtime model is still custom
 
 Why this is suspicious:

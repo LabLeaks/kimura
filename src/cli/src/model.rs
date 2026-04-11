@@ -71,6 +71,23 @@ pub struct DoCheckpoint {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ArchivedTryState {
+    pub id: String,
+    pub task_id: String,
+    pub workspace: String,
+    pub description: String,
+    pub origin_commit_id: String,
+    pub created_at: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub commit_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub patch_file: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct JjBinding {
     #[serde(default)]
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -103,6 +120,8 @@ pub struct TaskFile {
     pub jj: JjBinding,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub do_history: Vec<DoCheckpoint>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub archived_tries: Vec<ArchivedTryState>,
     pub closeout: CloseoutState,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub acceptance: Vec<AcceptanceItem>,
@@ -187,23 +206,6 @@ pub struct LocalRuntimeState {
     pub try_origin_commit_id: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
-pub struct ArchivedTryState {
-    pub id: String,
-    pub task_id: String,
-    pub workspace: String,
-    pub description: String,
-    pub origin_commit_id: String,
-    pub created_at: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub change_id: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub commit_id: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub patch_file: String,
-}
-
 #[derive(Debug, Clone)]
 pub struct LeaseStatusResult {
     pub workspace: String,
@@ -247,7 +249,6 @@ pub struct LocalStatusResult {
 #[derive(Debug, Clone)]
 pub struct TryArchiveResult {
     pub try_id: String,
-    pub metadata_path: PathBuf,
     pub change_id: String,
     pub commit_id: String,
 }

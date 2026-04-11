@@ -28,6 +28,7 @@ As of this handoff:
 - `task cancel` behavior is now covered in Rust tests for draft deletion, history-bearing archival, `--no-archive`, and runtime-binding cleanup
 - template stdout/stderr contract and `VISUAL`-before-`EDITOR` behavior are now covered in Rust tests
 - watcher invariants are now covered in Rust tests for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local overlay behavior
+- archived try catalog metadata now lives in durable task-local history instead of machine-local runtime state, while still pointing at native `jj` changes
 - a `jj`-native-first audit note now exists at `docs/jj-native-first.md`
 
 Verification command:

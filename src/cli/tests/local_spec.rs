@@ -267,18 +267,14 @@ fn set_task_context_refs(repo_root: &Path, task_id: &str, refs: Vec<&str>) {
     write_task_file(repo_root, task_id, &task);
 }
 
-fn archived_try_file(repo_root: &Path, task_id: &str, try_id: &str) -> Value {
-    let path = repo_root
-        .join(".tjj")
-        .join("runtime")
-        .join("tries")
-        .join(task_id)
-        .join(format!("{try_id}.toml"));
-    let raw = fs::read_to_string(&path).unwrap_or_else(|err| {
-        panic!("failed to read archived try file {}: {err}", path.display())
-    });
-    raw.parse::<Value>()
-        .unwrap_or_else(|err| panic!("failed to parse archived try {}: {err}", path.display()))
+fn archived_try_entry(repo_root: &Path, task_id: &str, try_id: &str) -> Value {
+    task_file(repo_root, task_id)["archived_tries"]
+        .as_array()
+        .expect("archived_tries should be an array")
+        .iter()
+        .find(|entry| entry["id"].as_str().unwrap_or_default() == try_id)
+        .cloned()
+        .unwrap_or_else(|| panic!("missing archived try {task_id}:{try_id}"))
 }
 
 fn watch_runtime_state(repo_root: &Path, workspace_name: &str) -> Value {
@@ -407,7 +403,7 @@ fn archived_try_promotion_restores_archived_content_and_updates_task_binding() {
     let second_try = run_ok(&repo_root, &["try", "beta", "path"]);
     assert!(second_try.contains("Archived try: 1"));
 
-    let archived = archived_try_file(&repo_root, "1", "1");
+    let archived = archived_try_entry(&repo_root, "1", "1");
     assert!(!archived["change_id"].as_str().unwrap_or_default().is_empty());
     assert!(!archived["commit_id"].as_str().unwrap_or_default().is_empty());
 
@@ -462,20 +458,15 @@ fn try_ids_are_monotonic_and_scoped_per_task() {
     write_file(&repo_root, "trial.txt", "two\n");
     run_ok(&repo_root, &["try", "three"]);
 
-    assert!(repo_root
-        .join(".tjj")
-        .join("runtime")
-        .join("tries")
-        .join("1")
-        .join("1.toml")
-        .exists());
-    assert!(repo_root
-        .join(".tjj")
-        .join("runtime")
-        .join("tries")
-        .join("1")
-        .join("2.toml")
-        .exists());
+    let task_one = task_file(&repo_root, "1");
+    let archived_tries = task_one["archived_tries"]
+        .as_array()
+        .expect("archived_tries should be an array");
+    assert_eq!(archived_tries.len(), 2);
+    assert_eq!(archived_tries[0]["id"].as_str().unwrap_or_default(), "1");
+    assert_eq!(archived_tries[1]["id"].as_str().unwrap_or_default(), "2");
+    let task_show = run_ok(&repo_root, &["task", "show", "1"]);
+    assert!(task_show.contains("Archived tries: 2"));
 
     run_ok(&repo_root, &["do", "--this"]);
     run_ok(&repo_root, &["done"]);
@@ -486,13 +477,12 @@ fn try_ids_are_monotonic_and_scoped_per_task() {
     write_file(&repo_root, "second.txt", "task two\n");
     run_ok(&repo_root, &["try", "second-two"]);
 
-    assert!(repo_root
-        .join(".tjj")
-        .join("runtime")
-        .join("tries")
-        .join("2")
-        .join("1.toml")
-        .exists());
+    let task_two = task_file(&repo_root, "2");
+    let archived_tries = task_two["archived_tries"]
+        .as_array()
+        .expect("archived_tries should be an array");
+    assert_eq!(archived_tries.len(), 1);
+    assert_eq!(archived_tries[0]["id"].as_str().unwrap_or_default(), "1");
 }
 
 #[test]

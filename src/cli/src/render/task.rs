@@ -121,6 +121,7 @@ pub fn render_task_status(task: &TaskFile) -> String {
         lines.push(format!("Depends on: {}", task.depends_on.join(", ")));
     }
     lines.push(format!("Do checkpoints: {}", task.do_history.len()));
+    lines.push(format!("Archived tries: {}", task.archived_tries.len()));
 
     lines.extend([
         "Acceptance summary:".to_string(),
@@ -218,6 +219,7 @@ pub fn render_task_show(task: &TaskFile) -> String {
         }
     ));
     lines.push(format!("Do checkpoints: {}", task.do_history.len()));
+    lines.push(format!("Archived tries: {}", task.archived_tries.len()));
     if let Some(last) = task.do_history.last() {
         lines.push("Latest do checkpoint:".to_string());
         lines.push(format!(
