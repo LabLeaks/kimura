@@ -188,6 +188,22 @@ Rule:
 - remote concerns stay in `jj`/Git, not `tjj`
 - `tjj` should not wrap publish, fetch, push, remote selection, or land as first-class workflow commands
 
+### Task rollup / local integration
+
+`jj` owns:
+- graph-editing substrate such as rebase/squash/new/abandon-class operations
+
+`tjj` owns:
+- task-set selection
+- parent/descendant rollup rules
+- provenance preservation for rolled-up tasks
+- archive semantics for rolled-up source tasks
+
+Rule:
+- `rollup` is the local task-integration primitive
+- `rollup` is not publish
+- `rollup` should stay thin over native `jj` graph operations rather than inventing a parallel VCS layer
+
 ### Retrieval packets / local context injection
 
 `jj` does not own:
@@ -208,6 +224,8 @@ Rule:
   A task can outlive multiple underlying `jj` changes as work evolves.
 - task != bookmark
   A bookmark is a publication pointer, not the durable work record.
+- rollup != publish
+  Local task integration and remote sharing are separate concerns.
 - task history != `jj` operation log
   The operation log is repo recovery substrate, not task-local intent/history.
 - archived try catalog != native branch list
@@ -234,6 +252,7 @@ The intended model is task-first.
 Current implementation is not fully there yet:
 - `.tjj/workspaces/` still carries more visible binding state than the target model likely wants
 - bookmark/publication behavior is still under-specified relative to the task-first contract
+- there is not yet a first-class task rollup primitive for integrating finished task work back up the task graph
 
 Current implemented task-home behavior:
 - if a task already has a home, `task start` reuses it

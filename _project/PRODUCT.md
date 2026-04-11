@@ -69,6 +69,17 @@ Some concepts must remain `tjj`-native product state:
 - retrieval packets
 - watcher policy and lease authorization
 - archived try catalog and task-scoped try ids
+- task rollup provenance
+
+### Fractal integration model
+
+Tasks are not only execution units. They are also the unit of local integration discipline.
+
+That means:
+- subtasks are dependent work, not loose tags
+- descendant tasks close before their parent can close
+- descendant work rolls up into the parent before the parent rolls up further
+- higher-level integration should still be expressible in tasks rather than only raw `jj` revisions
 
 ## Product Split
 

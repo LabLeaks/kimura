@@ -40,6 +40,11 @@ A task owns:
 - current `jj` binding metadata
 - durable local history
 
+Task graph rules:
+- parent/child links are dependency links, not cosmetic grouping
+- a parent task cannot close while any descendant task is still open
+- descendant work must roll up into the parent before the parent participates in higher-level rollup
+
 Task identity rules:
 - task ids are plain monotonic integers
 - titles are mutable display text, not identity
@@ -186,7 +191,25 @@ It must:
 - evaluate the task's declared acceptance
 - allow closure with no acceptance items
 - verify signed audit artifacts for audited acceptance
+- refuse closure while descendant tasks remain open
 - refuse closure when required programmatic or audited acceptance is not satisfied
+
+### `tjj rollup <task-id>...`
+
+Task rollup is the local task-integration primitive.
+
+It must:
+- operate on closed tasks only
+- produce one clean local integrated line on a chosen base
+- preserve provenance for the included tasks
+- archive rolled-up source tasks rather than deleting them
+- avoid remote/bookmark side effects
+
+Rollup rules:
+- rollup is distinct from publish
+- rollup is distinct from Git/JJ branch merge semantics
+- subtask rollup is fractal: descendants roll up into their parent before the parent rolls up further
+- rollup should map onto native `jj` graph operations rather than inventing a parallel VCS layer
 
 ## 5. Local Change Model
 

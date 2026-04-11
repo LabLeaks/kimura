@@ -110,8 +110,12 @@ This gap is now resolved at the product-boundary level:
 3. Do not add a `tjj` publish or land command.
 
 Parking-lot exception worth remembering:
-- a future task-set graph-hygiene command could still fit if it only prepares a clean local line from selected tasks
+- a future helper after rollup could still fit if it only prepares a clean local line for publication
 - that still must stop short of remote push/fetch concerns
+
+Important distinction:
+- task rollup is now the preferred local task-integration concept
+- any future publish helper would be separate and later, not a replacement for rollup
 
 ## Bottom Line
 

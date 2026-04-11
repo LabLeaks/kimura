@@ -36,34 +36,44 @@ For every backlog item:
    - Follow-on cleanup:
      - remove or de-emphasize bookmark-specific schema/config fields unless a concrete local-only use case appears
    - Parking lot:
-     - the closest acceptable future surface would be a local graph-hygiene command over a selected task set
-     - example shape: `tjj publish --tasks 1,2,3,4`
-     - if it ever exists, it must stop at local graph preparation and optional local bookmark assignment
+     - publish remains a separate, deferred concept
+     - if a future publish helper ever exists, it must come after rollup and remain distinct from it
      - actual remote push/fetch/remotes must still remain outside `tjj`
 
-4. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
+4. Define and implement task rollup as the next task-first graph primitive.
+   - Canonical design doc: `_project/prds/task-rollup-workflow.md`
+   - Lock the distinction:
+     - `rollup` is local task integration
+     - `publish` is different and remains parked
+   - Preserve the fractal subtask rule:
+     - descendants close first
+     - descendants roll up into parent before parent rolls up further
+   - Keep the implementation thin over native `jj` graph operations.
+   - Build full behavioral spec coverage around the rollup contract before calling it complete.
+
+5. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
    - Keep command parsing thin.
    - Keep domain logic out of render/CLI plumbing.
    - Keep `println!` at the edge, not in orchestration logic.
 
-5. Extend the spec harness.
+6. Extend the spec harness.
    - Keep `scripts/smoke_cli.sh` green.
    - Keep expanding Rust-native integration coverage toward the full spec, not just the currently changing slice.
    - Remaining high-value areas:
      - richer retrieval packet anchors
-     - bookmark/publication behavior
+     - rollup behavior
      - full task-home/workspace behavior after the task-first rewrite
 
-6. Harden audit flow.
+7. Harden audit flow.
    - Keep `tjj` verifying signed artifacts only.
    - Rehearse the privileged auditor path in realistic setups.
    - After the `jj`-native pass, add `task check` as a non-closing preflight surface for automated, auditor, or combined evaluation.
 
-7. Continue watcher hardening and operational rehearsal.
+8. Continue watcher hardening and operational rehearsal.
    - Keep restore-after-write behavior predictable.
    - Rehearse stricter flows in the dedicated testbed before self-hosting.
 
-8. Maintain repo-local version-control discipline.
+9. Maintain repo-local version-control discipline.
    - Use `jj` as the default local interface.
    - Keep Git compatibility.
    - Commit/checkpoint frequently at clean boundaries.

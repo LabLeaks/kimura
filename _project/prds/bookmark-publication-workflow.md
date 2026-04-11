@@ -103,12 +103,12 @@ Recommended next cleanup:
 
 One narrow future-facing exception may still fit the boundary:
 
-- `tjj` could potentially help prepare a clean local publishable line from a selected set of tasks
-- example shape: `tjj publish --tasks 1,2,3,4`
+- `tjj` could eventually have a separate local helper that operates after task rollup
+- any such helper would still be distinct from rollup itself
 
 Strict boundary if that ever happens:
 - `tjj` would only manage local graph hygiene
-- `tjj` could potentially assemble/squash/merge selected task work into one clean local line
+- `tjj` would not replace the task-first rollup primitive with a publication wrapper
 - `tjj` could optionally assign a local bookmark as part of that local graph-prep step
 - actual remote push/fetch/remotes would still stay entirely in native `jj`/Git
 
