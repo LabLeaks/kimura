@@ -20,6 +20,7 @@ As of this handoff:
 - command parsing/help/validation now lives in `clap`
 - manual smoke coverage has been rerun for task/local/template/watch flows from a fresh temp repo
 - repeatable scripted smoke coverage now exists at `scripts/smoke_cli.sh`
+- a `jj`-native-first audit note now exists at `docs/jj-native-first.md`
 
 Verification command:
 
@@ -187,6 +188,7 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 ## Bodies Buried / Risks / Incompleteness
 
 - The command split is real, but some domain boundaries are still thinner in intent than in implementation.
+- Some current runtime/state layers may be standing in for native `jj` primitives and should be audited before further structural polish.
 - Scripted smoke coverage exists for the core lifecycle, but it is still a shell harness rather than integrated Rust tests.
 - Docs were partially stale around the old plugin/symlink development shape and have now been corrected, but future sessions should continue checking for drift.
 - The repo was initialized late, so the current initial commit is a single large baseline snapshot rather than a clean sequence of historical commits.
@@ -196,11 +198,11 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 
 ## Recommended Immediate Next Step
 
-1. Keep tightening command/domain boundaries now that `clap` owns the contract.
-2. Extend `scripts/smoke_cli.sh` as new lifecycle behavior lands.
-3. Harden audit artifact flow and privileged-auditor rehearsal.
-4. Keep polishing watcher behavior in the testbed before leaning on it for self-hosting.
-5. Start shifting local repo operations onto `jj` by default, while keeping Git compatibility where integrations require it.
+1. Audit custom workflow state against native `jj` primitives, starting with `do` / `try` / `done`.
+2. Rework the highest-overlap areas into thin `jj` wrappers before doing more Rust-structure polish.
+3. Extend `scripts/smoke_cli.sh` as new lifecycle behavior lands.
+4. Harden audit artifact flow and privileged-auditor rehearsal.
+5. Keep polishing watcher behavior in the testbed before leaning on it for self-hosting.
 
 ## Important Repo Hygiene
 

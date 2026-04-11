@@ -1,0 +1,89 @@
+# `jj`-Native First
+
+The implementation goal for `tjj` is not to build a parallel VCS.
+
+Where `jj` already has a native primitive, `tjj` should prefer to wrap, constrain, and explain that
+primitive instead of inventing long-lived custom state.
+
+## Rule
+
+Prefer thin wrappers on `jj` for:
+- change creation and movement
+- workspace management
+- bookmark-based Git interop
+- recovery and rollback
+- status/diff/restore inspection
+
+Only add durable `tjj` state when the concept is clearly outside `jj` itself, for example:
+- task intent and acceptance
+- repo-local workflow policy
+- privileged audit artifacts
+
+## Current Suspect Reinvention
+
+### 1. `do` / `try` / `done`
+
+Current implementation:
+- runtime local state under `.tjj/runtime/local/`
+- archived try metadata under `.tjj/runtime/tries/<task>/`
+- archived patch replay via `git apply`
+
+Why this is suspicious:
+- `jj` already has native change creation, edit movement, and recovery operations
+- likely relevant primitives:
+  - `jj new`
+  - `jj squash`
+  - `jj split`
+  - `jj abandon`
+  - `jj undo`
+  - `jj op log`
+  - `jj op restore`
+
+Desired direction:
+- redefine `do` / `try` as thin policy wrappers over native `jj` change operations
+- remove custom patch archival if native `jj` history/edit operations can represent the same workflow more directly
+
+### 2. Workspace binding
+
+Current implementation:
+- workspace/task binding recorded under `.tjj/workspaces/<workspace>.toml`
+
+Why this is suspicious:
+- `jj` already has native workspace concepts and commands
+- `tjj` may still need task metadata, but should not ignore existing workspace identity and lineage
+
+Desired direction:
+- use `jj workspace` semantics as the primary execution model
+- keep `tjj` metadata limited to task-level policy and intent
+
+### 3. Recovery model
+
+Current implementation:
+- watcher restore plus custom local runtime cleanup
+
+Why this is suspicious:
+- `jj` already provides strong operation-log-based recovery
+
+Desired direction:
+- surface `jj undo`, `jj op log`, and `jj op restore` more directly in product and operator guidance
+- avoid building bespoke recovery semantics when `jj` already owns the source of truth
+
+### 4. Bookmark usage
+
+Current implementation:
+- bookmark is a field in task metadata, but not yet a strong first-class interop primitive
+
+Desired direction:
+- lean on native `jj` bookmarks for Git-facing publication and tracking where appropriate
+- avoid custom mapping layers unless they add clear product value
+
+## Implementation Order
+
+1. Audit each custom runtime/state concept against existing `jj` commands and metadata.
+2. Classify each concept as:
+   - keep as `tjj`-native product state
+   - wrap a `jj` primitive
+   - remove as redundant
+3. Rework `do` / `try` first, since it appears to have the highest custom-VCS surface area.
+4. Rework workspace/change binding next.
+5. Only then continue Rust-structure cleanup that would survive the `jj`-native simplification.

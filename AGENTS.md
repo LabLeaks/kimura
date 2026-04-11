@@ -25,6 +25,8 @@
 
 ## Current Direction
 
+- Prefer thin wrappers on native `jj` primitives over custom VCS-like state whenever possible.
+- Re-evaluate existing custom runtime/state layers before polishing Rust structure that may disappear in a `jj`-native redesign.
 - The `clap` migration is landed; do not reintroduce hand-rolled CLI parsing.
 - Keep domain logic separate from command parsing.
 - Keep result rendering focused on user-facing outcomes, not bespoke argument plumbing.
