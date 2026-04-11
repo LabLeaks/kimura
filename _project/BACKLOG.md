@@ -88,14 +88,14 @@ For every backlog item:
    - Already audited deeply enough to guide implementation:
      - `do` / `try` / `done`
      - task-home / `task start` mapping
+     - `task create`
+     - `task cancel`
      - watcher behavior invariants
      - template stdout/stderr contract
      - accept/review verification behavior
    - Broadly understood but still needing follow-on audit with the updated task/dependency model:
-     - `task create`
      - `task show`
      - `task status`
-     - `task cancel`
      - `task accept`
    - After rollup, focus next on:
      - parent/subtask behavior across `task create|accept|show|status|cancel`
@@ -103,6 +103,8 @@ For every backlog item:
      - `task signoff`
      - the watch command family as a command surface
    - Current audit note:
+     - `task create` command audit now lives in `_project/research/task-create-command-audit.md`
+     - `task cancel` command audit now lives in `_project/research/task-cancel-command-audit.md`
      - `task status` / `task show` are now aligned on acceptance-language and split live subtasks from rolled-up descendants
      - rolled-up descendant provenance is now explicit in task views instead of disappearing into the archive layer
      - watch command-family audit now lives in `_project/research/watch-command-audit.md`

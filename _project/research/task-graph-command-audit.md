@@ -30,6 +30,12 @@ Current behavior:
 Assessment:
 - this is aligned with the task graph model
 - the inferred-parent behavior is already a useful task-first wrapper
+- direct Rust coverage now exists for:
+  - active-parent inference
+  - `--no-parent`
+  - explicit parent override
+  - recursive inherited context
+  - default-template then explicit-template overlay
 
 Remaining gap:
 - no stronger graph validation exists yet beyond storing `parent_task`
@@ -79,6 +85,7 @@ Current behavior:
 Assessment:
 - the product decision is now explicit: cancel should cascade through descendants using the same regular cancel/archive behavior recursively
 - this is now aligned with the updated spec
+- direct Rust coverage now also pins the edge case where a parent with no local history must still archive because a descendant has history
 
 ## Bottom Line
 
@@ -86,6 +93,7 @@ This command family is partially aligned with the dependency model.
 
 What is already in good enough shape:
 - `task create` parent inference
+- `task create` default-template and explicit-template layering
 - `task start` task-first home behavior
 - `task accept` descendant-live enforcement
 - `task cancel` recursive descendant handling

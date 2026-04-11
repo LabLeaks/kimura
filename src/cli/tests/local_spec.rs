@@ -217,6 +217,22 @@ fn task_file(repo_root: &Path, task_id: &str) -> Value {
         .unwrap_or_else(|err| panic!("failed to parse task file {}: {err}", path.display()))
 }
 
+fn string_array_at<'a>(value: &'a Value, path: &[&str]) -> Vec<&'a str> {
+    let mut current = value;
+    for key in path {
+        let Some(next) = current.get(*key) else {
+            return Vec::new();
+        };
+        current = next;
+    }
+    current
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
+}
+
 fn acceptance_contract_items(task: &Value) -> Vec<serde_json::Value> {
     task.get("acceptance")
         .and_then(Value::as_array)
@@ -291,6 +307,19 @@ fn write_task_file(repo_root: &Path, task_id: &str, task: &Value) {
     recompute_contract_digest(&mut task);
     fs::write(&path, task.to_string())
         .unwrap_or_else(|err| panic!("failed to write task file {}: {err}", path.display()));
+}
+
+fn write_template(repo_root: &Path, name: &str, contents: &str) {
+    let path = repo_root
+        .join(".tjj")
+        .join("templates")
+        .join(format!("{name}.toml"));
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .unwrap_or_else(|err| panic!("failed to create template dir {}: {err}", parent.display()));
+    }
+    fs::write(&path, contents)
+        .unwrap_or_else(|err| panic!("failed to write template {}: {err}", path.display()));
 }
 
 fn write_workspace_task_id(repo_root: &Path, workspace_name: &str, task_id: &str) {
@@ -653,6 +682,186 @@ fn init_adopts_existing_git_repo_into_colocated_jj() {
     assert!(
         run_jj(&repo_root, &["root"]).status.success(),
         "jj root should succeed after git adoption"
+    );
+}
+
+#[test]
+fn task_create_infers_active_parent_and_inherits_parent_context() {
+    let repo_root = unique_temp_dir("task-create-infers-parent");
+    init_started_task(&repo_root, "1");
+    set_task_context_refs(&repo_root, "1", vec!["README.md", "docs/spec.md"]);
+    set_task_guidance_and_planned_work(
+        &repo_root,
+        "1",
+        vec!["parent guidance"],
+        vec!["inherit parent context"],
+    );
+
+    let output = run_ok(&repo_root, &["task", "create", "child", "task"]);
+    assert!(output.contains("Created task 2: child task"));
+
+    let child = task_file(&repo_root, "2");
+    assert_eq!(
+        child.get("parent_task").and_then(Value::as_str).unwrap_or_default(),
+        "1"
+    );
+    let refs = string_array_at(&child, &["context", "refs"]);
+    assert!(refs.contains(&"README.md"));
+    assert!(refs.contains(&"docs/spec.md"));
+    assert_eq!(
+        string_array_at(&child, &["context", "guidance"]),
+        vec!["parent guidance"]
+    );
+}
+
+#[test]
+fn task_create_no_parent_forces_root_even_with_active_task() {
+    let repo_root = unique_temp_dir("task-create-no-parent");
+    init_started_task(&repo_root, "1");
+    set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_guidance_and_planned_work(
+        &repo_root,
+        "1",
+        vec!["parent guidance"],
+        vec!["parent work"],
+    );
+
+    let output = run_ok(&repo_root, &["task", "create", "--no-parent", "root", "task"]);
+    assert!(output.contains("Created task 2: root task"));
+
+    let root_task = task_file(&repo_root, "2");
+    assert_eq!(
+        root_task
+            .get("parent_task")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        ""
+    );
+    let refs = string_array_at(&root_task, &["context", "refs"]);
+    assert!(!refs.contains(&"README.md"));
+    let guidance = string_array_at(&root_task, &["context", "guidance"]);
+    assert!(!guidance.contains(&"parent guidance"));
+}
+
+#[test]
+fn task_create_explicit_parent_overrides_active_task_and_inherits_recursively() {
+    let repo_root = unique_temp_dir("task-create-explicit-parent");
+    init_started_task(&repo_root, "1");
+    set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_guidance_and_planned_work(
+        &repo_root,
+        "1",
+        vec!["parent work"],
+        vec!["root guidance"],
+    );
+
+    run_ok(&repo_root, &["task", "create", "child"]);
+    let mut child = task_file(&repo_root, "2");
+    child["context"]["refs"] = Value::Array(vec![
+        Value::String("README.md".to_string()),
+        Value::String("docs/child.md".to_string()),
+    ]);
+    child["context"]["guidance"] = Value::Array(vec![
+        Value::String("root guidance".to_string()),
+        Value::String("child guidance".to_string()),
+    ]);
+    write_task_file(&repo_root, "2", &child);
+
+    let output = run_ok(
+        &repo_root,
+        &["task", "create", "--parent", "2", "grandchild"],
+    );
+    assert!(output.contains("Created task 3: grandchild"));
+
+    let grandchild = task_file(&repo_root, "3");
+    assert_eq!(grandchild["parent_task"].as_str().unwrap_or_default(), "2");
+    let refs = string_array_at(&grandchild, &["context", "refs"]);
+    assert!(refs.contains(&"README.md"));
+    assert!(refs.contains(&"docs/child.md"));
+    assert_eq!(
+        string_array_at(&grandchild, &["context", "guidance"]),
+        vec!["root guidance", "child guidance"]
+    );
+}
+
+#[test]
+fn task_create_applies_default_template_then_explicit_template_overlay() {
+    let repo_root = unique_temp_dir("task-create-template-overlay");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+    write_template(
+        &repo_root,
+        "default",
+        r#"
+description = "default description"
+planned_work = ["default work"]
+
+[context]
+refs = ["README.md"]
+guidance = ["default guidance"]
+
+[[acceptance]]
+id = "check"
+type = "check"
+description = "run tests"
+command = "cargo test"
+"#,
+    );
+    write_template(
+        &repo_root,
+        "focused",
+        r#"
+description = "focused description"
+
+[context]
+guidance = ["focused guidance"]
+"#,
+    );
+
+    let output = run_ok(
+        &repo_root,
+        &["task", "create", "--no-parent", "--template", "focused", "templated", "task"],
+    );
+    assert!(output.contains("Created task 1: templated task"));
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(
+        task["description"].as_str().unwrap_or_default(),
+        "focused description"
+    );
+    assert_eq!(
+        task["planned_work"]
+            .as_array()
+            .expect("planned work should exist")
+            .iter()
+            .map(|value| value.as_str().unwrap_or_default())
+            .collect::<Vec<_>>(),
+        vec!["default work"]
+    );
+    assert_eq!(
+        task["context"]["refs"]
+            .as_array()
+            .expect("context refs should exist")
+            .iter()
+            .map(|value| value.as_str().unwrap_or_default())
+            .collect::<Vec<_>>(),
+        vec!["README.md"]
+    );
+    assert_eq!(
+        task["context"]["guidance"]
+            .as_array()
+            .expect("context guidance should exist")
+            .iter()
+            .map(|value| value.as_str().unwrap_or_default())
+            .collect::<Vec<_>>(),
+        vec!["focused guidance"]
+    );
+    assert_eq!(
+        task["acceptance"][0]["id"].as_str().unwrap_or_default(),
+        "check"
+    );
+    assert_eq!(
+        task["acceptance"][0]["type"].as_str().unwrap_or_default(),
+        "check"
     );
 }
 
@@ -1899,6 +2108,32 @@ fn task_cancel_cascades_regular_behavior_through_descendants() {
         !repo_root.join(".tjj").join("tasks").join("3.toml").exists(),
         "draft descendant should be deleted by regular cancel behavior"
     );
+}
+
+#[test]
+fn task_cancel_archives_parent_when_descendant_has_history() {
+    let repo_root = unique_temp_dir("cancel-parent-archives-on-descendant-history");
+    init_started_task(&repo_root, "1");
+
+    let child_output = run_ok(&repo_root, &["task", "create", "child"]);
+    assert!(child_output.contains("Created task 2: child"));
+    run_ok(&repo_root, &["task", "start", "2"]);
+    run_ok(&repo_root, &["do", "child", "history"]);
+    write_file(&repo_root, "child.txt", "child\n");
+    run_ok(&repo_root, &["done"]);
+
+    let output = run_ok(&repo_root, &["task", "cancel", "1"]);
+    assert!(output.contains("Task cancel result: 1"));
+    assert!(output.contains("Deleted: no"));
+    assert!(output.contains("Archived: yes"));
+    assert!(output.contains("Cascaded tasks: 2"));
+
+    let parent_archived = archived_task_file(&repo_root, "1");
+    let child_archived = archived_task_file(&repo_root, "2");
+    assert_eq!(parent_archived["status"].as_str().unwrap_or_default(), "canceled");
+    assert_eq!(child_archived["status"].as_str().unwrap_or_default(), "canceled");
+    assert!(!parent_archived["closeout"]["archived_at"].as_str().unwrap_or_default().is_empty());
+    assert!(!child_archived["closeout"]["archived_at"].as_str().unwrap_or_default().is_empty());
 }
 
 #[test]
