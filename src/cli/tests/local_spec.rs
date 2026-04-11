@@ -43,6 +43,17 @@ fn run_cli(repo_root: &Path, args: &[&str]) -> Output {
         .unwrap_or_else(|err| panic!("failed to run tjj {:?}: {err}", args))
 }
 
+fn run_cli_with_env(repo_root: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
+    let mut command = Command::new(binary_path());
+    command.current_dir(repo_root).args(args);
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command
+        .output()
+        .unwrap_or_else(|err| panic!("failed to run tjj {:?} with env: {err}", args))
+}
+
 fn run_cli_in(cwd: &Path, args: &[&str]) -> Output {
     Command::new(binary_path())
         .current_dir(cwd)
@@ -61,6 +72,18 @@ fn run_ok(repo_root: &Path, args: &[&str]) -> String {
         );
     }
     combined_output(&output)
+}
+
+fn run_ok_with_env(repo_root: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
+    let output = run_cli_with_env(repo_root, args, envs);
+    if !output.status.success() {
+        panic!(
+            "command failed: tjj {:?}\n{}",
+            args,
+            combined_output(&output)
+        );
+    }
+    output
 }
 
 fn run_ok_in(cwd: &Path, args: &[&str]) -> String {
@@ -146,6 +169,34 @@ fn write_workspace_task_id(repo_root: &Path, workspace_name: &str, task_id: &str
 
 fn write_secret(repo_root: &Path, contents: &str) {
     fs::write(repo_root.join(".tjj-secret"), contents).expect("failed to write .tjj-secret");
+}
+
+fn write_executable_script(path: &Path, contents: &str) {
+    fs::write(path, contents).unwrap_or_else(|err| {
+        panic!("failed to write script {}: {err}", path.display())
+    });
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        let mut permissions = fs::metadata(path)
+            .unwrap_or_else(|err| panic!("failed to stat script {}: {err}", path.display()))
+            .permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(path, permissions).unwrap_or_else(|err| {
+            panic!(
+                "failed to set permissions on script {}: {err}",
+                path.display()
+            )
+        });
+    }
+}
+
+fn normalized_path_string(path: &Path) -> String {
+    fs::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .display()
+        .to_string()
 }
 
 fn audit_artifact_path(repo_root: &Path, task_id: &str, acceptance_id: &str) -> PathBuf {
@@ -784,6 +835,80 @@ fn task_audit_rejects_non_audited_acceptance_items() {
         ],
     );
     assert!(output.contains("acceptance item is not audited: prog"));
+}
+
+#[test]
+fn template_create_and_show_keep_paths_on_stdout_and_guidance_on_stderr() {
+    let repo_root = unique_temp_dir("template-stdout-stderr");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+
+    let create = run_cli(&repo_root, &["template", "create", "review"]);
+    assert!(create.status.success(), "{}", combined_output(&create));
+    let create_stdout = String::from_utf8_lossy(&create.stdout);
+    let create_stderr = String::from_utf8_lossy(&create.stderr);
+    assert_eq!(
+        create_stdout.trim(),
+        normalized_path_string(&repo_root.join(".tjj").join("templates").join("review.toml"))
+    );
+    assert!(create_stderr.contains("Created template `review`"));
+    assert!(create_stderr.contains("tjj template show review --open"));
+
+    let show = run_cli(&repo_root, &["template", "show", "review"]);
+    assert!(show.status.success(), "{}", combined_output(&show));
+    let show_stdout = String::from_utf8_lossy(&show.stdout);
+    let show_stderr = String::from_utf8_lossy(&show.stderr);
+    assert_eq!(
+        show_stdout.trim(),
+        normalized_path_string(&repo_root.join(".tjj").join("templates").join("review.toml"))
+    );
+    assert!(show_stderr.contains("Resolved template `review`"));
+    assert!(show_stderr.contains("tjj template show review --open"));
+}
+
+#[test]
+fn template_open_prefers_visual_over_editor() {
+    let repo_root = unique_temp_dir("template-open-editor-order");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+
+    let marker = repo_root.join("editor-marker.txt");
+    let visual = repo_root.join("visual.sh");
+    let editor = repo_root.join("editor.sh");
+    write_executable_script(
+        &visual,
+        "#!/bin/sh\nprintf 'VISUAL:%s\\n' \"$1\" >> \"$MARKER_FILE\"\n",
+    );
+    write_executable_script(
+        &editor,
+        "#!/bin/sh\nprintf 'EDITOR:%s\\n' \"$1\" >> \"$MARKER_FILE\"\n",
+    );
+
+    let marker_value = marker.display().to_string();
+    let visual_value = visual.display().to_string();
+    let editor_value = editor.display().to_string();
+    let output = run_ok_with_env(
+        &repo_root,
+        &["template", "show", "default", "--open"],
+        &[
+            ("MARKER_FILE", &marker_value),
+            ("VISUAL", &visual_value),
+            ("EDITOR", &editor_value),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        stdout.trim(),
+        normalized_path_string(&repo_root.join(".tjj").join("templates").join("default.toml"))
+    );
+    assert!(stderr.contains("Opening template `default` with VISUAL/EDITOR."));
+
+    let marker_contents = fs::read_to_string(&marker)
+        .unwrap_or_else(|err| panic!("failed to read marker {}: {err}", marker.display()));
+    assert!(marker_contents.contains("VISUAL:"));
+    assert!(!marker_contents.contains("EDITOR:"));
+    assert!(marker_contents.contains(
+        &normalized_path_string(&repo_root.join(".tjj").join("templates").join("default.toml"))
+    ));
 }
 
 #[test]

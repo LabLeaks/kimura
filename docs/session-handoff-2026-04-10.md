@@ -25,6 +25,7 @@ As of this handoff:
 - multi-workspace task binding is now covered against real `jj workspace` behavior
 - `done` now records durable do checkpoints in task metadata and that contract is covered in Rust tests
 - close/audit behavior is now covered in Rust tests for no-acceptance close, programmatic acceptance, audited acceptance, tampered audit rejection, and non-audited audit rejection
+- template stdout/stderr contract and `VISUAL`-before-`EDITOR` behavior are now covered in Rust tests
 - watcher invariants are now covered in Rust tests for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local overlay behavior
 - a `jj`-native-first audit note now exists at `docs/jj-native-first.md`
 
