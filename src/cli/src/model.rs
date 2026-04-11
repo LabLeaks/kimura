@@ -31,9 +31,9 @@ pub struct AcceptanceItem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum AcceptanceKind {
     #[default]
-    #[serde(rename = "check", alias = "programmatic")]
+    #[serde(rename = "check")]
     Check,
-    #[serde(rename = "review", alias = "audited")]
+    #[serde(rename = "review")]
     Review,
 }
 
@@ -100,7 +100,7 @@ pub enum TaskStatus {
     Planned,
     #[serde(rename = "active")]
     Active,
-    #[serde(rename = "accepted", alias = "closed")]
+    #[serde(rename = "accepted")]
     Accepted,
     #[serde(rename = "rolled_up")]
     RolledUp,
@@ -276,17 +276,13 @@ impl fmt::Display for ReviewVerdict {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
+#[derive(Debug, Clone, Default)]
 pub struct RollupRecord {
     pub id: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub task_ids: Vec<String>,
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub target_task_id: String,
     pub base_revision: String,
     pub result_change_id: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub result_commit_id: String,
     pub workspace: String,
     pub workspace_root: String,
@@ -307,8 +303,7 @@ pub struct RollupResult {
     pub archived_task_ids: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
+#[derive(Debug, Clone, Default)]
 pub struct WatchRuntimeState {
     pub workspace: String,
     pub pid: u32,
@@ -316,22 +311,16 @@ pub struct WatchRuntimeState {
     pub poll_interval_ms: u64,
     pub started_at: String,
     pub heartbeat_at: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub session_additions: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub session_ignores: Vec<String>,
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub last_restore_at: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub last_restore_paths: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
+#[derive(Debug, Clone, Default)]
 pub struct LeaseRuntimeState {
     pub workspace: String,
     pub task_id: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
     pub acquired_at: String,
 }
@@ -344,16 +333,13 @@ pub enum LocalMode {
     Try,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
+#[derive(Debug, Clone, Default)]
 pub struct LocalRuntimeState {
     pub workspace: String,
     pub task_id: String,
     pub mode: LocalMode,
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
     pub started_at: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub try_origin_commit_id: String,
 }
 

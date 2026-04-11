@@ -4,7 +4,6 @@ use std::collections::{BTreeSet, HashMap};
 
 use chrono::Utc;
 use sha2::{Digest, Sha256};
-use serde::{Deserialize, Serialize};
 
 use crate::acceptance::{accept_task as evaluate_task_accept, check_task as evaluate_task_checks};
 use crate::audit::{build_review_packet, create_signoff_artifact};
@@ -18,7 +17,7 @@ use crate::model::{
 };
 use crate::template::{default_template_path, resolve_template_ref};
 use crate::vcs::{current_jj_change_id_in, jj_workspace_add};
-use crate::wire::TaskFileDto;
+use crate::wire::{TaskFileDto, TaskIdStateDto};
 use crate::workspace::{
     current_workspace_root, list_workspaces, read_workspace_task_id, workspace_root_for,
     workspace_state_path, write_workspace_task_id,
@@ -29,12 +28,6 @@ pub struct CreateTaskRequest {
     pub title: String,
     pub parent_task: String,
     pub template_ref: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
-struct TaskIdState {
-    next_id: usize,
 }
 
 fn task_id_runtime_dir(repo_root: &Path) -> PathBuf {
@@ -100,7 +93,7 @@ fn task_contract_digest(task: &TaskFile) -> Result<String> {
         "planned_work": task.planned_work,
         "context_refs": task.context.refs,
         "context_guidance": task.context.guidance,
-        "close_contract": task.acceptance.iter().map(|item| serde_json::json!({
+        "acceptance_contract": task.acceptance.iter().map(|item| serde_json::json!({
             "id": item.id,
             "item_type": item.item_type,
             "description": item.description,
@@ -162,12 +155,12 @@ pub fn next_task_id(repo_root: &Path, tasks_dir: &Path) -> Result<String> {
             context: format!("reading {}", state_path.display()),
             source,
         })?;
-        toml::from_str::<TaskIdState>(&raw).map_err(|source| TjjError::TomlParse {
+        toml::from_str::<TaskIdStateDto>(&raw).map_err(|source| TjjError::TomlParse {
             path: state_path.clone(),
             source,
         })?
     } else {
-        TaskIdState {
+        TaskIdStateDto {
             next_id: bootstrap_next_task_id(tasks_dir)?,
         }
     };

@@ -70,13 +70,17 @@ For every backlog item:
    - Landed cleanup:
      - task files and review artifacts now use explicit wire DTOs at persistence boundaries instead of reusing the same structs as both serde shape and runtime domain model
      - watch, lease, and local runtime state now also cross explicit wire DTO boundaries instead of serializing domain structs directly
+     - rollup records, workspace-state records, and task-id state now also use explicit DTOs instead of direct domain-struct serialization
+     - the `wire/` layer is now split by persisted surface instead of one monolithic `wire.rs`
      - local `do` / `try` / `done` now render through typed composite command renderers instead of stitching multi-block output in the command handlers
      - `task` and `init` command surfaces now also route user-facing output through render helpers instead of assembling multi-line output inline in command handlers
+     - template command messaging now routes through render helpers instead of assembling repeated strings inline
      - review-artifact signature algorithm is now a typed internal enum rather than a raw string in the runtime model
+     - stale prelaunch compatibility aliases and support notes have been removed where they no longer reflect current product truth
    - Remaining follow-on:
-     - rollup records and any remaining persisted runtime/support records should move onto the same explicit DTO boundary
-     - template and any remaining non-local command surfaces should move onto the same narrower typed command-output renderers where that structure is worth keeping
-     - task-contract digest still uses the historical internal key name `close_contract`; changing it needs an explicit compatibility plan because it would invalidate existing task digests
+     - any remaining persisted support records should follow the same explicit DTO boundary when they become nontrivial enough to justify it
+     - watch and other remaining non-local command surfaces should move onto the same narrower typed command-output renderers where that structure is worth keeping
+     - keep scrubbing remaining stale terminology and historical support notes from non-canonical docs and scripts
 
 6. Complete the command-surface audit, not just the product-boundary audit.
    - Do not assume prior deep dives on `do` / `try` / `done` and bookmark/publication settle the rest of the CLI.

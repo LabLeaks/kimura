@@ -38,8 +38,6 @@ Current implementation still stores the acceptance contract under `[[acceptance]
 - `type = "check"`
 - `type = "review"`
 
-Legacy values such as `programmatic` and `audited` are compatibility input only and should not be authored in new docs or new templates.
-
 ## Review Artifacts
 
 Durable review artifacts live in:

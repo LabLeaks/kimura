@@ -8,7 +8,7 @@ Canonical living project docs now live under:
 Supporting docs in this folder:
 - `architecture.md`
 - `schemas.md`
-- `auditor.md`
+- `reviewer-signing.md`
 - `hook-model.md`
 - `interactive-remote-harness.md`
 - `session-handoff-2026-04-10.md`

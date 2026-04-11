@@ -3,20 +3,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde::{Deserialize, Serialize};
-
 use crate::error::{Result, TjjError};
+use crate::wire::WorkspaceStateDto;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceInfo {
     pub name: String,
     pub root: PathBuf,
-}
-
-#[derive(Debug, Default, Deserialize, Serialize)]
-struct WorkspaceState {
-    #[serde(default)]
-    task_id: String,
 }
 
 pub fn current_workspace_name() -> String {
@@ -105,7 +98,7 @@ pub fn read_workspace_task_id(path: &Path) -> String {
     let Ok(raw) = fs::read_to_string(path) else {
         return String::new();
     };
-    toml::from_str::<WorkspaceState>(&raw)
+    toml::from_str::<WorkspaceStateDto>(&raw)
         .map(|state| state.task_id)
         .unwrap_or_default()
 }
@@ -117,7 +110,7 @@ pub fn write_workspace_task_id(path: &Path, task_id: &str) -> Result<()> {
             source,
         })?;
     }
-    let state = WorkspaceState {
+    let state = WorkspaceStateDto {
         task_id: task_id.to_string(),
     };
     let rendered = toml::to_string(&state).map_err(|source| TjjError::TomlSerialize {

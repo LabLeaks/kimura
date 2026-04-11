@@ -14,6 +14,7 @@ use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
     jj_new_change, jj_squash_into, jj_workspace_add,
 };
+use crate::wire::RollupRecordDto;
 
 fn rollups_dir(repo_root: &Path) -> PathBuf {
     repo_root.join(".tjj").join("rollups")
@@ -46,7 +47,8 @@ fn write_rollup_record(repo_root: &Path, record: &RollupRecord) -> Result<PathBu
         source,
     })?;
     let path = dir.join(format!("{}.toml", record.id));
-    let rendered = toml::to_string(record).map_err(|source| TjjError::TomlSerialize {
+    let rendered =
+        toml::to_string(&RollupRecordDto::from(record)).map_err(|source| TjjError::TomlSerialize {
         context: format!("rollup record {}", path.display()),
         source,
     })?;

@@ -210,7 +210,6 @@ fn acceptance_contract_items(task: &Value) -> Vec<serde_json::Value> {
                 "command": item.get("command").and_then(Value::as_str).unwrap_or_default(),
                 "reviewer_profile": item
                     .get("reviewer_profile")
-                    .or_else(|| item.get("auditor_profile"))
                     .and_then(Value::as_str)
                     .unwrap_or_default(),
             })
@@ -258,7 +257,7 @@ fn recompute_contract_digest(task: &mut Value) {
             .into_iter()
             .map(|value| value.as_str().unwrap_or_default().to_string())
             .collect::<Vec<_>>(),
-        "close_contract": acceptance_contract_items(task),
+        "acceptance_contract": acceptance_contract_items(task),
     });
     let digest = hex::encode(Sha256::digest(
         serde_json::to_vec(&payload).expect("failed to serialize task contract payload"),

@@ -10,14 +10,12 @@ This folder will hold the first `tjj` command implementations:
 - `task accept`
 - `rollup`
 
-Current first real files:
-- `tjj.py`
+Current real files:
 - `stop_guard.py`
 - `interactive_remote_harness.py`
 - `smoke_cli.sh`
 
-These are temporary scaffolding.
-The intended long-term implementation target is the Rust CLI under `../src/cli/`.
+The implementation target is the Rust CLI under `../src/cli/`.
 
 ## Current smoke coverage
 

@@ -5,8 +5,6 @@ This is supporting design detail for the review/signoff flow.
 Canonical living product truth lives in:
 - [`../_project/SPEC.md`](../_project/SPEC.md)
 
-The filename is legacy.
-
 ## Trust Boundary
 
 The intended model is:
