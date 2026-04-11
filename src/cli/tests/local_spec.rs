@@ -695,6 +695,37 @@ fn task_close_with_no_acceptance_closes_task_and_records_note() {
 }
 
 #[test]
+fn task_close_refuses_open_descendants_recursively() {
+    let repo_root = unique_temp_dir("close-open-descendants");
+    init_started_task(&repo_root, "1");
+
+    let child_output = run_ok(&repo_root, &["task", "create", "child"]);
+    assert!(child_output.contains("Created task 2: child"));
+    run_ok(&repo_root, &["task", "start", "2"]);
+
+    let grandchild_output = run_ok(&repo_root, &["task", "create", "grandchild"]);
+    assert!(grandchild_output.contains("Created task 3: grandchild"));
+
+    let parent_blocked = run_err(&repo_root, &["task", "close", "1"]);
+    assert!(parent_blocked.contains("Task 1 still has open descendant tasks: 2, 3"));
+
+    let child_blocked = run_err(&repo_root, &["task", "close", "2"]);
+    assert!(child_blocked.contains("Task 2 still has open descendant tasks: 3"));
+
+    let grandchild_closed = run_ok(&repo_root, &["task", "close", "3"]);
+    assert!(grandchild_closed.contains("Closed: yes"));
+    assert_eq!(task_status(&repo_root, "3"), "closed");
+
+    let child_closed = run_ok(&repo_root, &["task", "close", "2"]);
+    assert!(child_closed.contains("Closed: yes"));
+    assert_eq!(task_status(&repo_root, "2"), "closed");
+
+    let parent_closed = run_ok(&repo_root, &["task", "close", "1"]);
+    assert!(parent_closed.contains("Closed: yes"));
+    assert_eq!(task_status(&repo_root, "1"), "closed");
+}
+
+#[test]
 fn task_close_runs_programmatic_acceptance_and_marks_it_passed() {
     let repo_root = unique_temp_dir("close-programmatic");
     init_started_task(&repo_root, "1");

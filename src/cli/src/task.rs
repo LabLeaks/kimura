@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::collections::{BTreeSet, HashMap};
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -421,12 +422,79 @@ pub fn load_task(repo_root: &Path, task_id: &str) -> Result<TaskFile> {
     parse_task_file(&task_path)
 }
 
+fn load_live_tasks(tasks_dir: &Path) -> Result<Vec<TaskFile>> {
+    let mut tasks = Vec::new();
+    for entry in fs::read_dir(tasks_dir).map_err(|source| TjjError::Io {
+        context: format!("reading {}", tasks_dir.display()),
+        source,
+    })? {
+        let entry = entry.map_err(|source| TjjError::Io {
+            context: format!("reading {}", tasks_dir.display()),
+            source,
+        })?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        if path.extension().and_then(|value| value.to_str()) != Some("toml") {
+            continue;
+        }
+        tasks.push(parse_task_file(&path)?);
+    }
+    Ok(tasks)
+}
+
+fn task_is_open(task: &TaskFile) -> bool {
+    task.status != "closed"
+}
+
+fn open_descendant_task_ids(tasks_dir: &Path, task_id: &str) -> Result<Vec<String>> {
+    let tasks = load_live_tasks(tasks_dir)?;
+    let mut children_by_parent: HashMap<String, Vec<String>> = HashMap::new();
+    let mut task_by_id: HashMap<String, TaskFile> = HashMap::new();
+
+    for task in tasks {
+        if !task.parent_task.is_empty() {
+            children_by_parent
+                .entry(task.parent_task.clone())
+                .or_default()
+                .push(task.id.clone());
+        }
+        task_by_id.insert(task.id.clone(), task);
+    }
+
+    let mut stack = children_by_parent.remove(task_id).unwrap_or_default();
+    let mut descendants = BTreeSet::new();
+    while let Some(child_id) = stack.pop() {
+        if let Some(task) = task_by_id.get(&child_id) {
+            if task_is_open(task) {
+                descendants.insert(child_id.clone());
+            }
+        }
+        if let Some(children) = children_by_parent.remove(&child_id) {
+            stack.extend(children);
+        }
+    }
+
+    Ok(descendants.into_iter().collect())
+}
+
 pub fn close_existing_task(
     repo_root: &Path,
     config: &TjjConfig,
     task_id: &str,
     note: String,
 ) -> Result<CloseResult> {
+    let tasks_dir = repo_root.join(&config.tasks_directory);
+    let open_descendants = open_descendant_task_ids(&tasks_dir, task_id)?;
+    if !open_descendants.is_empty() {
+        return Err(TaskStateError::OpenDescendants {
+            task_id: task_id.to_string(),
+            descendant_ids: open_descendants.join(", "),
+        }
+        .into());
+    }
+
     let task_path = resolve_task_path(repo_root, task_id)?;
     let mut task = parse_task_file(&task_path)?;
     let result = evaluate_task_close(repo_root, config, &mut task, note)?;

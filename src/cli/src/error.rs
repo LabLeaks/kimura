@@ -27,6 +27,12 @@ pub enum TaskStateError {
     #[error("acceptance item is not audited: {acceptance_id}")]
     AcceptanceNotAudited { acceptance_id: String },
 
+    #[error("task {task_id} has open descendant tasks: {descendant_ids}")]
+    OpenDescendants {
+        task_id: String,
+        descendant_ids: String,
+    },
+
     #[error("workspace has no active task: {workspace}")]
     WorkspaceHasNoActiveTask { workspace: String },
 

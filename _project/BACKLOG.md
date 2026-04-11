@@ -109,6 +109,7 @@ For every backlog item:
 - `task cancel` delete-vs-archive behavior is implemented and covered.
 - `done` records durable task-local checkpoints.
 - Archived try catalog metadata now lives in durable task metadata and points at native `jj` changes.
+- `task close` now refuses open descendant tasks recursively.
 - Close/audit, template contract, and watcher invariants all have Rust-native integration coverage.
 - The full `jj` / `tjj` substrate-to-product mapping is now documented.
 

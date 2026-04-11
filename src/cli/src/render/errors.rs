@@ -15,6 +15,12 @@ fn render_task_state_error(error: &TaskStateError) -> String {
         TaskStateError::TemplateNotFound { template } => format!(
             "Template not found: {template}\nHint: run `tjj template list`, or create it with `tjj template create <name>`."
         ),
+        TaskStateError::OpenDescendants {
+            task_id,
+            descendant_ids,
+        } => format!(
+            "Task {task_id} still has open descendant tasks: {descendant_ids}\nHint: close and roll up descendant work before closing the parent task."
+        ),
         _ => error.to_string(),
     }
 }
