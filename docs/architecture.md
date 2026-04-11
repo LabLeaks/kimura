@@ -250,7 +250,7 @@ It defines the unit of work before execution begins.
 ### Start
 
 `tjj task start <task-id>`
-- binds the current workspace/change to an existing task
+- activates an existing task's execution home
 - emits the task execution brief in the tool result
 - the execution brief must include:
   - task identity
@@ -262,6 +262,14 @@ It defines the unit of work before execution begins.
 
 This emission is mandatory, not optional.
 The task context must enter agent context reliably at task start.
+
+Target model:
+- `task start` should create or reuse the task's underlying `jj` workspace/change home
+- starting from an arbitrary raw `jj` workspace should not redefine the product model around that
+  workspace
+
+Current implementation gap:
+- some flows still bind the task to the operator's current underlying `jj` workspace
 
 This is the executor-side action.
 In parent/subagent flows, the parent creates the task and the executor starts it.

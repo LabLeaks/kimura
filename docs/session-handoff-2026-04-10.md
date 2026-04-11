@@ -23,7 +23,8 @@ As of this handoff:
 - Rust-native integration coverage now exists for the local change model in `src/cli/tests/local_spec.rs`
 - `do` now emits a local retrieval packet in addition to local-state status
 - multi-workspace task binding is now covered against real `jj workspace` behavior
-- task rebinding now clears old workspace/runtime state so one task is active in one workspace at a time
+- the current cross-workspace `task start` implementation clears old workspace/runtime state so one
+  task is active in one workspace at a time
 - `done` now records durable do checkpoints in task metadata and that contract is covered in Rust tests
 - close/audit behavior is now covered in Rust tests for no-acceptance close, programmatic acceptance, audited acceptance, tampered audit rejection, and non-audited audit rejection
 - `task cancel` behavior is now covered in Rust tests for draft deletion, history-bearing archival, `--no-archive`, and runtime-binding cleanup
@@ -31,6 +32,7 @@ As of this handoff:
 - watcher invariants are now covered in Rust tests for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local overlay behavior
 - archived try catalog metadata now lives in durable task-local history instead of machine-local runtime state, while still pointing at native `jj` changes
 - the product-language mapping between `jj` substrate and `tjj` primitives is now captured in `docs/jj-tjj-mapping.md`
+- that mapping has now been expanded into a full-surface contract, including explicit "do not confuse" rules for task vs workspace/change/bookmark/op-log concepts
 - a `jj`-native-first audit note now exists at `docs/jj-native-first.md`
 
 Verification command:
@@ -80,6 +82,9 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 - Current implementation gap:
   - `task start` still binds to the current underlying `jj` workspace in some flows
   - target behavior is task-first: create or reuse the task's workspace home instead of treating the current workspace as the primary user concept
+- Current coverage note:
+  - cross-workspace `task start` behavior is tested as current implementation behavior
+  - that should not be mistaken for the final product contract
 
 ### Local change model
 
@@ -221,7 +226,8 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 
 1. Use `docs/jj-surface-audit.md` as the broad spec-vs-`jj` map for the whole product surface.
 2. Rework the highest-overlap areas into thin `jj` wrappers before doing more Rust-structure polish, starting with `do` / `try` / `done`.
-3. Audit workspace/task binding and bookmark/publication flow next against native `jj` semantics.
+3. Audit workspace/task binding and bookmark/publication flow next against native `jj` semantics,
+   using `docs/jj-tjj-mapping.md` to avoid repeating substrate/product confusion.
 4. Extend `scripts/smoke_cli.sh` as new lifecycle behavior lands.
 5. Harden audit artifact flow and privileged-auditor rehearsal.
 6. Keep polishing watcher behavior in the testbed before leaning on it for self-hosting.

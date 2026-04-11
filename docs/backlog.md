@@ -104,7 +104,10 @@ This is the canonical `tjj` punchlist.
 - Rust-native integration coverage now exists for the local change model in `src/cli/tests/local_spec.rs`.
 - `do` now emits a typed local retrieval packet rendered at the command edge.
 - Rust-native integration coverage now exercises multi-workspace task binding against real `jj workspace` behavior.
-- Rust-native integration coverage now exercises exclusive task rebinding across workspaces, including old-workspace runtime cleanup when a task moves.
+- Rust-native integration coverage now exercises the current cross-workspace `task start` behavior,
+  including old-workspace runtime cleanup.
+  This is implementation coverage, not a settled product contract; the target model remains
+  task-first create-or-reuse, not incidental workspace rebinding.
 - `done` now records durable do checkpoints in the task file and that contract is covered in Rust tests.
 - Rust-native integration coverage now exercises close/audit behavior for no-acceptance close, programmatic acceptance, audited acceptance, tampered audit rejection, and non-audited audit rejection.
 - Rust-native integration coverage now exercises `task cancel` behavior for draft deletion, history-bearing archival, `--no-archive`, and runtime-binding cleanup.
@@ -112,6 +115,8 @@ This is the canonical `tjj` punchlist.
 - Rust-native integration coverage now exercises watcher invariants for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local `--add` / `--ignore` overlays.
 - Archived try catalog metadata now lives in durable task-local history instead of machine-local runtime state, while still pointing at native `jj` changes.
 - The `jj` / `tjj` substrate-to-product mapping is now explicitly documented in `docs/jj-tjj-mapping.md`.
+- That mapping has now been expanded into a full-surface contract, including the explicit
+  non-equivalences between task/workspace/change/bookmark/op-log concepts.
 - The first post-`clap` command-boundary cleanup is underway in the `task` and `local` command paths.
 - A `jj`-native-first audit note now exists in `docs/jj-native-first.md`.
 

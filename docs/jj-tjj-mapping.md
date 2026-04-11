@@ -1,103 +1,241 @@
 # `jj` / `tjj` Mapping
 
-This document makes the intended boundary explicit.
+This document defines the boundary across the full `tjj` surface.
 
-The short version is:
+The top-level rule is:
 
-- `jj` owns VCS substrate
-- `tjj` owns workflow semantics
-- users think in `tjj` tasks, not `jj` workspaces
+- `jj` owns version-control substrate
+- `tjj` owns task/workflow semantics
+- users think in `tjj` tasks, not raw `jj` objects
 
 ## Core rule
 
-In `tjj` terms, the execution primitive is the task.
+In `tjj` product terms, the execution primitive is the task.
 
 An active task maps onto:
 - one underlying `jj` workspace home
 - one primary live `jj` change
 
-But that does **not** make `workspace` a first-class `tjj` concept.
+But that does **not** make `workspace` or `change` co-equal user-facing `tjj` objects.
 
 The intended UX is:
 - users reason about tasks
-- `tjj` manages underlying workspace mechanics
-- raw `jj` workspace identity is mostly substrate and debugging detail
+- `tjj` manages underlying workspace/change mechanics
+- raw `jj` identities are mostly substrate and debugging detail
 
-## Mapping
+## Full-surface mapping
 
-### `jj` workspace -> `tjj` task execution home
+### Repo bootstrap: `tjj init`
 
-`jj` workspaces are the underlying isolation/container mechanism.
+`jj` owns:
+- repo creation/adoption
+- colocated Git/JJ substrate
 
-In `tjj`:
-- a task gets one workspace home while active
-- `task start` should create or reuse that home
-- launching `task start` from some random underlying `jj` workspace should not silently redefine the
-  task model around that workspace
+`tjj` owns:
+- repo-local workflow scaffolding
+- `.tjj.toml`
+- task/template/audit directories
+- protection/audit defaults
 
-Implication:
-- the product surface should stay task-first
+Rule:
+- `tjj init` is a task/workflow bootstrap around native repo substrate
+- it should not expose repo-adoption internals as the main user concept
+
+### Task files and task graph
+
+`jj` does not own:
+- task ids
+- title/description/planned work
+- context refs/guidance
+- acceptance
+- parent/child task graph
+
+`tjj` owns all of that durable workflow state.
+
+Rule:
+- task identity is a `tjj` primitive
+- no raw `jj` object is a substitute for the task envelope
+
+### Task start / active execution home
+
+`jj` owns:
+- workspaces
+- working-copy changes
+
+`tjj` owns:
+- deciding which task is active
+- mapping a task onto one underlying execution home
+- emitting the execution brief/context at start
+
+Rule:
+- `task start <id>` should create or reuse the task's workspace/change home
+- launching `task start` from a random underlying `jj` workspace should not redefine the task model
+  around that workspace
 - workspace relocation, if allowed at all, should be explicit task behavior, not incidental binding
 
-### `jj` change -> active task/change payload
+### Task status / task show
 
-The live contents of active work belong to native `jj` changes.
+`jj` owns:
+- current working-copy state
+- diff/status/change identity
 
-In `tjj`:
-- task metadata binds to the live `jj` change
-- `do` / `try` / `done` are workflow semantics around that native change state
+`tjj` owns:
+- task-centric presentation
+- acceptance summary
+- task-local history
+- current task binding view
 
-### `jj` bookmark -> publication substrate
+Rule:
+- status/show should surface `jj` facts through the task model
+- they should not make raw workspace identity look like the primary user object
 
-Bookmarks are native `jj` / Git interop substrate.
+### Local change layer: `do` / `try` / `done`
 
-In `tjj`:
-- bookmark naming and publication policy belong to the workflow layer
+`jj` owns:
+- creating/editing changes
+- duplicating/splitting/moving history
+- restoring working state
+
+`tjj` owns:
+- local intent declarations
+- retrieval-packet generation
+- try-set semantics
+- archived try ids/catalog
+- durable do checkpoint history
+
+Rule:
+- `do` / `try` / `done` should be thin workflow wrappers on native `jj` change operations
+- archived try identity remains `tjj` state even if archived try payload is a native `jj` change
+
+### Task cancel
+
+`jj` owns:
+- abandoning or preserving underlying changes
+
+`tjj` owns:
+- task lifecycle semantics
+- delete-vs-archive policy
+- clearing task runtime bindings
+
+Rule:
+- `task cancel` is not just `jj abandon`
+- it is task adjudication plus cleanup around the underlying change/workspace state
+
+### Task close / acceptance / audit
+
+`jj` owns:
+- at most the current change/commit facts referenced by the close flow
+
+`tjj` owns:
+- whether the task is closable
+- acceptance evaluation
+- audited signoff verification
+- audit artifact contract
+
+Rule:
+- `task close` is not a VCS operation
+- it is a workflow adjudication step over task state and signed evidence
+
+### Watcher / lease / protection policy
+
+`jj` owns:
+- restore mechanics
+- status/diff inspection used by enforcement
+
+`tjj` owns:
+- protected-path policy
+- lease authorization
+- watcher runtime
+- restore-after-write enforcement semantics
+
+Rule:
+- `jj restore` is substrate
+- deciding when unauthorized state must be restored is a `tjj` policy concern
+
+### Templates
+
+`jj` does not own task templates.
+
+`tjj` owns:
+- default task template inheritance
+- explicit template overlays
+- stdout/stderr contract for template commands
+
+### Recovery
+
+`jj` owns:
+- operation log
+- undo/redo
+- operation restore/revert
+
+`tjj` owns:
+- operator guidance
+- recovery-safe workflow policy
+
+Rule:
+- `tjj` should lean on `jj undo`, `jj op log`, and `jj op restore`
+- it should not invent a second recovery system
+
+### Publication / Git interop
+
+`jj` owns:
+- bookmarks
+- Git push/fetch interoperability
+
+`tjj` owns:
+- task-to-bookmark naming policy
+- publish/land workflow policy
+
+Rule:
 - bookmark identity is not task identity
+- bookmarks are publication substrate, not the durable work record
 
-### `jj undo` / `jj op log` / `jj op restore` -> recovery substrate
+### Retrieval packets / local context injection
 
-Recovery should lean on native `jj` operation history.
+`jj` does not own:
+- local intent packets
+- seed file/symbol anchors
+- nearby-doc/pattern/test retrieval policy
 
-In `tjj`:
-- user guidance and safety policy may wrap those commands
-- but `tjj` should not invent a second recovery system
+`tjj` owns all of that.
 
-### Task file -> durable workflow record
+Rule:
+- retrieval packets are workflow/context state, not VCS state
 
-The task file remains `tjj` product state.
+## Do Not Confuse These
 
-It owns:
-- intent
-- context
-- acceptance
-- audit-relevant state
-- durable local history
-- archived try catalog
-
-This is not `jj` state.
-
-### Watcher / lease / protection policy -> `tjj` workflow policy
-
-Protected-path rules, leases, and restore authorization are `tjj` concerns.
-
-`jj restore` is the substrate.
-The policy deciding when to restore is not.
+- task != workspace
+  A task maps to a workspace home, but users should reason about the task.
+- task != change
+  A task can outlive multiple underlying `jj` changes as work evolves.
+- task != bookmark
+  A bookmark is a publication pointer, not the durable work record.
+- task history != `jj` operation log
+  The operation log is repo recovery substrate, not task-local intent/history.
+- archived try catalog != native branch list
+  Archived tries are task-local workflow records that may point at native `jj` changes.
+- `task close` != commit / push / land
+  Close is an acceptance/audit adjudication step.
+- watcher authorization != `jj` permissions
+  `jj` provides restore/status substrate; `tjj` defines the enforcement policy.
 
 ## Product-language rule
 
-When writing `tjj` product docs:
+When writing `tjj` docs:
 
 - prefer `task` over `workspace`
-- treat `workspace` as substrate unless the audience is explicitly operator/debugging oriented
-- do not casually describe `task` and `workspace` as co-equal first-class user objects
+- treat `workspace`, `change`, and `bookmark` as substrate unless the audience is explicitly
+  operator/debugging oriented
+- do not casually describe `task`, `workspace`, `change`, and `bookmark` as co-equal first-class
+  user objects
 
-## Current implementation gap
+## Current implementation gaps
 
-The intended model is task-first:
-- `task start <id>` should create or reuse the task's underlying workspace home
+The intended model is task-first.
 
 Current implementation is not fully there yet:
-- some code paths still bind the task to the current underlying `jj` workspace
+- `task start` still binds the task to the current underlying `jj` workspace in some flows
+- `.tjj/workspaces/` still carries more visible binding state than the target model likely wants
+- bookmark/publication behavior is still under-specified relative to the task-first contract
 
-That behavior should be treated as provisional implementation detail, not the target product model.
+Those should be treated as provisional implementation details, not the target product model.

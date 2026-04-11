@@ -42,7 +42,8 @@ Responsibility split:
 
 Another way to say it:
 - most issue trackers treat source control as downstream implementation detail
-- `tjj` treats the task, the contextual references, and the live `jj` change/workspace as one unit
+- `tjj` treats the task, the contextual references, and the underlying live `jj` execution state as
+  one unit
 
 ## Why `tjj` exists
 
@@ -54,7 +55,7 @@ Normal repo discipline breaks down fast in agentic work:
 
 `tjj` exists to force a tighter lifecycle:
 1. create a task with declared intent and context
-2. start that task in an isolated `jj` change/workspace
+2. start that task so `tjj` creates or reuses its isolated `jj` execution home
 3. inject the task context into execution immediately
 4. execute with the task's declared context
 5. satisfy acceptance
@@ -82,8 +83,10 @@ This is the key product idea:
 - this is the agent-facing execution envelope, not just a planning note
 
 3. `jj` binding
-- each task binds to a real `jj` change
-- optional parallel execution uses additional `jj` workspaces, not ad hoc shared-tree edits
+- each active task maps to a real `jj` change and one underlying workspace home
+- optional parallel execution uses additional underlying `jj` workspaces, not ad hoc shared-tree
+  edits
+- users should still think in tasks, not raw workspaces
 
 ## Storage model
 
@@ -163,16 +166,18 @@ So this is a usage model:
 - git compatibility underneath
 
 Default model:
-- one active task -> one primary `jj` change/workspace binding
-- multiple agents may share that workspace when they are intentionally working on the same task
-- optional parallel worker on a different task -> one additional `jj` workspace/change derived from that task
-- active task state is workspace-scoped, not repo-global
+- one active task -> one primary task home backed by a `jj` change plus underlying workspace
+- multiple agents may share that task home when they are intentionally working on the same task
+- optional parallel worker on a different task -> one additional underlying `jj`
+  workspace/change derived from that task
+- activation state is scoped to the task's workspace home, not repo-global
 - task decomposition can nest indefinitely in the task graph
-- workspaces stay operationally flat; child task workspaces are created from the current state of the parent task's work rather than as literal nested workspaces
+- raw workspaces stay operationally flat; child task workspace homes are created from the current
+  state of the parent task's work rather than as literal nested workspaces
 
 So the operating model is:
 - issue-tracker-like task identity
-- workspace/change-native execution
+- task-first execution on top of workspace/change-native substrate
 - close/land semantics tied directly to VCS state
 
 ## Current scope
@@ -253,7 +258,9 @@ Current transition plan:
 Current implementation note:
 - the `tjj` source tree now has its own standalone repo context and should not be edited through adopter-repo symlinks
 - the CLI has been refactored into smaller command/render modules and currently passes `cargo check`
-- the next major CLI quality pass is replacing bespoke argument parsing/help output with `clap`
+- the CLI command contract now uses `clap`
+- the current major product pass is confirming the full `jj` / `tjj` boundary and moving the
+  execution substrate toward thinner native-`jj` wrappers without changing the spec
 - the watcher worker loop, policy editing, detached start, overlays, heartbeat status, and stop flow exist
 - detached `watch start` has been validated in a normal shell flow outside the Codex exec harness
 - protected off-task restore has also been proven in the dedicated `tjj-testbed` repo
