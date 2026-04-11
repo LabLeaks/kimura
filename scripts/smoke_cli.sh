@@ -119,20 +119,36 @@ assert_contains "${cancel_output}" "Task cancel result: 2"
 assert_contains "${cancel_output}" "Deleted: yes"
 
 log "verifying watch flows"
-watch_add_output="$(run_cli watch add src docs 2>&1)"
-assert_contains "${watch_add_output}" "Protected watch scopes:"
-assert_contains "${watch_add_output}" "- src"
-assert_contains "${watch_add_output}" "- docs"
+printf 'base watched\n' > watched.txt
+jj file track watched.txt >/dev/null
+jj describe -m "smoke baseline" >/dev/null
+jj new >/dev/null
 
-watch_start_output="$(run_cli watch start --add README.md 2>&1)"
+watch_add_output="$(run_cli watch add watched.txt 2>&1)"
+assert_contains "${watch_add_output}" "Protected watch scopes:"
+assert_contains "${watch_add_output}" "- watched.txt"
+
+watch_start_output="$(run_cli watch start --poll-ms 50 2>&1)"
 assert_contains "${watch_start_output}" "Started watcher for workspace"
 assert_contains "${watch_start_output}" "Watcher running: yes"
 
+printf 'unauthorized watched\n' > watched.txt
+printf 'unprotected note\n' > notes.txt
+for _ in $(seq 1 50); do
+  if [[ "$(cat watched.txt)" == "base watched" ]]; then
+    break
+  fi
+  sleep 0.1
+done
+assert_equals "$(cat watched.txt)" "base watched"
+assert_equals "$(cat notes.txt)" "unprotected note"
+
 watch_status_output="$(run_cli watch status 2>&1)"
 assert_contains "${watch_status_output}" "Watcher running: yes"
+assert_contains "${watch_status_output}" "Last restore paths: watched.txt"
 
-watch_remove_output="$(run_cli watch remove docs 2>&1)"
-assert_contains "${watch_remove_output}" "- src"
+watch_remove_output="$(run_cli watch remove watched.txt 2>&1)"
+assert_contains "${watch_remove_output}" "- (none)"
 
 watch_stop_output="$(run_cli watch stop 2>&1)"
 assert_contains "${watch_stop_output}" "Stopped watcher for workspace"

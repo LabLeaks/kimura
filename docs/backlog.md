@@ -93,6 +93,7 @@ This is the canonical `tjj` punchlist.
 - `do` now emits a typed local retrieval packet rendered at the command edge.
 - Rust-native integration coverage now exercises multi-workspace task binding against real `jj workspace` behavior.
 - `done` now records durable do checkpoints in the task file and that contract is covered in Rust tests.
+- Rust-native integration coverage now exercises watcher invariants for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local `--add` / `--ignore` overlays.
 - The first post-`clap` command-boundary cleanup is underway in the `task` and `local` command paths.
 - A `jj`-native-first audit note now exists in `docs/jj-native-first.md`.
 

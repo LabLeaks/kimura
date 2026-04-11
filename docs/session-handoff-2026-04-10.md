@@ -24,6 +24,7 @@ As of this handoff:
 - `do` now emits a local retrieval packet in addition to local-state status
 - multi-workspace task binding is now covered against real `jj workspace` behavior
 - `done` now records durable do checkpoints in task metadata and that contract is covered in Rust tests
+- watcher invariants are now covered in Rust tests for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local overlay behavior
 - a `jj`-native-first audit note now exists at `docs/jj-native-first.md`
 
 Verification command:
