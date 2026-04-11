@@ -6,7 +6,7 @@ use chrono::Utc;
 use crate::error::{Result, TaskStateError, TjjError};
 use crate::model::{
     ArchivedTryState, DoCommandResult, DoneCommandResult, LocalMode, LocalRetrievalPacket,
-    LocalRuntimeState, LocalStatusResult, TryArchiveResult, TryCommandResult,
+    LocalRuntimeState, LocalStatusResult, TaskStatus, TryArchiveResult, TryCommandResult,
 };
 use crate::lease::{acquire_task_lease, inspect_lease, release_lease};
 use crate::task::{
@@ -17,6 +17,7 @@ use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
     jj_new_change, jj_restore_from_revision,
 };
+use crate::wire::LocalRuntimeStateDto;
 use crate::workspace::{read_workspace_task_id, workspace_root_for, workspace_state_path};
 
 fn now_rfc3339() -> String {
@@ -57,15 +58,16 @@ pub fn load_local_state(path: &Path) -> Result<Option<LocalRuntimeState>> {
         context: format!("reading {}", path.display()),
         source,
     })?;
-    let state = toml::from_str(&raw).map_err(|source| TjjError::TomlParse {
+    let state = toml::from_str::<LocalRuntimeStateDto>(&raw).map_err(|source| TjjError::TomlParse {
         path: path.to_path_buf(),
         source,
     })?;
-    Ok(Some(state))
+    Ok(Some(state.into()))
 }
 
 pub fn write_local_state(path: &Path, state: &LocalRuntimeState) -> Result<()> {
-    let rendered = toml::to_string(state).map_err(|source| TjjError::TomlSerialize {
+    let dto = LocalRuntimeStateDto::from(state);
+    let rendered = toml::to_string(&dto).map_err(|source| TjjError::TomlSerialize {
         context: format!("local state {}", path.display()),
         source,
     })?;
@@ -109,8 +111,8 @@ fn active_task_for_workspace(repo_root: &Path, workspace_name: &str) -> Result<S
 
 fn ensure_task_open_for_local_execution(repo_root: &Path, task_id: &str) -> Result<()> {
     let task = load_task(repo_root, task_id)?;
-    if task.status == "closed" {
-        return Err(TaskStateError::TaskClosedForExecution {
+    if task.status == TaskStatus::Accepted {
+        return Err(TaskStateError::TaskAcceptedForExecution {
             task_id: task.id,
         }
         .into());

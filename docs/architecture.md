@@ -33,7 +33,7 @@ Users should think in tasks, not raw `jj` workspaces.
 
 `tjj` owns workflow semantics:
 - immutable task contracts
-- close contracts
+- acceptance contracts
 - `do` / `try` / `done`
 - watcher and lease policy
 - review/signoff verification
@@ -46,16 +46,16 @@ A task is the durable execution object.
 It owns:
 - immutable contract
 - context refs and guidance
-- close contract
+- acceptance contract
 - current `jj` binding metadata
 - durable local history
 
 Child tasks are dependency edges, not cosmetic grouping.
-Children inherit parent context by default and must close before the parent closes.
+Children inherit parent context by default and must be accepted and rolled up before the parent is accepted.
 
-## Close Model
+## Acceptance Model
 
-The close contract may require:
+The acceptance contract may require:
 - checks
 - reviews
 - both
@@ -65,7 +65,7 @@ Command split:
 - `task check`: non-closing programmatic evaluation
 - `task review`: canonical human/agent review packet
 - `task signoff`: privileged signed review result
-- `task close`: adjudication only
+- `task accept`: adjudication only
 
 ## Storage Boundary
 

@@ -16,7 +16,7 @@ This repository is the source of truth for `tjj`.
 A task owns:
 - immutable contract
 - context refs and guidance
-- close contract
+- acceptance contract
 - current `jj` binding metadata
 - durable local history
 
@@ -34,7 +34,7 @@ Inside a task, local execution is governed by:
 
 `tjj` does not own push, fetch, publish, or land.
 
-## Close Model
+## Acceptance Model
 
 Tasks may declare:
 - checks
@@ -43,10 +43,10 @@ Tasks may declare:
 - neither
 
 The command split is:
-- `tjj task check`: run required checks without closing
+- `tjj task check`: run required checks without accepting
 - `tjj task review`: render the canonical review packet for a specific review item
 - `tjj task signoff`: privileged signing step for a review result
-- `tjj task close`: adjudication only; it may run checks and verify signoffs, but it never signs
+- `tjj task accept`: adjudication only; it may run checks and verify signoffs, but it never signs
 
 The task contract is immutable after creation.
 If the contract is wrong, create a new task and cancel the old one.

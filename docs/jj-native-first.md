@@ -19,7 +19,7 @@ Prefer thin wrappers on `jj` for:
 - status/diff/restore inspection
 
 Only add durable `tjj` state when the concept is clearly outside `jj` itself, for example:
-- task intent and close contracts
+- task intent and acceptance contracts
 - repo-local workflow policy
 - privileged review artifacts
 - retrieval/context packets

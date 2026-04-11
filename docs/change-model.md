@@ -28,7 +28,7 @@ A task is the durable contract and context envelope.
 - `tjj done`
   - closes the active `do`
   - records a durable task-local checkpoint
-  - does not close the task
+  - does not accept the task
 
 ## Durable State
 

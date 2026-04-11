@@ -171,7 +171,7 @@ Implication:
 
 Spec:
 - `done` closes the active `do`
-- does not close the task
+- does not accept the task
 - is the only command that closes an active `do`
 
 Classification:

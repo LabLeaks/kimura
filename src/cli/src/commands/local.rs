@@ -8,8 +8,7 @@ use crate::local::{
     execute_do, execute_done, execute_try,
 };
 use crate::render::{
-    render_do_checkpoint, render_lease_status, render_local_retrieval_packet, render_local_status,
-    render_try_archive_result,
+    render_do_command_result, render_done_command_result, render_try_command_result,
 };
 
 #[derive(Debug, Args)]
@@ -47,15 +46,7 @@ pub fn run_do(parsed: DoArgs) -> Result<ExitCode> {
         description.as_deref(),
     )?;
 
-    if let Some(archived_try) = &result.archived_try {
-        println!("{}", render_try_archive_result(archived_try));
-        println!();
-    }
-    println!("{}", result.message);
-    println!();
-    println!("{}", render_local_retrieval_packet(&result.retrieval_packet));
-    println!();
-    println!("{}", render_local_status(&result.local_status));
+    println!("{}", render_do_command_result(&result));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -65,13 +56,7 @@ pub fn run_try(args: TryArgs) -> Result<ExitCode> {
     let description = args.description_parts.join(" ");
 
     let result = execute_try(&repo_root, &workspace_name, &description)?;
-    if let Some(archived_try) = &result.archived_try {
-        println!("{}", render_try_archive_result(archived_try));
-        println!();
-    }
-    println!("{}", result.message);
-    println!();
-    println!("{}", render_local_status(&result.local_status));
+    println!("{}", render_try_command_result(&result));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -79,12 +64,6 @@ pub fn run_done() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let workspace_name = crate::workspace::current_workspace_name();
     let result = execute_done(&repo_root, &workspace_name)?;
-    println!("Closed active do");
-    println!();
-    println!("{}", render_do_checkpoint(&result.checkpoint));
-    println!();
-    println!("{}", render_local_status(&result.local_status));
-    println!();
-    println!("{}", render_lease_status(&result.lease_status));
+    println!("{}", render_done_command_result(&result));
     Ok(ExitCode::SUCCESS)
 }

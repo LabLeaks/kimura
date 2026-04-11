@@ -943,7 +943,7 @@ fn done_records_durable_checkpoint_and_keeps_task_open() {
     );
     assert!(!checkpoint["recorded_at"].as_str().unwrap_or_default().is_empty());
 
-    assert_ne!(task_status(&repo_root, "1"), "closed");
+    assert_ne!(task_status(&repo_root, "1"), "accepted");
 
     let task_show = run_ok(&repo_root, &["task", "show", "1"]);
     assert!(task_show.contains("Do checkpoints: 1"));
@@ -952,42 +952,42 @@ fn done_records_durable_checkpoint_and_keeps_task_open() {
 }
 
 #[test]
-fn task_close_with_no_close_contract_closes_task_and_records_note() {
-    let repo_root = unique_temp_dir("close-no-contract");
+fn task_accept_with_no_contract_accepts_task_and_records_note() {
+    let repo_root = unique_temp_dir("accept-no-contract");
     init_started_task(&repo_root, "1");
 
-    let output = run_ok(&repo_root, &["task", "close", "1", "--note", "ship it"]);
-    assert!(output.contains("Task close result: 1"));
-    assert!(output.contains("Closed: yes"));
-    assert!(output.contains("Close note: ship it"));
+    let output = run_ok(&repo_root, &["task", "accept", "1", "--note", "ship it"]);
+    assert!(output.contains("Task accept result: 1"));
+    assert!(output.contains("Accepted: yes"));
+    assert!(output.contains("Accept note: ship it"));
     assert!(output.contains("Checks:"));
     assert!(output.contains("- none"));
 
     let task = task_file(&repo_root, "1");
-    assert_eq!(task_status(&repo_root, "1"), "closed");
+    assert_eq!(task_status(&repo_root, "1"), "accepted");
     assert_eq!(task["closeout"]["notes"].as_str().unwrap_or_default(), "ship it");
-    assert!(!task["closeout"]["closed_at"].as_str().unwrap_or_default().is_empty());
+    assert!(!task["closeout"]["accepted_at"].as_str().unwrap_or_default().is_empty());
 }
 
 #[test]
-fn closed_tasks_reject_new_do_and_try_execution() {
-    let repo_root = unique_temp_dir("closed-task-local-lockout");
+fn accepted_tasks_reject_new_do_and_try_execution() {
+    let repo_root = unique_temp_dir("accepted-task-local-lockout");
     init_started_task(&repo_root, "1");
 
-    let closed = run_ok(&repo_root, &["task", "close", "1"]);
-    assert!(closed.contains("Closed: yes"));
-    assert_eq!(task_status(&repo_root, "1"), "closed");
+    let accepted = run_ok(&repo_root, &["task", "accept", "1"]);
+    assert!(accepted.contains("Accepted: yes"));
+    assert_eq!(task_status(&repo_root, "1"), "accepted");
 
-    let do_output = run_err(&repo_root, &["do", "post-close"]);
-    assert!(do_output.contains("task 1 is closed and cannot accept new local execution"));
+    let do_output = run_err(&repo_root, &["do", "post-accept"]);
+    assert!(do_output.contains("task 1 is accepted and cannot accept new local execution"));
 
-    let try_output = run_err(&repo_root, &["try", "post-close"]);
-    assert!(try_output.contains("task 1 is closed and cannot accept new local execution"));
+    let try_output = run_err(&repo_root, &["try", "post-accept"]);
+    assert!(try_output.contains("task 1 is accepted and cannot accept new local execution"));
 }
 
 #[test]
-fn task_close_refuses_open_descendants_recursively() {
-    let repo_root = unique_temp_dir("close-open-descendants");
+fn task_accept_requires_descendants_to_be_rolled_up_first() {
+    let repo_root = unique_temp_dir("accept-live-descendants");
     init_started_task(&repo_root, "1");
 
     let child_output = run_ok(&repo_root, &["task", "create", "child"]);
@@ -996,29 +996,44 @@ fn task_close_refuses_open_descendants_recursively() {
 
     let grandchild_output = run_ok(&repo_root, &["task", "create", "grandchild"]);
     assert!(grandchild_output.contains("Created task 3: grandchild"));
+    run_ok(&repo_root, &["task", "start", "3"]);
+    run_ok(&repo_root, &["do", "grandchild", "work"]);
+    run_ok(&repo_root, &["done"]);
 
-    let parent_blocked = run_err(&repo_root, &["task", "close", "1"]);
-    assert!(parent_blocked.contains("Task 1 still has open descendant tasks: 2, 3"));
+    let parent_blocked = run_err(&repo_root, &["task", "accept", "1"]);
+    assert!(parent_blocked.contains("Task 1 still has live descendant tasks: 2, 3"));
 
-    let child_blocked = run_err(&repo_root, &["task", "close", "2"]);
-    assert!(child_blocked.contains("Task 2 still has open descendant tasks: 3"));
+    let child_blocked = run_err(&repo_root, &["task", "accept", "2"]);
+    assert!(child_blocked.contains("Task 2 still has live descendant tasks: 3"));
 
-    let grandchild_closed = run_ok(&repo_root, &["task", "close", "3"]);
-    assert!(grandchild_closed.contains("Closed: yes"));
-    assert_eq!(task_status(&repo_root, "3"), "closed");
+    let grandchild_accepted = run_ok(&repo_root, &["task", "accept", "3"]);
+    assert!(grandchild_accepted.contains("Accepted: yes"));
+    assert_eq!(task_status(&repo_root, "3"), "accepted");
 
-    let child_closed = run_ok(&repo_root, &["task", "close", "2"]);
-    assert!(child_closed.contains("Closed: yes"));
-    assert_eq!(task_status(&repo_root, "2"), "closed");
+    let child_still_blocked = run_err(&repo_root, &["task", "accept", "2"]);
+    assert!(child_still_blocked.contains("Task 2 still has live descendant tasks: 3"));
 
-    let parent_closed = run_ok(&repo_root, &["task", "close", "1"]);
-    assert!(parent_closed.contains("Closed: yes"));
-    assert_eq!(task_status(&repo_root, "1"), "closed");
+    let rollup_grandchild = run_ok(&repo_root, &["rollup", "3"]);
+    assert!(rollup_grandchild.contains("Included tasks: 3"));
+
+    let child_accepted = run_ok(&repo_root, &["task", "accept", "2"]);
+    assert!(child_accepted.contains("Accepted: yes"));
+    assert_eq!(task_status(&repo_root, "2"), "accepted");
+
+    let parent_still_blocked = run_err(&repo_root, &["task", "accept", "1"]);
+    assert!(parent_still_blocked.contains("Task 1 still has live descendant tasks: 2"));
+
+    let rollup_child = run_ok(&repo_root, &["rollup", "2"]);
+    assert!(rollup_child.contains("Included tasks: 2"));
+
+    let parent_accepted = run_ok(&repo_root, &["task", "accept", "1"]);
+    assert!(parent_accepted.contains("Accepted: yes"));
+    assert_eq!(task_status(&repo_root, "1"), "accepted");
 }
 
 #[test]
-fn task_close_runs_required_checks_and_marks_them_passed() {
-    let repo_root = unique_temp_dir("close-check");
+fn task_accept_runs_required_checks_and_marks_them_passed() {
+    let repo_root = unique_temp_dir("accept-check");
     init_started_task(&repo_root, "1");
     set_task_acceptance(
         &repo_root,
@@ -1041,12 +1056,12 @@ fn task_close_runs_required_checks_and_marks_them_passed() {
         )],
     );
 
-    let output = run_ok(&repo_root, &["task", "close", "1"]);
-    assert!(output.contains("Closed: yes"));
+    let output = run_ok(&repo_root, &["task", "accept", "1"]);
+    assert!(output.contains("Accepted: yes"));
     assert!(output.contains("- passed: prog"));
 
     let task = task_file(&repo_root, "1");
-    assert_eq!(task_status(&repo_root, "1"), "closed");
+    assert_eq!(task_status(&repo_root, "1"), "accepted");
     assert_eq!(
         task["acceptance"][0]["status"].as_str().unwrap_or_default(),
         "passed"
@@ -1081,7 +1096,47 @@ fn task_check_runs_checks_without_closing_task() {
     let output = run_ok(&repo_root, &["task", "check", "1"]);
     assert!(output.contains("Task check result: 1"));
     assert!(output.contains("- passed: check"));
-    assert_ne!(task_status(&repo_root, "1"), "closed");
+    assert_ne!(task_status(&repo_root, "1"), "accepted");
+}
+
+#[test]
+fn task_status_and_show_use_acceptance_language_and_surface_live_subtasks() {
+    let repo_root = unique_temp_dir("task-status-show-acceptance-language");
+    init_started_task(&repo_root, "1");
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("check".to_string())),
+                ("type".to_string(), Value::String("check".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("status contract".to_string()),
+                ),
+                (
+                    "command".to_string(),
+                    Value::String("printf ok".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+    let child_output = run_ok(&repo_root, &["task", "create", "child"]);
+    assert!(child_output.contains("Created task 2: child"));
+
+    let status_output = run_ok(&repo_root, &["task", "status"]);
+    assert!(status_output.contains("Acceptance contract summary:"));
+    assert!(status_output.contains("Open acceptance-contract items:"));
+    assert!(status_output.contains("Subtasks:"));
+    assert!(status_output.contains("- 2 child (planned)"));
+
+    let show_output = run_ok(&repo_root, &["task", "show", "1"]);
+    assert!(show_output.contains("Acceptance contract:"));
+    assert!(show_output.contains("- [check] check: status contract command=printf ok status=pending"));
+    assert!(show_output.contains("Subtasks:"));
+    assert!(show_output.contains("- 2 child (planned)"));
 }
 
 #[test]
@@ -1146,8 +1201,8 @@ fn task_contract_mutation_without_replacement_is_rejected() {
 }
 
 #[test]
-fn task_close_stays_open_until_required_review_is_signed() {
-    let repo_root = unique_temp_dir("close-review");
+fn task_accept_stays_pending_until_required_review_is_signed() {
+    let repo_root = unique_temp_dir("accept-review");
     init_started_task(&repo_root, "1");
     write_secret(&repo_root, "signoff-secret\n");
     let signoff_env = signoff_env(&repo_root);
@@ -1197,15 +1252,15 @@ fn task_close_stays_open_until_required_review_is_signed() {
         ],
     );
 
-    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &signoff_env);
-    assert!(blocked.contains("Closed: no"));
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "accept", "1"], &signoff_env);
+    assert!(blocked.contains("Accepted: no"));
     assert!(blocked.contains("- passed: prog"));
     assert!(blocked.contains("Missing reviews:"));
     assert!(blocked.contains("- review"));
     assert!(blocked.contains("Task review packet: 1"));
 
     let task = task_file(&repo_root, "1");
-    assert_ne!(task_status(&repo_root, "1"), "closed");
+    assert_ne!(task_status(&repo_root, "1"), "accepted");
     assert_eq!(
         task["acceptance"][0]["status"].as_str().unwrap_or_default(),
         "passed"
@@ -1245,13 +1300,13 @@ fn task_close_stays_open_until_required_review_is_signed() {
     assert!(signoff_output.contains("- looks good"));
     assert!(audit_artifact_path(&repo_root, "1", "review").exists());
 
-    let closed = combined_output(&run_ok_with_owned_env(
+    let accepted = combined_output(&run_ok_with_owned_env(
         &repo_root,
-        &["task", "close", "1", "--note", "accepted"],
+        &["task", "accept", "1", "--note", "accepted"],
         &signoff_env,
     ));
-    assert!(closed.contains("Closed: yes"));
-    assert_eq!(task_status(&repo_root, "1"), "closed");
+    assert!(accepted.contains("Accepted: yes"));
+    assert_eq!(task_status(&repo_root, "1"), "accepted");
 
     let task = task_file(&repo_root, "1");
     assert_eq!(
@@ -1262,8 +1317,8 @@ fn task_close_stays_open_until_required_review_is_signed() {
 }
 
 #[test]
-fn task_close_rejects_tampered_review_signoff() {
-    let repo_root = unique_temp_dir("close-tampered-signoff");
+fn task_accept_rejects_tampered_review_signoff() {
+    let repo_root = unique_temp_dir("accept-tampered-signoff");
     init_started_task(&repo_root, "1");
     write_secret(&repo_root, "signoff-secret\n");
     let signoff_env = signoff_env(&repo_root);
@@ -1307,11 +1362,11 @@ fn task_close_rejects_tampered_review_signoff() {
     artifact["summary"] = JsonValue::String("tampered".to_string());
     write_audit_artifact(&repo_root, "1", "review", &artifact);
 
-    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &signoff_env);
-    assert!(blocked.contains("Closed: no"));
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "accept", "1"], &signoff_env);
+    assert!(blocked.contains("Accepted: no"));
     assert!(blocked.contains("Missing reviews:"));
     assert!(blocked.contains("- review"));
-    assert_ne!(task_status(&repo_root, "1"), "closed");
+    assert_ne!(task_status(&repo_root, "1"), "accepted");
 
     let task = task_file(&repo_root, "1");
     assert_eq!(
@@ -1321,8 +1376,8 @@ fn task_close_rejects_tampered_review_signoff() {
 }
 
 #[test]
-fn task_close_rejects_stale_pass_signoff_after_task_state_changes() {
-    let repo_root = unique_temp_dir("close-stale-signoff");
+fn task_accept_rejects_stale_pass_signoff_after_task_state_changes() {
+    let repo_root = unique_temp_dir("accept-stale-signoff");
     init_started_task(&repo_root, "1");
     write_secret(&repo_root, "signoff-secret\n");
     let signoff_env = signoff_env(&repo_root);
@@ -1375,16 +1430,16 @@ fn task_close_rejects_stale_pass_signoff_after_task_state_changes() {
     jj.insert("change_id".to_string(), Value::String(changed_change_id));
     write_task_file(&repo_root, "1", &task);
 
-    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &signoff_env);
-    assert!(blocked.contains("Closed: no"));
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "accept", "1"], &signoff_env);
+    assert!(blocked.contains("Accepted: no"));
     assert!(blocked.contains("Missing reviews:"));
     assert!(blocked.contains("- review"));
-    assert_ne!(task_status(&repo_root, "1"), "closed");
+    assert_ne!(task_status(&repo_root, "1"), "accepted");
 }
 
 #[test]
-fn task_close_rejects_pass_signoff_after_review_contract_drift() {
-    let repo_root = unique_temp_dir("close-review-contract-drift");
+fn task_accept_rejects_pass_signoff_after_review_contract_drift() {
+    let repo_root = unique_temp_dir("accept-review-contract-drift");
     init_started_task(&repo_root, "1");
     write_secret(&repo_root, "signoff-secret\n");
     let signoff_env = signoff_env(&repo_root);
@@ -1435,11 +1490,11 @@ fn task_close_rejects_pass_signoff_after_review_contract_drift() {
     );
     write_task_file(&repo_root, "1", &task);
 
-    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &signoff_env);
-    assert!(blocked.contains("Closed: no"));
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "accept", "1"], &signoff_env);
+    assert!(blocked.contains("Accepted: no"));
     assert!(blocked.contains("Missing reviews:"));
     assert!(blocked.contains("- review"));
-    assert_ne!(task_status(&repo_root, "1"), "closed");
+    assert_ne!(task_status(&repo_root, "1"), "accepted");
 }
 
 #[test]
@@ -1751,11 +1806,11 @@ fn rollup_rejects_open_tasks() {
     init_started_task(&repo_root, "1");
 
     let output = run_err(&repo_root, &["rollup", "1"]);
-    assert!(output.contains("task 1 is not closed and cannot be rolled up"));
+    assert!(output.contains("task 1 is not accepted and cannot be rolled up"));
 }
 
 #[test]
-fn rollup_rejects_parent_with_unrolled_descendants() {
+fn rollup_rejects_accepted_parent_with_unrolled_descendants() {
     let repo_root = unique_temp_dir("rollup-unrolled-descendants");
     init_started_task(&repo_root, "1");
     write_file(&repo_root, "child.txt", "base\n");
@@ -1768,15 +1823,26 @@ fn rollup_rejects_parent_with_unrolled_descendants() {
         .expect("failed to write child task content");
     run_jj_ok_in(&child_home, &["describe", "-m", "child work"]);
     run_ok_in(&child_home, &["done"]);
-    run_ok(&repo_root, &["task", "close", "2"]);
-    run_ok(&repo_root, &["task", "close", "1"]);
+    run_ok(&repo_root, &["task", "accept", "2"]);
+
+    let mut parent = task_file(&repo_root, "1");
+    let root = parent
+        .as_table_mut()
+        .expect("task root should be a TOML table");
+    root.insert("status".to_string(), Value::String("accepted".to_string()));
+    let closeout = ensure_table(&mut parent, "closeout");
+    closeout.insert(
+        "accepted_at".to_string(),
+        Value::String("2026-04-11T00:00:00Z".to_string()),
+    );
+    write_task_file(&repo_root, "1", &parent);
 
     let output = run_err(&repo_root, &["rollup", "1"]);
     assert!(output.contains("task 1 still has live descendant tasks that must be rolled up first: 2"));
 }
 
 #[test]
-fn rollup_folds_closed_siblings_into_open_parent_and_archives_sources() {
+fn rollup_folds_accepted_siblings_into_open_parent_and_archives_sources() {
     let repo_root = unique_temp_dir("rollup-into-parent");
     init_started_task(&repo_root, "1");
     write_file(&repo_root, "child2.txt", "base child2\n");
@@ -1790,7 +1856,7 @@ fn rollup_folds_closed_siblings_into_open_parent_and_archives_sources() {
         .expect("failed to write child two content");
     run_jj_ok_in(&child_two_home, &["describe", "-m", "child two"]);
     run_ok_in(&child_two_home, &["done"]);
-    run_ok(&repo_root, &["task", "close", "2"]);
+    run_ok(&repo_root, &["task", "accept", "2"]);
 
     run_ok(&repo_root, &["task", "create", "child", "three"]);
     let child_three_home = bind_task_to_managed_home(&repo_root, "3");
@@ -1799,7 +1865,7 @@ fn rollup_folds_closed_siblings_into_open_parent_and_archives_sources() {
         .expect("failed to write child three content");
     run_jj_ok_in(&child_three_home, &["describe", "-m", "child three"]);
     run_ok_in(&child_three_home, &["done"]);
-    run_ok(&repo_root, &["task", "close", "3"]);
+    run_ok(&repo_root, &["task", "accept", "3"]);
 
     let output = run_ok(&repo_root, &["rollup", "2", "3"]);
     assert!(output.contains("Included tasks: 2, 3"));
@@ -1848,7 +1914,7 @@ fn rollup_folds_closed_siblings_into_open_parent_and_archives_sources() {
 }
 
 #[test]
-fn rollup_archives_closed_top_level_tasks_onto_configured_base() {
+fn rollup_archives_accepted_top_level_tasks_onto_configured_base() {
     let repo_root = unique_temp_dir("rollup-onto-base");
     run_ok(&repo_root, &["init", "--vcs", "jj"]);
     write_file(&repo_root, "task1.txt", "base one\n");
@@ -1864,7 +1930,7 @@ fn rollup_archives_closed_top_level_tasks_onto_configured_base() {
         .expect("failed to write task one content");
     run_jj_ok_in(&task_one_home, &["describe", "-m", "task one"]);
     run_ok_in(&task_one_home, &["done"]);
-    run_ok(&repo_root, &["task", "close", "1"]);
+    run_ok(&repo_root, &["task", "accept", "1"]);
 
     run_ok(&repo_root, &["task", "create", "--no-parent", "task", "two"]);
     let task_two_home = bind_task_to_managed_home(&repo_root, "2");
@@ -1873,7 +1939,7 @@ fn rollup_archives_closed_top_level_tasks_onto_configured_base() {
         .expect("failed to write task two content");
     run_jj_ok_in(&task_two_home, &["describe", "-m", "task two"]);
     run_ok_in(&task_two_home, &["done"]);
-    run_ok(&repo_root, &["task", "close", "2"]);
+    run_ok(&repo_root, &["task", "accept", "2"]);
 
     let output = run_ok(&repo_root, &["rollup", "1", "2"]);
     assert!(output.contains(&format!("Base: {rollup_base}")));

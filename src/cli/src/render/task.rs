@@ -1,5 +1,6 @@
 use crate::model::{
-    CancelResult, CheckResult, CloseResult, ReviewPacket, RollupResult, SignoffResult, TaskFile,
+    AcceptResult, AcceptanceStatus, CancelResult, CheckResult, ReviewPacket, RollupResult,
+    SignoffResult, TaskFile,
 };
 
 fn render_descendants(lines: &mut Vec<String>, descendants: &[TaskFile]) {
@@ -61,7 +62,7 @@ pub fn render_execution_brief(task: &TaskFile) -> String {
             lines.push(format!("- {item}"));
         }
     }
-    lines.push("Close contract:".to_string());
+    lines.push("Acceptance contract:".to_string());
     if task.acceptance.is_empty() {
         lines.push("- (none)".to_string());
     } else {
@@ -81,14 +82,49 @@ pub fn render_execution_brief(task: &TaskFile) -> String {
     lines.join("\n")
 }
 
+pub fn render_task_create_result(task: &TaskFile, title: &str) -> String {
+    [
+        format!("Created task {}: {}", task.id, title),
+        task.path.display().to_string(),
+    ]
+    .join("\n")
+}
+
+pub fn render_task_start_result(task: &TaskFile) -> String {
+    [
+        format!("Started task {} in workspace {}", task.id, task.jj.workspace),
+        String::new(),
+        render_execution_brief(task),
+    ]
+    .join("\n")
+}
+
+pub fn render_active_task_status(
+    workspace_name: &str,
+    task: &TaskFile,
+    descendants: &[TaskFile],
+) -> String {
+    [
+        format!("Workspace: {workspace_name}"),
+        format!("Active task: {}", task.id),
+        String::new(),
+        render_task_status(task, descendants),
+    ]
+    .join("\n")
+}
+
+pub fn render_no_active_task_status(workspace_name: &str) -> String {
+    format!("No active tjj task for workspace: {workspace_name}")
+}
+
 pub fn render_task_status(task: &TaskFile, descendants: &[TaskFile]) -> String {
     let mut passed = 0usize;
     let mut pending = 0usize;
     let mut failed = 0usize;
     for item in &task.acceptance {
-        match item.status.as_str() {
-            "passed" => passed += 1,
-            "failed" => failed += 1,
+        match item.status {
+            AcceptanceStatus::Passed => passed += 1,
+            AcceptanceStatus::Failed => failed += 1,
             _ => pending += 1,
         }
     }
@@ -126,16 +162,16 @@ pub fn render_task_status(task: &TaskFile, descendants: &[TaskFile]) -> String {
     lines.push(format!("Archived tries: {}", task.archived_tries.len()));
 
     lines.extend([
-        "Close contract summary:".to_string(),
+        "Acceptance contract summary:".to_string(),
         format!("- passed: {passed}"),
         format!("- pending: {pending}"),
         format!("- failed: {failed}"),
     ]);
 
     if pending > 0 || failed > 0 {
-        lines.push("Open close-contract items:".to_string());
+        lines.push("Open acceptance-contract items:".to_string());
         for item in &task.acceptance {
-            if item.status != "passed" {
+            if item.status != AcceptanceStatus::Passed {
                 lines.push(format!(
                     "- [{}] {}: {} ({})",
                     item.kind(), item.id, item.description, item.status
@@ -252,7 +288,7 @@ pub fn render_task_show(task: &TaskFile, descendants: &[TaskFile]) -> String {
         ));
     }
 
-    lines.push("Close contract:".to_string());
+    lines.push("Acceptance contract:".to_string());
     if task.acceptance.is_empty() {
         lines.push("- (none)".to_string());
     } else {
@@ -314,14 +350,14 @@ pub fn render_check_result(result: &CheckResult) -> String {
     lines.join("\n")
 }
 
-pub fn render_close_result(result: &CloseResult) -> String {
+pub fn render_accept_result(result: &AcceptResult) -> String {
     let mut lines = vec![
-        format!("Task close result: {}", result.task_id),
-        format!("Closed: {}", if result.closed { "yes" } else { "no" }),
+        format!("Task accept result: {}", result.task_id),
+        format!("Accepted: {}", if result.accepted { "yes" } else { "no" }),
     ];
 
     if !result.note.is_empty() {
-        lines.push(format!("Close note: {}", result.note));
+        lines.push(format!("Accept note: {}", result.note));
     }
 
     lines.push("Checks:".to_string());

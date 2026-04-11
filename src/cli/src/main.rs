@@ -17,6 +17,7 @@ mod task;
 mod template;
 mod vcs;
 mod watch;
+mod wire;
 mod workspace;
 
 fn main() -> ExitCode {

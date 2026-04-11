@@ -121,19 +121,19 @@ Rule:
 - `task cancel` is not just `jj abandon`
 - it is task adjudication plus cleanup around the underlying change/workspace state
 
-### Task close / checks / reviews
+### Task accept / checks / reviews
 
 `jj` owns:
-- at most the current change/commit facts referenced by the close flow
+- at most the current change/commit facts referenced by the acceptance flow
 
 `tjj` owns:
-- whether the task is closable
+- whether the task is acceptable
 - check evaluation
 - review/signoff verification
 - review artifact contract
 
 Rule:
-- `task close` is not a VCS operation
+- `task accept` is not a VCS operation
 - it is a workflow adjudication step over task state and signed evidence
 
 ### Watcher / lease / protection policy
@@ -230,8 +230,8 @@ Rule:
   The operation log is repo recovery substrate, not task-local intent/history.
 - archived try catalog != native branch list
   Archived tries are task-local workflow records that may point at native `jj` changes.
-- `task close` != commit / push / land
-  Close is an acceptance/audit adjudication step.
+- `task accept` != commit / push / land
+  Acceptance is a task adjudication step.
 - watcher authorization != `jj` permissions
   `jj` provides restore/status substrate; `tjj` defines the enforcement policy.
 

@@ -1,17 +1,18 @@
 mod errors;
+mod init;
 mod local;
 mod task;
 mod watch;
 
 pub use errors::render_error;
+pub use init::render_init_result;
 pub use local::{
-    render_do_checkpoint, render_lease_status, render_local_retrieval_packet, render_local_status,
-    render_try_archive_result,
+    render_do_command_result, render_done_command_result, render_try_command_result,
 };
 pub use task::{
-    render_cancel_result, render_check_result, render_close_result, render_execution_brief,
-    render_review_packet, render_rollup_result, render_signoff_result, render_task_show,
-    render_task_status,
+    render_accept_result, render_active_task_status, render_cancel_result, render_check_result,
+    render_no_active_task_status, render_review_packet, render_rollup_result,
+    render_signoff_result, render_task_create_result, render_task_show, render_task_start_result,
 };
 pub use watch::{
     render_watch_scope_list, render_watch_start_result, render_watch_status, render_watch_stop_result,

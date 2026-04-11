@@ -153,11 +153,11 @@ check_output="$(run_cli task check 3 2>&1)"
 assert_contains "${check_output}" "Task check result: 3"
 assert_contains "${check_output}" "- passed: check"
 
-blocked_close_output="$(run_cli task close 3 2>&1 || true)"
-assert_contains "${blocked_close_output}" "Closed: no"
-assert_contains "${blocked_close_output}" "Missing reviews:"
-assert_contains "${blocked_close_output}" "- review"
-assert_contains "${blocked_close_output}" "Task review packet: 3"
+blocked_accept_output="$(run_cli task accept 3 2>&1 || true)"
+assert_contains "${blocked_accept_output}" "Accepted: no"
+assert_contains "${blocked_accept_output}" "Missing reviews:"
+assert_contains "${blocked_accept_output}" "- review"
+assert_contains "${blocked_accept_output}" "Task review packet: 3"
 
 review_output="$(run_cli task review 3 review 2>&1)"
 assert_contains "${review_output}" "Task review packet: 3"
@@ -169,9 +169,9 @@ assert_contains "${signoff_output}" "Task signoff result: 3"
 assert_contains "${signoff_output}" "Verdict: pass"
 assert_contains "${signoff_output}" "Artifact: "
 
-close_reviewed_output="$(run_cli task close 3 --note 'reviewed close' 2>&1)"
-assert_contains "${close_reviewed_output}" "Closed: yes"
-assert_contains "${close_reviewed_output}" "- passed: check"
+accept_reviewed_output="$(run_cli task accept 3 --note 'reviewed accept' 2>&1)"
+assert_contains "${accept_reviewed_output}" "Accepted: yes"
+assert_contains "${accept_reviewed_output}" "- passed: check"
 
 log "verifying rollup flow"
 printf 'base rollup one\n' > rollup-one.txt
@@ -190,8 +190,8 @@ run_cli do rollup task four >/dev/null
 printf 'rolled rollup one\n' > rollup-one.txt
 jj describe -m "smoke rollup task four" >/dev/null
 run_cli done >/dev/null
-fourth_close_output="$(run_cli task close 4 2>&1)"
-assert_contains "${fourth_close_output}" "Closed: yes"
+fourth_accept_output="$(run_cli task accept 4 2>&1)"
+assert_contains "${fourth_accept_output}" "Accepted: yes"
 
 fifth_task_output="$(run_cli task create fifth smoke task --no-parent 2>&1)"
 assert_contains "${fifth_task_output}" "Created task 5: fifth smoke task"
@@ -201,8 +201,8 @@ run_cli do rollup task five >/dev/null
 printf 'rolled rollup two\n' > rollup-two.txt
 jj describe -m "smoke rollup task five" >/dev/null
 run_cli done >/dev/null
-fifth_close_output="$(run_cli task close 5 2>&1)"
-assert_contains "${fifth_close_output}" "Closed: yes"
+fifth_accept_output="$(run_cli task accept 5 2>&1)"
+assert_contains "${fifth_accept_output}" "Accepted: yes"
 
 rollup_output="$(run_cli rollup 4 5 2>&1)"
 assert_contains "${rollup_output}" "Included tasks: 4, 5"

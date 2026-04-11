@@ -4,29 +4,16 @@ use clap::{Args, Subcommand, ValueEnum};
 
 use crate::config::{find_repo_root, load_repo_config};
 use crate::error::Result;
+use crate::model::ReviewVerdict;
 use crate::render::{
-    render_cancel_result, render_check_result, render_close_result, render_execution_brief,
-    render_review_packet, render_signoff_result, render_task_show, render_task_status,
+    render_accept_result, render_active_task_status, render_cancel_result, render_check_result,
+    render_no_active_task_status, render_review_packet, render_signoff_result,
+    render_task_create_result, render_task_show, render_task_start_result,
 };
 use crate::task::{
-    active_task, cancel_task, check_existing_task, close_existing_task, create_task,
+    accept_existing_task, active_task, cancel_task, check_existing_task, create_task,
     load_descendant_tasks, load_task, review_task, signoff_task, start_task, CreateTaskRequest,
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum ReviewVerdict {
-    Pass,
-    Fail,
-}
-
-impl ReviewVerdict {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Pass => "pass",
-            Self::Fail => "fail",
-        }
-    }
-}
 
 #[derive(Debug, Subcommand)]
 pub enum TaskCommand {
@@ -38,7 +25,7 @@ pub enum TaskCommand {
     Review(TaskReviewArgs),
     Signoff(TaskSignoffArgs),
     Cancel(TaskCancelArgs),
-    Close(TaskCloseArgs),
+    Accept(TaskAcceptArgs),
 }
 
 #[derive(Debug, Args)]
@@ -87,7 +74,7 @@ pub struct TaskShowArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct TaskCloseArgs {
+pub struct TaskAcceptArgs {
     #[arg(value_name = "task-id")]
     pub task_id: String,
 
@@ -130,8 +117,8 @@ pub struct TaskSignoffArgs {
     #[arg(long = "summary")]
     pub summary: String,
 
-    #[arg(long = "verdict", value_enum, default_value_t = ReviewVerdict::Pass)]
-    pub verdict: ReviewVerdict,
+    #[arg(long = "verdict", value_enum, default_value_t = ReviewVerdictArg::Pass)]
+    pub verdict: ReviewVerdictArg,
 
     #[arg(long = "reviewer-profile")]
     pub reviewer_profile: Option<String>,
@@ -165,8 +152,7 @@ fn run_create(args: TaskCreateArgs) -> Result<ExitCode> {
             template_ref: args.template,
         },
     )?;
-    println!("Created task {}: {}", task.id, title);
-    println!("{}", task.path.display());
+    println!("{}", render_task_create_result(&task, &title));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -176,9 +162,7 @@ fn run_start(args: TaskStartArgs) -> Result<ExitCode> {
     let workspace_name = crate::workspace::current_workspace_name();
     let task = start_task(&repo_root, &config, &workspace_name, &args.task_id)?;
 
-    println!("Started task {} in workspace {}", task.id, task.jj.workspace);
-    println!();
-    println!("{}", render_execution_brief(&task));
+    println!("{}", render_task_start_result(&task));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -186,15 +170,12 @@ fn run_status() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let workspace_name = crate::workspace::current_workspace_name();
     let Some(task) = active_task(&repo_root, &workspace_name)? else {
-        println!("No active tjj task for workspace: {workspace_name}");
+        println!("{}", render_no_active_task_status(&workspace_name));
         return Ok(ExitCode::SUCCESS);
     };
     let descendants = load_descendant_tasks(&repo_root, &task.id)?;
 
-    println!("Workspace: {workspace_name}");
-    println!("Active task: {}", task.id);
-    println!();
-    println!("{}", render_task_status(&task, &descendants));
+    println!("{}", render_active_task_status(&workspace_name, &task, &descendants));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -224,17 +205,17 @@ fn run_review(args: TaskReviewArgs) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_close(args: TaskCloseArgs) -> Result<ExitCode> {
+fn run_accept(args: TaskAcceptArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
-    let result = close_existing_task(
+    let result = accept_existing_task(
         &repo_root,
         &config,
         &args.task_id,
         args.note.unwrap_or_default(),
     )?;
-    println!("{}", render_close_result(&result));
-    Ok(if result.closed {
+    println!("{}", render_accept_result(&result));
+    Ok(if result.accepted {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
@@ -257,7 +238,7 @@ fn run_signoff(args: TaskSignoffArgs) -> Result<ExitCode> {
         &config,
         &args.task_id,
         &args.review_id,
-        args.verdict.as_str(),
+        args.verdict.into(),
         &args.summary,
         args.reviewer_profile.as_deref(),
     )?;
@@ -275,6 +256,20 @@ pub fn run(command: TaskCommand) -> Result<ExitCode> {
         TaskCommand::Review(args) => run_review(args),
         TaskCommand::Signoff(args) => run_signoff(args),
         TaskCommand::Cancel(args) => run_cancel(args),
-        TaskCommand::Close(args) => run_close(args),
+        TaskCommand::Accept(args) => run_accept(args),
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ReviewVerdictArg {
+    Pass,
+    Fail,
+}
+
+impl From<ReviewVerdictArg> for ReviewVerdict {
+    fn from(value: ReviewVerdictArg) -> Self {
+        match value {
+            ReviewVerdictArg::Pass => ReviewVerdict::Pass,
+            ReviewVerdictArg::Fail => ReviewVerdict::Fail,
+        }
     }
 }

@@ -1,4 +1,4 @@
-# PRD: Close Contract And Review Model
+# PRD: Acceptance Contract And Review Model
 
 ## Status
 
@@ -17,22 +17,22 @@ The clearer product model is:
 - `task check` for non-closing programmatic evaluation
 - `task review` for human or agent review packet generation/evaluation
 - `task signoff` for the privileged signing step
-- `task close` as adjudication only
+- `task accept` as adjudication only
 
 This PRD also closes the main tamper hole:
 - an executor must not be able to remove required checks or reviews from a task and then close it without invalidating the task record
 
 ## Locked Decisions
 
-### 1. Each task has a close contract
+### 1. Each task has an acceptance contract
 
 Decision:
 - a task may declare required checks, required reviews, both, or neither
 
 Meaning:
-- checks are programmatic close gates
-- reviews are signed human/agent close gates
-- `task close` requires whatever the task's close contract declares
+- checks are programmatic acceptance gates
+- reviews are signed human/agent acceptance gates
+- `task accept` requires whatever the task's acceptance contract declares
 
 ### 1a. The task contract is immutable after creation
 
@@ -44,7 +44,7 @@ Task contract includes:
 - description
 - planned work
 - context
-- close contract
+- acceptance contract
 
 Meaning:
 - if the contract is wrong, create a new task and cancel the old one
@@ -59,7 +59,7 @@ Decision:
 Meaning:
 - it runs the task's declared checks
 - it reports pass/fail state
-- it does not close the task
+- it does not accept the task
 
 ### 3. `task review` is the human/agent review surface
 
@@ -82,16 +82,16 @@ Meaning:
 - a normal coding/execution agent must not be able to read the signing secret and forge the signature programmatically
 - it may record pass/fail with reviewer reasoning against the current review packet/state
 
-### 4. `task close` is adjudication only
+### 4. `task accept` is adjudication only
 
 Decision:
-- `task close` is adjudication only
+- `task accept` is adjudication only
 
 Meaning:
 - it verifies that all required checks and reviews are satisfied
 - it may run required checks directly
 - it never signs on its own
-- if a required review is still missing, it should render or point to the canonical review packet rather than pretending the task is closable
+- if a required review is still missing, it should render or point to the canonical review packet rather than pretending the task is acceptable
 
 ### 5. Cancel-and-recreate replaces amendment flow
 
@@ -130,7 +130,7 @@ The resulting contract is:
 - `task check` is the programmatic preflight surface
 - `task review` is the human/agent review packet surface
 - `task signoff` is the privileged signing surface
-- `task close` verifies the declared close contract and closes only when it is satisfied
+- `task accept` verifies the declared acceptance contract and accepts only when it is satisfied
 - the task contract is immutable after creation
 - if the task contract is wrong, create a new task and cancel the old one
 - failed review feedback is persisted separately and may feed later execution context
@@ -145,6 +145,25 @@ This slice should not:
 - let normal execution agents read the signing secret
 - make `task check` itself a closing command
 - store signing secrets in repo-local state
+
+## Parking Lot
+
+- Review may eventually need optional process evidence, not just code-state evidence.
+- This requires two separate deliverables:
+  - a core `tjj` attachment slot or contract for process evidence
+  - per-agent-harness plugin support that captures and shapes agent-specific evidence into that slot
+- Candidate examples:
+  - exact agent outputs
+  - tool-use traces
+  - evidence that web research or other required process actually happened
+- This is primarily a review concern, not part of the base task contract itself.
+- Keep it deferred because raw process capture and piping can become too heavyweight and are agent-runtime-specific.
+- Boundary:
+  - core `tjj` should not try to standardize capture mechanics for every agent
+  - plugins should own harness integration, output capture, and evidence shaping
+- Likely retention shape if adopted:
+  - keep heavyweight process evidence only through review
+  - if review fails, preserve a compact durable summary of the process failure in the archived review feedback
 
 ## Implementation Follow-On
 

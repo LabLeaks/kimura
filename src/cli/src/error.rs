@@ -30,8 +30,8 @@ pub enum TaskStateError {
     #[error("duplicate rollup task id: {task_id}")]
     DuplicateRollupTask { task_id: String },
 
-    #[error("task {task_id} is not closed and cannot be rolled up (status: {status})")]
-    TaskNotClosedForRollup { task_id: String, status: String },
+    #[error("task {task_id} is not accepted and cannot be rolled up (status: {status})")]
+    TaskNotAcceptedForRollup { task_id: String, status: String },
 
     #[error("task {task_id} has no recorded jj change to roll up")]
     TaskMissingJjChange { task_id: String },
@@ -48,14 +48,14 @@ pub enum TaskStateError {
         descendant_id: String,
     },
 
-    #[error("cannot roll closed descendants into closed parent task {parent_task_id}")]
-    RollupIntoClosedParent { parent_task_id: String },
+    #[error("cannot roll accepted descendants into already-accepted parent task {parent_task_id}")]
+    RollupIntoAcceptedParent { parent_task_id: String },
 
     #[error("task contract mutated after creation: {task_id}")]
     TaskContractMutated { task_id: String },
 
-    #[error("task {task_id} has open descendant tasks: {descendant_ids}")]
-    OpenDescendants {
+    #[error("task {task_id} has live descendant tasks that must be rolled up first: {descendant_ids}")]
+    LiveDescendants {
         task_id: String,
         descendant_ids: String,
     },
@@ -63,8 +63,8 @@ pub enum TaskStateError {
     #[error("workspace has no active task: {workspace}")]
     WorkspaceHasNoActiveTask { workspace: String },
 
-    #[error("task {task_id} is closed and cannot accept new local execution")]
-    TaskClosedForExecution { task_id: String },
+    #[error("task {task_id} is accepted and cannot accept new local execution")]
+    TaskAcceptedForExecution { task_id: String },
 
     #[error("workspace already has an active do lease: {workspace}")]
     LeaseAlreadyActive { workspace: String },

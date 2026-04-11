@@ -10,9 +10,9 @@ The product contract is:
 - task-first execution
 - explicit local edit intent
 - watcher-enforced protected paths
-- optional close checks
+- optional acceptance checks
 - optional signed reviews
-- clean task closure
+- clean task acceptance
 
 ## 2. Product Objects
 
@@ -36,14 +36,14 @@ A task owns:
 - immutable contract
 - planned work
 - context refs/guidance
-- close contract
+- acceptance contract
 - task graph relationship
 - current `jj` binding metadata
 - durable local history
 
 Task graph rules:
 - parent/child links are dependency links, not cosmetic grouping
-- a parent task cannot close while any descendant task is still open
+- a parent task cannot be accepted while any descendant task is still live
 - child tasks inherit parent context recursively by default
 - descendant work must roll up into the parent before the parent participates in higher-level rollup
 - adding child tasks is allowed even though the parent task contract is immutable
@@ -60,25 +60,25 @@ Task contract rule:
   - description
   - planned work
   - context refs/guidance
-  - close contract
+  - acceptance contract
 - if the task contract is wrong, create a new task and cancel the old one
 - in-place task-contract mutation is invalid product behavior
 
-### Close contract
+### Acceptance contract
 
-Each task may declare a close contract with:
+Each task may declare an acceptance contract with:
 - required checks
 - required reviews
 
-The close contract is optional. A task may have:
+The acceptance contract is optional. A task may have:
 - no checks or reviews
 - only checks
 - only reviews
 - both checks and reviews
 
-Close-contract rule:
-- the close contract is part of the immutable task contract
-- if the close contract is wrong, create a new task and cancel the old one
+Acceptance-contract rule:
+- the acceptance contract is part of the immutable task contract
+- if the acceptance contract is wrong, create a new task and cancel the old one
 
 ### Review artifact
 
@@ -103,7 +103,7 @@ This is not a second task system. It is the bounded local execution layer inside
 
 `tjj` owns workflow semantics:
 - tasks
-- close-contract semantics
+- acceptance-contract semantics
 - review verification
 - watcher policy
 - lease authorization
@@ -126,7 +126,7 @@ Non-equivalences:
 - task != change
 - task != bookmark
 - task history != `jj` op log
-- `task close` != commit / push / land
+- `task accept` != commit / push / land
 
 Bookmark/remote rule:
 - bookmarks remain native `jj` substrate
@@ -156,7 +156,7 @@ Must:
   - description
   - planned work
   - context
-  - close contract
+  - acceptance contract
 - return the new task id
 
 Default parenting rule:
@@ -184,7 +184,7 @@ The execution brief must include:
 - description
 - planned work
 - context pack
-- close contract
+- acceptance contract
 - current `jj` binding
 
 This emission is mandatory.
@@ -194,7 +194,7 @@ This emission is mandatory.
 Must report:
 - active task
 - current `jj` binding
-- close-contract summary
+- acceptance-contract summary
 - visible child/subtask state when present
 
 ### `tjj task show <task-id>`
@@ -219,23 +219,23 @@ Behavior:
 - active workspace/runtime bindings for the task are cleared
 - task ids are never reused
 
-### `tjj task close <task-id>`
+### `tjj task accept <task-id>`
 
-Task close is an adjudication step, not a blind status change.
+Task accept is an adjudication step, not a blind status change.
 
 It must:
-- evaluate the task's declared close contract
-- allow closure with no required checks or reviews
+- evaluate the task's declared acceptance contract
+- allow acceptance with no required checks or reviews
 - run required checks directly
 - verify signed review artifacts for required reviews
-- refuse closure while descendant tasks remain open
-- refuse closure when required checks or reviews are not satisfied
-- refuse new `do` / `try` execution once the task is closed
+- refuse acceptance while descendant tasks remain live
+- refuse acceptance when required checks or reviews are not satisfied
+- refuse new `do` / `try` execution once the task is accepted
 
-Close orchestration rule:
-- `task close` may run checks directly
-- `task close` must never sign on its own
-- if a required review is missing, `task close` should render or point to the canonical review packet and exit nonzero
+Acceptance orchestration rule:
+- `task accept` may run checks directly
+- `task accept` must never sign on its own
+- if a required review is missing, `task accept` should render or point to the canonical review packet and exit nonzero
 
 ### `tjj task check <task-id>`
 
@@ -244,7 +244,7 @@ Task check is the non-closing programmatic evaluation surface.
 It must:
 - run the task's declared checks
 - report the current check result
-- not close the task
+- not accept the task
 
 ### `tjj task review <task-id> <review-id>`
 
@@ -253,7 +253,7 @@ Task review is the user-facing human/agent review entrypoint.
 It must:
 - evaluate the requested review requirement against the current task state
 - render a standard review packet
-- not close the task
+- not accept the task
 
 ### `tjj task signoff <task-id> <review-id>`
 
@@ -263,7 +263,7 @@ It must:
 - consume the reviewed current task state for the requested review requirement
 - on pass, emit a signed review artifact bound to that exact state
 - on fail, emit a separate persisted failure artifact with reviewer reasoning
-- not close the task
+- not accept the task
 - rely on an external privileged review/signing path rather than assuming the CLI itself can prove agent identity
 
 ### `tjj rollup <task-id>...`
@@ -271,7 +271,7 @@ It must:
 Task rollup is the local task-integration primitive.
 
 It must:
-- operate on closed tasks only
+- operate on accepted tasks only
 - produce one clean local integrated line on a chosen base
 - preserve references/provenance for the included tasks
 - archive rolled-up source tasks rather than deleting them
@@ -282,7 +282,7 @@ Rollup rules:
 - rollup is distinct from Git/JJ branch merge semantics
 - the default rollup base comes from required repo-level config
 - if all selected tasks share a common parent, rollup targets that parent's live task change instead of creating a synthetic task
-- a closed parent task cannot accept descendant rollup, because closed tasks must not silently take post-close code changes
+- an accepted parent task cannot accept descendant rollup, because accepted tasks must not silently take post-accept code changes
 - otherwise rollup creates a dedicated local rollup workspace on the chosen base
 - rollup writes a durable repo-local provenance record under `.tjj/rollups/`
 - subtask rollup is fractal: descendants roll up into their parent before the parent rolls up further
@@ -336,8 +336,7 @@ Rules:
 
 Closes the active `do` and records its resulting checkpoint/state.
 
-It does not close the task.
-
+It does not accept the task.
 At minimum the checkpoint record must capture:
 - local intent/description
 - workspace home
@@ -416,7 +415,7 @@ Signoff rule:
 - a fully privileged process can do what a human can do, so signer separation is not something the local CLI can guarantee by itself
 
 Review verdict rule:
-- a pass artifact attests the exact reviewed task state and must verify at close
+- a pass artifact attests the exact reviewed task state and must verify at acceptance
 - pass verification must bind both:
   - the current reviewed `jj` change id
   - a review-contract digest over the review-relevant task contract
@@ -424,9 +423,9 @@ Review verdict rule:
 - fail feedback should be eligible input to the next task/local context packet so the executor can refine the work
 - fail feedback must be stored as a separate persisted review archive rather than silently mutating canonical task context
 
-Close-contract rule:
-- the close contract is part of the immutable task contract
-- if the task contract changes in place, existing review signoff must not be treated as valid for close
+Acceptance-contract rule:
+- the acceptance contract is part of the immutable task contract
+- if the task contract changes in place, existing review signoff must not be treated as valid for acceptance
 - replacement should happen by new-task creation plus old-task cancel, not by in-place amendment
 
 `tjj` must trust:
@@ -472,7 +471,7 @@ Rules:
 - Starting a new `try` within the same set resets to that origin.
 - `done` is the only command that closes an active `do`.
 - `do --try <id>` activates a try as the current `do`; it does not close it.
-- Task closure remains task-level.
+- Task acceptance remains task-level.
 
 ## 11. Non-goals
 

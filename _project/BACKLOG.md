@@ -44,7 +44,7 @@ For every backlog item:
    - Canonical substrate audit: `_project/research/task-rollup-substrate-audit.md`
    - First slice is landed:
      - top-level `tjj rollup <task-id>...`
-     - closed-only eligibility
+     - accepted-only eligibility
      - descendant-before-parent rejection
      - common-parent rollup into the parent's live task change
      - configured-base rollup into a dedicated local rollup workspace
@@ -60,13 +60,23 @@ For every backlog item:
    - Keep the implementation thin over native `jj` graph operations.
    - Keep extending the contract around the landed slice:
      - surface rollup provenance better in task status/show
-     - decide whether parent close should require descendant rollup, not only descendant closure
+     - tighten task status/show around acceptance vs rolled-up descendants
    - Build full behavioral spec coverage around the rollup contract before calling it complete.
 
 5. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
    - Keep command parsing thin.
    - Keep domain logic out of render/CLI plumbing.
    - Keep `println!` at the edge, not in orchestration logic.
+   - Landed cleanup:
+     - task files and review artifacts now use explicit wire DTOs at persistence boundaries instead of reusing the same structs as both serde shape and runtime domain model
+     - watch, lease, and local runtime state now also cross explicit wire DTO boundaries instead of serializing domain structs directly
+     - local `do` / `try` / `done` now render through typed composite command renderers instead of stitching multi-block output in the command handlers
+     - `task` and `init` command surfaces now also route user-facing output through render helpers instead of assembling multi-line output inline in command handlers
+     - review-artifact signature algorithm is now a typed internal enum rather than a raw string in the runtime model
+   - Remaining follow-on:
+     - rollup records and any remaining persisted runtime/support records should move onto the same explicit DTO boundary
+     - template and any remaining non-local command surfaces should move onto the same narrower typed command-output renderers where that structure is worth keeping
+     - task-contract digest still uses the historical internal key name `close_contract`; changing it needs an explicit compatibility plan because it would invalidate existing task digests
 
 6. Complete the command-surface audit, not just the product-boundary audit.
    - Do not assume prior deep dives on `do` / `try` / `done` and bookmark/publication settle the rest of the CLI.
@@ -76,20 +86,23 @@ For every backlog item:
      - task-home / `task start` mapping
      - watcher behavior invariants
      - template stdout/stderr contract
-     - close/review verification behavior
+     - accept/review verification behavior
    - Broadly understood but still needing follow-on audit with the updated task/dependency model:
      - `init`
      - `task create`
      - `task show`
      - `task status`
      - `task cancel`
-     - `task close`
+     - `task accept`
    - After rollup, focus next on:
-     - parent/subtask behavior across `task create|close|show|status|cancel`
+     - parent/subtask behavior across `task create|accept|show|status|cancel`
      - `task review`
      - `task signoff`
      - `init`
      - the watch command family as a command surface
+   - Current audit note:
+     - `task status` / `task show` are now aligned on acceptance-language and live-subtask visibility
+     - remaining product question: should rolled-up archived descendants also surface in task views, or are those views intentionally live-subtask-only?
 
 7. Extend the spec harness.
    - Keep `scripts/smoke_cli.sh` green.
@@ -99,13 +112,13 @@ For every backlog item:
      - deeper rollup behavior and follow-on rollup UX
      - full task-home/workspace behavior after the task-first rewrite
 
-8. Harden close-contract, check, and review flow.
+8. Harden acceptance-contract, check, and review flow.
    - Canonical design doc: `_project/prds/close-contract-review-model.md`
    - Keep `tjj` verifying signed review artifacts only.
    - Rehearse the privileged review path in realistic setups.
    - Harden stale-pass rejection:
-     - a changed task state after review must force re-review before close
-     - contract drift after review must also force re-review before close
+     - a changed task state after review must force re-review before accept
+     - contract drift after review must also force re-review before accept
    - Define fail-feedback handling:
      - failed review output should be durable enough to feed the next task/local context packet
      - failed review output should be stored as a separate archived artifact, not merged into canonical task context
@@ -114,9 +127,9 @@ For every backlog item:
       - `task check` as the non-closing programmatic surface
      - `task review` as the packet-generation/review surface
      - `task signoff` as the privileged signing surface
-     - `task close` as adjudication that may run checks but never signs
+     - `task accept` as adjudication that may run checks but never signs
    - Enforce immutable task contracts:
-     - title/description/planned work/context/close contract are immutable after creation
+     - title/description/planned work/context/acceptance contract are immutable after creation
      - replacement happens by new-task creation plus old-task cancel, not by in-place amendment
    - Keep the review UX dual-mode:
      - usable by a human reviewer
@@ -150,10 +163,25 @@ For every backlog item:
 - `task cancel` now cascades through descendants recursively using the regular cancel/archive rules.
 - `done` records durable task-local checkpoints.
 - Archived try catalog metadata now lives in durable task metadata and points at native `jj` changes.
-- `task close` now refuses open descendant tasks recursively.
+- `task accept` now refuses live descendant tasks recursively and descendants must roll up before parent acceptance.
 - Close/review, template contract, and watcher invariants all have Rust-native integration coverage.
 - The full `jj` / `tjj` substrate-to-product mapping is now documented.
 
 ## Deferred
 
 - no deferred close-contract substitute currently documented
+- parking lot:
+  - add a core `tjj` process-evidence slot to the task/review model
+  - separately build per-agent-harness plugin support that can actually capture and shape process evidence into that slot
+  - likely evidence examples:
+    - exact agent outputs
+    - tool-use traces
+    - summarized execution traces that help a reviewer verify that required process actually happened
+  - main use case:
+    - review should be able to distinguish real research/tool use from unsupported claims or hallucinated process
+  - boundary:
+    - core `tjj` should only define the slot/attachment contract
+    - capture, formatting, and harness plumbing are plugin-specific and will differ by agent/runtime
+  - retention must stay disciplined:
+    - likely keep heavyweight agent-process evidence only until acceptance review completes
+    - on rejection, preserve a compact durable summary of what went wrong rather than indefinite raw transcript retention

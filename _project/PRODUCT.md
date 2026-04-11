@@ -8,7 +8,7 @@ It is:
 - VCS-first rather than ticket-system-first
 - task-first rather than workspace-first
 - dependency-aware rather than flat-task-only
-- designed to make execution context, close contracts, and closure explicit
+- designed to make execution context, acceptance contracts, and acceptance explicit
 
 It is not:
 - a generic issue tracker
@@ -28,7 +28,7 @@ Normal agentic repo work fails in repeatable ways:
 
 ## Product Goal
 
-Make task-scoped execution explicit, auditable, enforceable, and closeable.
+Make task-scoped execution explicit, auditable, enforceable, and acceptable.
 
 That means:
 - every meaningful change starts from a task
@@ -37,7 +37,7 @@ That means:
 - child tasks inherit parent context unless deliberately isolated in a future explicit escape hatch
 - local edit intent is explicit through `do` / `try` / `done`
 - protected repo edits are watcher-enforced
-- closure follows the declared close contract, not memory
+- acceptance follows the declared acceptance contract, not memory
 - required checks and reviews are enforceable when declared
 - review flow must be usable by both human reviewers and privileged reviewer agents
 - failed reviews should produce reusable refinement feedback, not dead-end rejection
@@ -85,7 +85,7 @@ Tasks are not only execution units. They are also the unit of local integration 
 
 That means:
 - subtasks are dependent work, not loose tags
-- descendant tasks close before their parent can close
+- descendant tasks are accepted before their parent can be accepted
 - descendant tasks inherit parent execution context by default
 - descendant work rolls up into the parent before the parent rolls up further
 - higher-level integration should still be expressible in tasks rather than only raw `jj` revisions
@@ -118,7 +118,7 @@ Operationally risky workflow behavior should be proven in a dedicated testbed be
 That includes:
 - watcher enforcement
 - failure-path recovery
-- check/review/signoff close behavior
+- check/review/signoff accept behavior
 - self-hosting and agent-flow experiments
 
 ## Current Product Focus

@@ -4,7 +4,7 @@ use chrono::Utc;
 
 use crate::audit::{build_review_packet, verify_review_signoff};
 use crate::error::{CommandError, Result};
-use crate::model::{CheckResult, CloseResult, TaskFile, TjjConfig};
+use crate::model::{AcceptanceStatus, AcceptResult, CheckResult, TaskFile, TaskStatus, TjjConfig};
 use crate::shell::program_shell;
 
 fn run_check(command: &str) -> Result<()> {
@@ -37,17 +37,17 @@ pub fn check_task(task: &mut TaskFile) -> Result<CheckResult> {
             continue;
         }
         if item.command.is_empty() {
-            item.status = "failed".to_string();
+            item.status = AcceptanceStatus::Failed;
             failed_checks.push(item.id.clone());
             continue;
         }
         match run_check(&item.command) {
             Ok(()) => {
-                item.status = "passed".to_string();
+                item.status = AcceptanceStatus::Passed;
                 passed_checks.push(item.id.clone());
             }
             Err(_) => {
-                item.status = "failed".to_string();
+                item.status = AcceptanceStatus::Failed;
                 failed_checks.push(item.id.clone());
             }
         }
@@ -60,12 +60,12 @@ pub fn check_task(task: &mut TaskFile) -> Result<CheckResult> {
     })
 }
 
-pub fn close_task(
+pub fn accept_task(
     repo_root: &std::path::Path,
     config: &TjjConfig,
     task: &mut TaskFile,
     note: String,
-) -> Result<CloseResult> {
+) -> Result<AcceptResult> {
     let check_result = check_task(task)?;
     let mut pending_reviews = Vec::new();
     let mut review_packets = Vec::new();
@@ -83,26 +83,26 @@ pub fn close_task(
             &item.reviewer_profile,
         )?;
         if verified {
-            item.status = "passed".to_string();
+            item.status = AcceptanceStatus::Passed;
         } else {
-            item.status = "pending".to_string();
+            item.status = AcceptanceStatus::Pending;
             pending_reviews.push(item.id.clone());
             review_packets.push(build_review_packet(repo_root, &task_snapshot, item)?);
         }
     }
 
-    let closed = check_result.failed_checks.is_empty() && pending_reviews.is_empty();
-    if closed {
-        task.status = "closed".to_string();
-        task.closeout.closed_at = Utc::now().to_rfc3339();
+    let accepted = check_result.failed_checks.is_empty() && pending_reviews.is_empty();
+    if accepted {
+        task.status = TaskStatus::Accepted;
+        task.closeout.accepted_at = Utc::now().to_rfc3339();
         task.closeout.notes = note.clone();
     } else {
         task.closeout.notes = note.clone();
     }
 
-    Ok(CloseResult {
+    Ok(AcceptResult {
         task_id: task.id.clone(),
-        closed,
+        accepted,
         note,
         passed_checks: check_result.passed_checks,
         failed_checks: check_result.failed_checks,

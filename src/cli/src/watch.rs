@@ -15,6 +15,7 @@ use crate::lease::{inspect_lease, load_lease_state, writes_are_authorized};
 use crate::model::{
     TjjConfig, WatchRuntimeState, WatchStartResult, WatchStatusResult, WatchStopResult,
 };
+use crate::wire::WatchRuntimeStateDto;
 use crate::workspace::{current_workspace_name, read_workspace_task_id, workspace_state_path};
 
 const CHANGE_PREFIXES: [&str; 6] = ["A ", "M ", "D ", "R ", "C ", "? "];
@@ -71,11 +72,11 @@ fn load_runtime_state(path: &Path) -> Result<Option<WatchRuntimeState>> {
         context: format!("reading {}", path.display()),
         source,
     })?;
-    let state = toml::from_str(&raw).map_err(|source| TjjError::TomlParse {
+    let state = toml::from_str::<WatchRuntimeStateDto>(&raw).map_err(|source| TjjError::TomlParse {
         path: path.to_path_buf(),
         source,
     })?;
-    Ok(Some(state))
+    Ok(Some(state.into()))
 }
 
 fn write_runtime_state(path: &Path, state: &WatchRuntimeState) -> Result<()> {
@@ -85,7 +86,8 @@ fn write_runtime_state(path: &Path, state: &WatchRuntimeState) -> Result<()> {
             source,
         })?;
     }
-    let rendered = toml::to_string(state).map_err(|source| TjjError::TomlSerialize {
+    let dto = WatchRuntimeStateDto::from(state);
+    let rendered = toml::to_string(&dto).map_err(|source| TjjError::TomlSerialize {
         context: format!("watch state {}", path.display()),
         source,
     })?;

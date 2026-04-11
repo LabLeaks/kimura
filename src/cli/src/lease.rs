@@ -5,6 +5,7 @@ use chrono::Utc;
 
 use crate::error::{Result, TjjError};
 use crate::model::{LeaseRuntimeState, LeaseStatusResult};
+use crate::wire::LeaseRuntimeStateDto;
 use crate::workspace::{read_workspace_task_id, workspace_state_path};
 
 fn lease_runtime_dir(repo_root: &Path) -> PathBuf {
@@ -35,15 +36,16 @@ pub fn load_lease_state(path: &Path) -> Result<Option<LeaseRuntimeState>> {
         context: format!("reading {}", path.display()),
         source,
     })?;
-    let state = toml::from_str(&raw).map_err(|source| TjjError::TomlParse {
+    let state = toml::from_str::<LeaseRuntimeStateDto>(&raw).map_err(|source| TjjError::TomlParse {
         path: path.to_path_buf(),
         source,
     })?;
-    Ok(Some(state))
+    Ok(Some(state.into()))
 }
 
 pub fn write_lease_state(path: &Path, state: &LeaseRuntimeState) -> Result<()> {
-    let rendered = toml::to_string(state).map_err(|source| TjjError::TomlSerialize {
+    let dto = LeaseRuntimeStateDto::from(state);
+    let rendered = toml::to_string(&dto).map_err(|source| TjjError::TomlSerialize {
         context: format!("lease state {}", path.display()),
         source,
     })?;

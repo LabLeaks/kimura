@@ -5,6 +5,7 @@ use clap::Args;
 
 use crate::error::{Result, TjjError};
 use crate::init::{run_init, InitOptions, InitProfile, InitVcsMode};
+use crate::render::render_init_result;
 
 #[derive(Debug, Args)]
 pub struct InitArgs {
@@ -33,13 +34,6 @@ pub fn run(args: InitArgs) -> Result<ExitCode> {
         source,
     })?;
     let result = run_init(&current_dir, &options)?;
-    println!("Initialized tjj repo: {}", result.repo_id);
-    println!("Repo root: {}", result.repo_root.display());
-    println!("Profile: {}", result.profile.as_str());
-    println!(
-        "Codex scaffolded: {}",
-        if result.codex_scaffolded { "yes" } else { "no" }
-    );
-    println!("VCS: {}", result.vcs_action);
+    println!("{}", render_init_result(&result));
     Ok(ExitCode::SUCCESS)
 }

@@ -15,7 +15,7 @@ Recent implementation slices have landed around:
 - durable archived tries backed by native `jj` changes
 - first-slice `tjj rollup` with repo-local provenance records
 - immutable task contracts
-- `task check` / `task review` / `task signoff` / `task close` split
+- `task check` / `task review` / `task signoff` / `task accept` split
 - review-signoff verification bound to current task state
 - watcher fail-closed behavior
 

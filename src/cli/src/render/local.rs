@@ -1,6 +1,6 @@
 use crate::model::{
-    DoCheckpoint, LeaseStatusResult, LocalMode, LocalRetrievalPacket, LocalStatusResult,
-    TryArchiveResult,
+    DoCheckpoint, DoCommandResult, DoneCommandResult, LeaseStatusResult, LocalMode,
+    LocalRetrievalPacket, LocalStatusResult, TryArchiveResult, TryCommandResult,
 };
 
 pub fn render_lease_status(result: &LeaseStatusResult) -> String {
@@ -174,4 +174,35 @@ pub fn render_do_checkpoint(checkpoint: &DoCheckpoint) -> String {
         lines.push(format!("Recorded at: {}", checkpoint.recorded_at));
     }
     lines.join("\n")
+}
+
+pub fn render_do_command_result(result: &DoCommandResult) -> String {
+    let mut sections = Vec::new();
+    if let Some(archived_try) = &result.archived_try {
+        sections.push(render_try_archive_result(archived_try));
+    }
+    sections.push(result.message.clone());
+    sections.push(render_local_retrieval_packet(&result.retrieval_packet));
+    sections.push(render_local_status(&result.local_status));
+    sections.join("\n\n")
+}
+
+pub fn render_try_command_result(result: &TryCommandResult) -> String {
+    let mut sections = Vec::new();
+    if let Some(archived_try) = &result.archived_try {
+        sections.push(render_try_archive_result(archived_try));
+    }
+    sections.push(result.message.clone());
+    sections.push(render_local_status(&result.local_status));
+    sections.join("\n\n")
+}
+
+pub fn render_done_command_result(result: &DoneCommandResult) -> String {
+    [
+        "Closed active do".to_string(),
+        render_do_checkpoint(&result.checkpoint),
+        render_local_status(&result.local_status),
+        render_lease_status(&result.lease_status),
+    ]
+    .join("\n\n")
 }

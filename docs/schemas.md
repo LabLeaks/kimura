@@ -34,7 +34,7 @@ Important task-file sections:
 - `[[acceptance]]`
 - `[closeout]`
 
-Current implementation still stores the close contract under `[[acceptance]]`, but user-facing semantics are:
+Current implementation still stores the acceptance contract under `[[acceptance]]`, but user-facing semantics are:
 - `type = "check"`
 - `type = "review"`
 

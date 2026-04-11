@@ -33,14 +33,14 @@ The intended model is:
 - `task signoff`
   - privileged signing step
   - may emit pass or fail artifacts
-  - never closes the task
+  - never accepts the task
 
-- `task close`
+- `task accept`
   - may run checks
   - verifies required signoffs
   - never signs
 
 ## Ownership Split
 
-- `tjj` owns artifact format, digest/signature verification, and close-time enforcement
+- `tjj` owns artifact format, digest/signature verification, and accept-time enforcement
 - agent integrations such as `tjj-codex` should install the privileged reviewer/signer defaults and policy at the project level

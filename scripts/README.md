@@ -7,7 +7,7 @@ This folder will hold the first `tjj` command implementations:
 - `task check`
 - `task review`
 - `task signoff`
-- `task close`
+- `task accept`
 - `rollup`
 
 Current first real files:
@@ -30,7 +30,7 @@ Run:
 This builds the Rust CLI through `mise`, creates a fresh temp repo, and smokes:
 - `init --vcs jj`
 - `template list|create|show`
-- `task create|start|status|cancel|check|review|signoff|close`
+- `task create|start|status|cancel|check|review|signoff|accept`
 - `try`
 - `do --this`
 - `done`

@@ -6,7 +6,7 @@ use chrono::Utc;
 
 use crate::config::load_repo_config;
 use crate::error::{Result, TaskStateError, TjjError};
-use crate::model::{RollupRecord, RollupResult, TaskFile, TjjConfig};
+use crate::model::{RollupRecord, RollupResult, TaskFile, TaskStatus, TjjConfig};
 use crate::task::{
     archive_task_for_rollup, ensure_task_home_binding, load_descendant_tasks, load_task,
 };
@@ -68,10 +68,10 @@ fn load_selected_tasks(repo_root: &Path, task_ids: &[String]) -> Result<Vec<Task
             .into());
         }
         let task = load_task(repo_root, task_id)?;
-        if task.status != "closed" {
-            return Err(TaskStateError::TaskNotClosedForRollup {
+        if task.status != TaskStatus::Accepted {
+            return Err(TaskStateError::TaskNotAcceptedForRollup {
                 task_id: task.id.clone(),
-                status: task.status.clone(),
+                status: task.status.to_string(),
             }
             .into());
         }
@@ -172,8 +172,8 @@ fn rollup_into_parent(
 ) -> Result<RollupResult> {
     let tasks_dir = repo_root.join(&config.tasks_directory);
     let parent = ensure_task_home_binding(repo_root, parent_id)?;
-    if parent.status == "closed" {
-        return Err(TaskStateError::RollupIntoClosedParent {
+    if parent.status == TaskStatus::Accepted {
+        return Err(TaskStateError::RollupIntoAcceptedParent {
             parent_task_id: parent.id,
         }
         .into());

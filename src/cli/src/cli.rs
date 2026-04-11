@@ -7,7 +7,12 @@ use crate::error::Result;
 use crate::render::render_error;
 
 #[derive(Debug, Parser)]
-#[command(name = "tjj", bin_name = "tjj", about = "Rust CLI scaffold", disable_help_subcommand = true)]
+#[command(
+    name = "tjj",
+    bin_name = "tjj",
+    about = "Task-first workflow engine on top of jj",
+    disable_help_subcommand = true
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
