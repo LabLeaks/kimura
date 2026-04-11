@@ -255,13 +255,13 @@ spec:
 These are the code areas most likely to change if the `jj`-native pass is real:
 
 - `src/cli/src/local.rs`
-  - still carries custom local runtime state, try archives, and patch replay
+  - still carries custom local runtime state and try-set orchestration, even after moving archived tries to native `jj` changes
 - `src/cli/src/workspace.rs`
   - still persists task binding separately from native `jj workspace` metadata
 - `src/cli/src/watch.rs`
   - correctly uses `jj status` and restore-style enforcement, but still owns policy/runtime state
 - `src/cli/src/vcs.rs`
-  - already thin around native `jj` commands, except for the `git apply` patch replay path
+  - already thin around native `jj` commands
 
 This split is important:
 - the low-level `jj` adapter is already fairly native

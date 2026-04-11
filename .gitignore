@@ -1,5 +1,8 @@
 .DS_Store
 .jj/
+.tjj/runtime/
+.tjj/workspaces/
+.tjj-secret
 target/
 src/cli/target/
 .tmp/

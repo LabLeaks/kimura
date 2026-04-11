@@ -75,10 +75,15 @@ pub fn render_local_status(result: &LocalStatusResult) -> String {
 }
 
 pub fn render_try_archive_result(result: &TryArchiveResult) -> String {
-    [
+    let mut lines = vec![
         format!("Archived try: {}", result.try_id),
         format!("Metadata: {}", result.metadata_path.display()),
-        format!("Patch: {}", result.patch_path.display()),
-    ]
-    .join("\n")
+    ];
+    if !result.change_id.is_empty() {
+        lines.push(format!("Change: {}", result.change_id));
+    }
+    if !result.commit_id.is_empty() {
+        lines.push(format!("Commit: {}", result.commit_id));
+    }
+    lines.join("\n")
 }

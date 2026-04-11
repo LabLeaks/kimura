@@ -10,7 +10,8 @@ use crate::model::{
 };
 use crate::lease::{acquire_task_lease, inspect_lease, release_lease};
 use crate::vcs::{
-    git_apply_patch, jj_diff_git_paths, jj_diff_name_only, jj_restore_paths_from_revision,
+    current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
+    jj_new_change, jj_restore_from_revision,
 };
 use crate::workspace::{read_workspace_task_id, workspace_state_path};
 
@@ -36,33 +37,6 @@ fn task_tries_dir(repo_root: &Path, task_id: &str) -> PathBuf {
 
 fn archived_try_metadata_path(repo_root: &Path, task_id: &str, try_id: &str) -> PathBuf {
     task_tries_dir(repo_root, task_id).join(format!("{try_id}.toml"))
-}
-
-fn archived_try_patch_path(repo_root: &Path, task_id: &str, try_id: &str) -> PathBuf {
-    task_tries_dir(repo_root, task_id).join(format!("{try_id}.patch"))
-}
-
-fn should_preserve_runtime_path(path: &str) -> bool {
-    path == ".tjj/runtime" || path.starts_with(".tjj/runtime/")
-}
-
-fn restorable_paths_from_origin(repo_root: &Path, origin_commit_id: &str) -> Result<Vec<String>> {
-    Ok(jj_diff_name_only(repo_root, origin_commit_id, "@")?
-        .into_iter()
-        .filter(|path| !should_preserve_runtime_path(path))
-        .collect())
-}
-
-fn reset_paths_to_origin(repo_root: &Path, origin_commit_id: &str) -> Result<()> {
-    let paths = restorable_paths_from_origin(repo_root, origin_commit_id)?;
-    jj_restore_paths_from_revision(repo_root, origin_commit_id, &paths)
-}
-
-fn normalize_patch_text(mut patch: String) -> String {
-    if !patch.is_empty() && !patch.ends_with('\n') {
-        patch.push('\n');
-    }
-    patch
 }
 
 fn ensure_local_runtime_dir(repo_root: &Path) -> Result<()> {
@@ -239,18 +213,8 @@ pub fn archive_active_try(repo_root: &Path, state: &LocalRuntimeState) -> Result
 
     let try_id = next_try_id(repo_root, &state.task_id)?;
     let metadata_path = archived_try_metadata_path(repo_root, &state.task_id, &try_id);
-    let patch_path = archived_try_patch_path(repo_root, &state.task_id, &try_id);
-    let restorable_paths = restorable_paths_from_origin(repo_root, &state.try_origin_commit_id)?;
-    let patch = normalize_patch_text(jj_diff_git_paths(
-        repo_root,
-        &state.try_origin_commit_id,
-        "@",
-        &restorable_paths,
-    )?);
-    fs::write(&patch_path, patch).map_err(|source| TjjError::Io {
-        context: format!("writing {}", patch_path.display()),
-        source,
-    })?;
+    let change_id = current_jj_change_id_in(repo_root)?;
+    let commit_id = current_jj_commit_id_in(repo_root)?;
 
     let metadata = ArchivedTryState {
         id: try_id.clone(),
@@ -259,11 +223,9 @@ pub fn archive_active_try(repo_root: &Path, state: &LocalRuntimeState) -> Result
         description: state.description.clone(),
         origin_commit_id: state.try_origin_commit_id.clone(),
         created_at: now_rfc3339(),
-        patch_file: patch_path
-            .file_name()
-            .and_then(|value| value.to_str())
-            .unwrap_or_default()
-            .to_string(),
+        change_id: change_id.clone(),
+        commit_id: commit_id.clone(),
+        patch_file: String::new(),
     };
     let rendered = toml::to_string(&metadata).map_err(|source| TjjError::TomlSerialize {
         context: format!("archived try {}", metadata_path.display()),
@@ -277,15 +239,9 @@ pub fn archive_active_try(repo_root: &Path, state: &LocalRuntimeState) -> Result
     Ok(TryArchiveResult {
         try_id,
         metadata_path,
-        patch_path,
+        change_id,
+        commit_id,
     })
-}
-
-pub fn restore_try_origin(repo_root: &Path, state: &LocalRuntimeState) -> Result<()> {
-    if state.try_origin_commit_id.trim().is_empty() {
-        return Ok(());
-    }
-    reset_paths_to_origin(repo_root, &state.try_origin_commit_id)
 }
 
 pub fn load_archived_try(repo_root: &Path, task_id: &str, try_id: &str) -> Result<ArchivedTryState> {
@@ -307,16 +263,15 @@ pub fn load_archived_try(repo_root: &Path, task_id: &str, try_id: &str) -> Resul
 }
 
 pub fn promote_archived_try(repo_root: &Path, archived: &ArchivedTryState) -> Result<()> {
-    reset_paths_to_origin(repo_root, &archived.origin_commit_id)?;
-    let patch_path = task_tries_dir(repo_root, &archived.task_id).join(&archived.patch_file);
-    let patch = fs::read_to_string(&patch_path).map_err(|source| TjjError::Io {
-        context: format!("reading {}", patch_path.display()),
-        source,
-    })?;
-    if patch.trim().is_empty() {
-        return Ok(());
+    if archived.commit_id.trim().is_empty() {
+        return Err(TjjError::ConfigShape(format!(
+            "archived try {} is missing native jj commit metadata",
+            archived.id
+        )));
     }
-    git_apply_patch(repo_root, &patch_path)
+    let duplicated_change_id = jj_duplicate_change(repo_root, &archived.commit_id)?;
+    jj_edit_change(repo_root, &duplicated_change_id)?;
+    jj_restore_from_revision(repo_root, &duplicated_change_id)
 }
 
 pub fn execute_do(
@@ -411,8 +366,8 @@ pub fn execute_do(
                 });
             }
 
-            restore_try_origin(repo_root, &state)?;
             let description = description.unwrap_or_default();
+            jj_new_change(repo_root, &state.try_origin_commit_id, Some(description))?;
             let local_status = start_do_state(repo_root, workspace_name, &active_task_id, description)?;
             Ok(DoCommandResult {
                 message: "Started active do from try origin".to_string(),
@@ -434,7 +389,8 @@ pub fn execute_try(
     match local.state {
         None => {
             ensure_task_lease(repo_root, workspace_name, &active_task_id, description)?;
-            let origin_commit_id = crate::vcs::current_jj_commit_id_in(repo_root)?;
+            let origin_commit_id = current_jj_commit_id_in(repo_root)?;
+            jj_new_change(repo_root, &origin_commit_id, Some(description))?;
             let local_status = start_try_state(
                 repo_root,
                 workspace_name,
@@ -449,7 +405,8 @@ pub fn execute_try(
             })
         }
         Some(state) if state.mode == LocalMode::Do => {
-            let origin_commit_id = crate::vcs::current_jj_commit_id_in(repo_root)?;
+            let origin_commit_id = current_jj_commit_id_in(repo_root)?;
+            jj_new_change(repo_root, &origin_commit_id, Some(description))?;
             let local_status = start_try_state(
                 repo_root,
                 workspace_name,
@@ -465,7 +422,7 @@ pub fn execute_try(
         }
         Some(state) => {
             let archived_try = archive_active_try(repo_root, &state)?;
-            restore_try_origin(repo_root, &state)?;
+            jj_new_change(repo_root, &state.try_origin_commit_id, Some(description))?;
             let local_status = start_try_state(
                 repo_root,
                 workspace_name,

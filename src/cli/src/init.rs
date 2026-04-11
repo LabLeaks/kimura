@@ -174,6 +174,7 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
             Vec::<&str>::new(),
             vec![
                 ".tjj/workspaces/",
+                ".tjj/runtime/",
                 ".tjj-secret",
                 ".tmp/",
                 "node_modules/",
@@ -187,6 +188,7 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
             Vec::<&str>::new(),
             vec![
                 ".tjj/workspaces/",
+                ".tjj/runtime/",
                 ".tjj-secret",
                 ".tmp/",
                 "scratch/",
@@ -269,6 +271,7 @@ fn ensure_gitignore_entries(repo_root: &Path) -> Result<()> {
 
     let entries = [
         ".tjj/workspaces/",
+        ".tjj/runtime/",
         ".tjj-secret",
         ".tmp/",
         "node_modules/",

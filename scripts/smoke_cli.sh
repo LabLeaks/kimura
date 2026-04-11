@@ -22,6 +22,14 @@ assert_contains() {
   fi
 }
 
+assert_equals() {
+  local actual="$1"
+  local expected="$2"
+  if [[ "${actual}" != "${expected}" ]]; then
+    fail "expected '${expected}' but got '${actual}'"
+  fi
+}
+
 run_cli() {
   mise exec rust@stable -- cargo run --manifest-path "${CLI_MANIFEST}" -- "$@"
 }
@@ -67,15 +75,37 @@ assert_contains "${task_start_output}" "Execution brief"
 task_status_output="$(run_cli task status 2>&1)"
 assert_contains "${task_status_output}" "Active task: 1"
 
+log "verifying current try promotion"
 try_output="$(run_cli try speculative path 2>&1)"
 assert_contains "${try_output}" "Active local mode: try"
 
+echo "current try" > trial.txt
 do_output="$(run_cli do --this 2>&1)"
 assert_contains "${do_output}" "Promoted current try into active do"
+assert_equals "$(cat trial.txt)" "current try"
 
 done_output="$(run_cli done 2>&1)"
 assert_contains "${done_output}" "Closed active do"
 assert_contains "${done_output}" "Active do lease: no"
+
+log "verifying archived try promotion"
+first_archived_try_output="$(run_cli try archived alpha 2>&1)"
+assert_contains "${first_archived_try_output}" "Started try set"
+echo "alpha try" > trial.txt
+
+second_archived_try_output="$(run_cli try archived beta 2>&1)"
+assert_contains "${second_archived_try_output}" "Archived try: 1"
+assert_contains "${second_archived_try_output}" "Change:"
+assert_contains "${second_archived_try_output}" "Active local mode: try"
+echo "beta try" > trial.txt
+
+archived_do_output="$(run_cli do --try 1 2>&1)"
+assert_contains "${archived_do_output}" "Promoted archived try into active do"
+assert_contains "${archived_do_output}" "Active local mode: do"
+assert_equals "$(cat trial.txt)" "alpha try"
+
+archived_done_output="$(run_cli done 2>&1)"
+assert_contains "${archived_done_output}" "Closed active do"
 
 second_task_output="$(run_cli task create second smoke task --no-parent 2>&1)"
 assert_contains "${second_task_output}" "Created task 2: second smoke task"

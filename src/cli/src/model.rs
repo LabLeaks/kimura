@@ -182,6 +182,11 @@ pub struct ArchivedTryState {
     pub description: String,
     pub origin_commit_id: String,
     pub created_at: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub commit_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub patch_file: String,
 }
 
@@ -229,7 +234,8 @@ pub struct LocalStatusResult {
 pub struct TryArchiveResult {
     pub try_id: String,
     pub metadata_path: PathBuf,
-    pub patch_path: PathBuf,
+    pub change_id: String,
+    pub commit_id: String,
 }
 
 #[derive(Debug, Clone)]

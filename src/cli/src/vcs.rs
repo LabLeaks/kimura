@@ -68,41 +68,68 @@ pub fn current_jj_change_id() -> Result<String> {
     run_command("jj", &["log", "-r", "@", "--no-graph", "-T", "change_id"])
 }
 
+pub fn current_jj_change_id_in(repo_root: &Path) -> Result<String> {
+    run_command_in_dir("jj", &["log", "-r", "@", "--no-graph", "-T", "change_id"], repo_root)
+}
+
 pub fn current_jj_commit_id_in(repo_root: &Path) -> Result<String> {
     run_command_in_dir("jj", &["log", "-r", "@", "--no-graph", "-T", "commit_id"], repo_root)
 }
 
-pub fn jj_diff_git_paths(repo_root: &Path, from: &str, to: &str, paths: &[String]) -> Result<String> {
-    if paths.is_empty() {
-        return Ok(String::new());
+pub fn jj_new_change(repo_root: &Path, parent_revision: &str, description: Option<&str>) -> Result<()> {
+    let mut args = vec!["new"];
+    if let Some(description) = description {
+        if !description.trim().is_empty() {
+            args.push("-m");
+            args.push(description);
+        }
     }
-    let mut args = vec!["diff", "--from", from, "--to", to, "--git"];
-    args.extend(paths.iter().map(String::as_str));
-    run_command_in_dir("jj", &args, repo_root)
-}
-
-pub fn jj_diff_name_only(repo_root: &Path, from: &str, to: &str) -> Result<Vec<String>> {
-    let output = run_command_in_dir("jj", &["diff", "--from", from, "--to", to, "--name-only"], repo_root)?;
-    Ok(output
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(ToOwned::to_owned)
-        .collect())
-}
-
-pub fn jj_restore_paths_from_revision(repo_root: &Path, from: &str, paths: &[String]) -> Result<()> {
-    if paths.is_empty() {
-        return Ok(());
-    }
-    let mut args = vec!["restore", "--from", from];
-    args.extend(paths.iter().map(String::as_str));
+    args.push(parent_revision);
     run_command_in_dir("jj", &args, repo_root).map(|_| ())
 }
 
-pub fn git_apply_patch(repo_root: &Path, patch_path: &Path) -> Result<()> {
-    let patch_arg = path_to_string(patch_path)?;
-    run_command_in_dir("git", &["apply", "--allow-empty", &patch_arg], repo_root).map(|_| ())
+pub fn jj_edit_change(repo_root: &Path, revision: &str) -> Result<()> {
+    run_command_in_dir("jj", &["edit", revision], repo_root).map(|_| ())
+}
+
+pub fn jj_restore_from_revision(repo_root: &Path, revision: &str) -> Result<()> {
+    run_command_in_dir("jj", &["restore", "--from", revision], repo_root).map(|_| ())
+}
+
+fn parse_duplicate_output(output: &str) -> Result<String> {
+    let tokens: Vec<&str> = output.split_whitespace().collect();
+    if tokens.len() >= 4 && tokens[0] == "Duplicated" && tokens[2] == "as" {
+        return Ok(tokens[3].to_string());
+    }
+    Err(TjjError::ConfigShape(format!(
+        "unexpected `jj duplicate` output: {output}"
+    )))
+}
+
+pub fn jj_duplicate_change(repo_root: &Path, revision: &str) -> Result<String> {
+    let output = Command::new("jj")
+        .current_dir(repo_root)
+        .args(["duplicate", revision])
+        .output()
+        .map_err(|source| CommandError::Spawn {
+            program: format!("jj duplicate {revision}"),
+            source,
+        })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(CommandError::Failed {
+            program: format!("jj duplicate {revision}"),
+            stderr: if stderr.is_empty() {
+                format!(" (exit {})", output.status)
+            } else {
+                format!(": {stderr}")
+            },
+        }
+        .into());
+    }
+    let rendered = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let fallback = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    parse_duplicate_output(if rendered.is_empty() { &fallback } else { &rendered })
 }
 
 pub fn current_git_commit() -> String {
