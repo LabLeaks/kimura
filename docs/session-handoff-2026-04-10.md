@@ -198,11 +198,12 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 
 ## Recommended Immediate Next Step
 
-1. Audit custom workflow state against native `jj` primitives, starting with `do` / `try` / `done`.
-2. Rework the highest-overlap areas into thin `jj` wrappers before doing more Rust-structure polish.
-3. Extend `scripts/smoke_cli.sh` as new lifecycle behavior lands.
-4. Harden audit artifact flow and privileged-auditor rehearsal.
-5. Keep polishing watcher behavior in the testbed before leaning on it for self-hosting.
+1. Use `docs/jj-surface-audit.md` as the broad spec-vs-`jj` map for the whole product surface.
+2. Rework the highest-overlap areas into thin `jj` wrappers before doing more Rust-structure polish, starting with `do` / `try` / `done`.
+3. Audit workspace/task binding and bookmark/publication flow next against native `jj` semantics.
+4. Extend `scripts/smoke_cli.sh` as new lifecycle behavior lands.
+5. Harden audit artifact flow and privileged-auditor rehearsal.
+6. Keep polishing watcher behavior in the testbed before leaning on it for self-hosting.
 
 ## Important Repo Hygiene
 

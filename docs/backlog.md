@@ -7,9 +7,11 @@ This is the canonical `tjj` punchlist.
 1. Rebase the workflow onto native `jj` primitives before further Rust-polish work.
    - Audit each custom runtime/state concept against existing `jj` commands and metadata.
    - Prefer wrapping native `jj` change, workspace, bookmark, and recovery primitives over custom state.
-   - Start with `do` / `try` / `done`, then workspace/change binding.
    - See `docs/jj-native-first.md`.
-   - `do` / `try` / `done` audit now captured in `docs/jj-do-try-audit.md`.
+   - Broad full-surface audit is now captured in `docs/jj-surface-audit.md`.
+   - `do` / `try` / `done` deep dive is captured in `docs/jj-do-try-audit.md`.
+   - Preserve the spec as fixed; classify each requirement as native `jj`, thin wrapper, or irreducible `tjj` state before rewriting implementation.
+   - Implementation should start with `do` / `try` / `done`, then workspace/change binding, because those look like the highest-overlap custom-VCS areas.
 
 2. Tighten command/domain boundaries after the `clap` migration, but only where the structure is likely to survive the `jj`-native pass.
    - Keep command modules thin and execution-only.

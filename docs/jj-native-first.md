@@ -5,6 +5,10 @@ The implementation goal for `tjj` is not to build a parallel VCS.
 Where `jj` already has a native primitive, `tjj` should prefer to wrap, constrain, and explain that
 primitive instead of inventing long-lived custom state.
 
+This rule applies to the full `tjj` surface, not only `do` / `try` / `done`.
+The broad classification now lives in `docs/jj-surface-audit.md`, and the local change-layer deep
+dive lives in `docs/jj-do-try-audit.md`.
+
 ## Rule
 
 Prefer thin wrappers on `jj` for:
@@ -18,6 +22,11 @@ Only add durable `tjj` state when the concept is clearly outside `jj` itself, fo
 - task intent and acceptance
 - repo-local workflow policy
 - privileged audit artifacts
+- retrieval/context packets
+- archived try identity when the spec requires task-scoped try ids
+
+The standard is not "similar enough to `jj`".
+The standard is "preserve the `tjj` spec while deleting redundant VCS-like scaffolding".
 
 ## Current Suspect Reinvention
 
@@ -84,6 +93,7 @@ Desired direction:
    - keep as `tjj`-native product state
    - wrap a `jj` primitive
    - remove as redundant
-3. Rework `do` / `try` first, since it appears to have the highest custom-VCS surface area.
-4. Rework workspace/change binding next.
-5. Only then continue Rust-structure cleanup that would survive the `jj`-native simplification.
+3. Audit the full `tjj` surface against that rule before making large structural cleanups.
+4. Rework `do` / `try` first, since it appears to have the highest custom-VCS surface area.
+5. Rework workspace/change binding and bookmark/publication flow next.
+6. Only then continue Rust-structure cleanup that would survive the `jj`-native simplification.
