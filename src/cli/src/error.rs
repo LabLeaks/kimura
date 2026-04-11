@@ -36,6 +36,9 @@ pub enum TaskStateError {
     #[error("workspace has no active task: {workspace}")]
     WorkspaceHasNoActiveTask { workspace: String },
 
+    #[error("task {task_id} is closed and cannot accept new local execution")]
+    TaskClosedForExecution { task_id: String },
+
     #[error("workspace already has an active do lease: {workspace}")]
     LeaseAlreadyActive { workspace: String },
 

@@ -126,7 +126,7 @@ At MVP, the task file should stay small and practical.
 
 Identity rule:
 - `id` is the only canonical task identifier
-- `title` is mutable display text
+- `title` is part of the immutable task contract
 - file paths should use only the stable task id
 
 ### Human intent

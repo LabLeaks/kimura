@@ -175,7 +175,6 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
             vec![
                 ".tjj/workspaces/",
                 ".tjj/runtime/",
-                ".tjj-secret",
                 ".tmp/",
                 "node_modules/",
                 "playwright-report/",
@@ -189,7 +188,6 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
             vec![
                 ".tjj/workspaces/",
                 ".tjj/runtime/",
-                ".tjj-secret",
                 ".tmp/",
                 "scratch/",
                 "node_modules/",
@@ -245,7 +243,6 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
         "[auditors]".to_string(),
         "default_profile = \"spark-auditor\"".to_string(),
         "artifact_directory = \".tjj/audits\"".to_string(),
-        "secret_path = \".tjj-secret\"".to_string(),
         String::new(),
         "[defaults]".to_string(),
         "canonical_refs = [".to_string(),
@@ -272,7 +269,6 @@ fn ensure_gitignore_entries(repo_root: &Path) -> Result<()> {
     let entries = [
         ".tjj/workspaces/",
         ".tjj/runtime/",
-        ".tjj-secret",
         ".tmp/",
         "node_modules/",
         "playwright-report/",
@@ -394,7 +390,7 @@ fn infer_marketplace_display_name(repo_root: &Path) -> String {
     format!("{display} Local Plugins")
 }
 
-const TJJ_README: &str = "# .tjj\n\nVersioned repo artifacts:\n- tasks/\n- templates/\n- audits/\n\nLocal-only state:\n- workspaces/\n- runtime/\n- .tjj-secret\n";
+const TJJ_README: &str = "# .tjj\n\nVersioned repo artifacts:\n- tasks/\n- templates/\n- audits/\n\nRepo-local operational state:\n- workspaces/\n- runtime/\n\nUser-local sensitive state lives outside the repo under the XDG tjj state root.\n";
 
 const DEFAULT_TEMPLATE: &str = "# Default tjj task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, and jj binding are set at task creation time.\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
 

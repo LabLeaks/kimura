@@ -88,20 +88,35 @@ For every backlog item:
      - rollup behavior
      - full task-home/workspace behavior after the task-first rewrite
 
-8. Harden audit flow.
-   - Keep `tjj` verifying signed artifacts only.
-   - Rehearse the privileged auditor path in realistic setups.
+8. Harden close-contract, check, and review flow.
+   - Canonical design doc: `_project/prds/close-contract-review-model.md`
+   - Keep `tjj` verifying signed review artifacts only.
+   - Rehearse the privileged review path in realistic setups.
    - Harden stale-pass rejection:
-     - a changed task state after audit must force re-audit before close
+     - a changed task state after review must force re-review before close
+     - contract drift after review must also force re-review before close
    - Define fail-feedback handling:
-     - failed audit output should be durable enough to feed the next task/local context packet
-   - Settle the remaining product split explicitly:
-     - what `task audit` means as the human/agent-facing audit entrypoint
-     - whether `task close` ever invokes the privileged auditor path directly
-     - what `task check` should own as a non-closing preflight surface for automated, auditor, or combined evaluation
-   - Keep the UX dual-mode:
+     - failed review output should be durable enough to feed the next task/local context packet
+     - failed review output should be stored as a separate archived artifact, not merged into canonical task context
+   - Move signing secrets out of repo-local state and into the user-local XDG `tjj` state root.
+   - Implement the intended command split:
+     - `task check` as the non-closing programmatic surface
+     - `task review` as the human/agent review surface
+      - `task close` as adjudication that may run checks and noninteractive reviews
+   - Enforce immutable task contracts:
+     - title/description/planned work/context/close contract are immutable after creation
+     - replacement happens by new-task creation plus old-task cancel, not by in-place amendment
+   - Model review mode explicitly:
+     - human review
+     - noninteractive review
+   - Keep the review UX dual-mode:
      - usable by a human reviewer
      - usable by an auditing agent
+   - Keep review rendering packet-shaped rather than artifact-shaped.
+   - Align cancel with subtree semantics:
+     - non-started descendants may delete
+     - started/history-bearing descendants must archive
+     - if any descendant archives, the canceled parent must archive too
 
 9. Continue watcher hardening and operational rehearsal.
    - Keep restore-after-write behavior predictable.
@@ -128,6 +143,4 @@ For every backlog item:
 
 ## Deferred
 
-- `task check`
-  - useful, but deferred until after the `jj`-native pass
-  - should remain sugar/preflight, not the core adjudication surface
+- no deferred close-contract substitute currently documented

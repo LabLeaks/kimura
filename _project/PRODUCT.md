@@ -32,14 +32,17 @@ Make task-scoped execution explicit, auditable, enforceable, and closeable.
 
 That means:
 - every meaningful change starts from a task
+- the task contract is immutable once created
 - task context is injected at start, not reconstructed later
 - child tasks inherit parent context unless deliberately isolated in a future explicit escape hatch
 - local edit intent is explicit through `do` / `try` / `done`
 - protected repo edits are watcher-enforced
 - closure follows declared acceptance, not memory
-- audited signoff is enforceable when required
-- audit flow must be usable by both human reviewers and auditing agents
-- failed audits should produce reusable refinement feedback, not dead-end rejection
+- required checks and reviews are enforceable when declared
+- review flow must be usable by both human reviewers and auditing agents
+- failed reviews should produce reusable refinement feedback, not dead-end rejection
+- review signing secrets should live in user-local XDG state, not in repo-local files
+- if the task contract is wrong, replace it with a new task and cancel the old one instead of rewriting history
 
 ## Core Product Principles
 
@@ -67,8 +70,8 @@ Primary substrate areas:
 
 Some concepts must remain `tjj`-native product state:
 - task files and task graph
-- acceptance definitions
-- audit artifacts
+- immutable task contracts
+- review artifacts
 - retrieval packets
 - watcher policy and lease authorization
 - archived try catalog and task-scoped try ids

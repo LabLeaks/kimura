@@ -54,6 +54,17 @@ fn run_cli_with_env(repo_root: &Path, args: &[&str], envs: &[(&str, &str)]) -> O
         .unwrap_or_else(|err| panic!("failed to run tjj {:?} with env: {err}", args))
 }
 
+fn run_cli_with_owned_env(repo_root: &Path, args: &[&str], envs: &[(String, String)]) -> Output {
+    let mut command = Command::new(binary_path());
+    command.current_dir(repo_root).args(args);
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command
+        .output()
+        .unwrap_or_else(|err| panic!("failed to run tjj {:?} with owned env: {err}", args))
+}
+
 fn run_cli_in(cwd: &Path, args: &[&str]) -> Output {
     Command::new(binary_path())
         .current_dir(cwd)
@@ -86,6 +97,18 @@ fn run_ok_with_env(repo_root: &Path, args: &[&str], envs: &[(&str, &str)]) -> Ou
     output
 }
 
+fn run_ok_with_owned_env(repo_root: &Path, args: &[&str], envs: &[(String, String)]) -> Output {
+    let output = run_cli_with_owned_env(repo_root, args, envs);
+    if !output.status.success() {
+        panic!(
+            "command failed: tjj {:?}\n{}",
+            args,
+            combined_output(&output)
+        );
+    }
+    output
+}
+
 fn run_ok_in(cwd: &Path, args: &[&str]) -> String {
     let output = run_cli_in(cwd, args);
     if !output.status.success() {
@@ -101,6 +124,14 @@ fn run_ok_in(cwd: &Path, args: &[&str]) -> String {
 
 fn run_err(repo_root: &Path, args: &[&str]) -> String {
     let output = run_cli(repo_root, args);
+    if output.status.success() {
+        panic!("command unexpectedly succeeded: tjj {:?}", args);
+    }
+    combined_output(&output)
+}
+
+fn run_err_with_owned_env(repo_root: &Path, args: &[&str], envs: &[(String, String)]) -> String {
+    let output = run_cli_with_owned_env(repo_root, args, envs);
     if output.status.success() {
         panic!("command unexpectedly succeeded: tjj {:?}", args);
     }
@@ -180,8 +211,24 @@ fn read_workspace_task_id_from_path(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+fn audit_state_home(repo_root: &Path) -> PathBuf {
+    repo_root.join(".tmp").join("xdg-state")
+}
+
+fn audit_env(repo_root: &Path) -> Vec<(String, String)> {
+    vec![(
+        "XDG_STATE_HOME".to_string(),
+        audit_state_home(repo_root).display().to_string(),
+    )]
+}
+
 fn write_secret(repo_root: &Path, contents: &str) {
-    fs::write(repo_root.join(".tjj-secret"), contents).expect("failed to write .tjj-secret");
+    let path = audit_state_home(repo_root).join("tjj").join("audit-secret");
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("failed to create audit secret directory");
+    }
+    fs::write(&path, contents)
+        .unwrap_or_else(|err| panic!("failed to write audit secret {}: {err}", path.display()));
 }
 
 fn write_executable_script(path: &Path, contents: &str) {
@@ -218,6 +265,15 @@ fn audit_artifact_path(repo_root: &Path, task_id: &str, acceptance_id: &str) -> 
         .join("audits")
         .join(task_id)
         .join(format!("{acceptance_id}.json"))
+}
+
+fn audit_failure_dir(repo_root: &Path, task_id: &str, acceptance_id: &str) -> PathBuf {
+    repo_root
+        .join(".tjj")
+        .join("audits")
+        .join(task_id)
+        .join("failures")
+        .join(acceptance_id)
 }
 
 fn read_audit_artifact(repo_root: &Path, task_id: &str, acceptance_id: &str) -> JsonValue {
@@ -260,6 +316,38 @@ fn set_task_context_refs(repo_root: &Path, task_id: &str, refs: Vec<&str>) {
         "refs".to_string(),
         Value::Array(
             refs.into_iter()
+                .map(|value| Value::String(value.to_string()))
+                .collect(),
+        ),
+    );
+    write_task_file(repo_root, task_id, &task);
+}
+
+fn set_task_guidance_and_planned_work(
+    repo_root: &Path,
+    task_id: &str,
+    guidance: Vec<&str>,
+    planned_work: Vec<&str>,
+) {
+    let mut task = task_file(repo_root, task_id);
+    let context = ensure_table(&mut task, "context");
+    context.insert(
+        "guidance".to_string(),
+        Value::Array(
+            guidance
+                .into_iter()
+                .map(|value| Value::String(value.to_string()))
+                .collect(),
+        ),
+    );
+    let root = task
+        .as_table_mut()
+        .expect("task root should be a TOML table");
+    root.insert(
+        "planned_work".to_string(),
+        Value::Array(
+            planned_work
+                .into_iter()
                 .map(|value| Value::String(value.to_string()))
                 .collect(),
         ),
@@ -695,6 +783,22 @@ fn task_close_with_no_acceptance_closes_task_and_records_note() {
 }
 
 #[test]
+fn closed_tasks_reject_new_do_and_try_execution() {
+    let repo_root = unique_temp_dir("closed-task-local-lockout");
+    init_started_task(&repo_root, "1");
+
+    let closed = run_ok(&repo_root, &["task", "close", "1"]);
+    assert!(closed.contains("Closed: yes"));
+    assert_eq!(task_status(&repo_root, "1"), "closed");
+
+    let do_output = run_err(&repo_root, &["do", "post-close"]);
+    assert!(do_output.contains("task 1 is closed and cannot accept new local execution"));
+
+    let try_output = run_err(&repo_root, &["try", "post-close"]);
+    assert!(try_output.contains("task 1 is closed and cannot accept new local execution"));
+}
+
+#[test]
 fn task_close_refuses_open_descendants_recursively() {
     let repo_root = unique_temp_dir("close-open-descendants");
     init_started_task(&repo_root, "1");
@@ -767,7 +871,14 @@ fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
     let repo_root = unique_temp_dir("close-audited");
     init_started_task(&repo_root, "1");
     write_secret(&repo_root, "audit-secret\n");
+    let audit_env = audit_env(&repo_root);
     set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_guidance_and_planned_work(
+        &repo_root,
+        "1",
+        vec!["compare against README contract"],
+        vec!["update implementation", "re-run audit"],
+    );
     set_task_acceptance(
         &repo_root,
         "1",
@@ -807,7 +918,7 @@ fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
         ],
     );
 
-    let blocked = run_err(&repo_root, &["task", "close", "1"]);
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &audit_env);
     assert!(blocked.contains("Closed: no"));
     assert!(blocked.contains("- passed: prog"));
     assert!(blocked.contains("Audited acceptance still required:"));
@@ -824,7 +935,7 @@ fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
         "pending"
     );
 
-    let audit_output = run_ok(
+    let audit_output = combined_output(&run_ok_with_owned_env(
         &repo_root,
         &[
             "task",
@@ -836,12 +947,29 @@ fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
             "--verdict",
             "pass",
         ],
-    );
+        &audit_env,
+    ));
     assert!(audit_output.contains("Task audit result: 1"));
+    assert!(audit_output.contains("Task: 1 spec task"));
+    assert!(audit_output.contains("Task status: planned"));
     assert!(audit_output.contains("Acceptance: audit"));
+    assert!(audit_output.contains("Acceptance description: audited signoff"));
+    assert!(audit_output.contains("JJ change:"));
+    assert!(audit_output.contains("Reviewed refs:"));
+    assert!(audit_output.contains("- README.md"));
+    assert!(audit_output.contains("Context guidance:"));
+    assert!(audit_output.contains("- compare against README contract"));
+    assert!(audit_output.contains("Planned work:"));
+    assert!(audit_output.contains("- update implementation"));
+    assert!(audit_output.contains("Reviewer summary:"));
+    assert!(audit_output.contains("- looks good"));
     assert!(audit_artifact_path(&repo_root, "1", "audit").exists());
 
-    let closed = run_ok(&repo_root, &["task", "close", "1", "--note", "accepted"]);
+    let closed = combined_output(&run_ok_with_owned_env(
+        &repo_root,
+        &["task", "close", "1", "--note", "accepted"],
+        &audit_env,
+    ));
     assert!(closed.contains("Closed: yes"));
     assert_eq!(task_status(&repo_root, "1"), "closed");
 
@@ -858,6 +986,7 @@ fn task_close_rejects_tampered_audit_artifact() {
     let repo_root = unique_temp_dir("close-tampered-audit");
     init_started_task(&repo_root, "1");
     write_secret(&repo_root, "audit-secret\n");
+    let audit_env = audit_env(&repo_root);
     set_task_context_refs(&repo_root, "1", vec!["README.md"]);
     set_task_acceptance(
         &repo_root,
@@ -880,7 +1009,7 @@ fn task_close_rejects_tampered_audit_artifact() {
         )],
     );
 
-    run_ok(
+    run_ok_with_owned_env(
         &repo_root,
         &[
             "task",
@@ -892,12 +1021,13 @@ fn task_close_rejects_tampered_audit_artifact() {
             "--verdict",
             "pass",
         ],
+        &audit_env,
     );
     let mut artifact = read_audit_artifact(&repo_root, "1", "audit");
     artifact["summary"] = JsonValue::String("tampered".to_string());
     write_audit_artifact(&repo_root, "1", "audit", &artifact);
 
-    let blocked = run_err(&repo_root, &["task", "close", "1"]);
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &audit_env);
     assert!(blocked.contains("Closed: no"));
     assert!(blocked.contains("Audited acceptance still required:"));
     assert!(blocked.contains("- audit"));
@@ -915,6 +1045,7 @@ fn task_close_rejects_stale_pass_artifact_after_task_state_changes() {
     let repo_root = unique_temp_dir("close-stale-audit");
     init_started_task(&repo_root, "1");
     write_secret(&repo_root, "audit-secret\n");
+    let audit_env = audit_env(&repo_root);
     set_task_context_refs(&repo_root, "1", vec!["README.md"]);
     set_task_acceptance(
         &repo_root,
@@ -937,7 +1068,7 @@ fn task_close_rejects_stale_pass_artifact_after_task_state_changes() {
         )],
     );
 
-    run_ok(
+    run_ok_with_owned_env(
         &repo_root,
         &[
             "task",
@@ -949,6 +1080,7 @@ fn task_close_rejects_stale_pass_artifact_after_task_state_changes() {
             "--verdict",
             "pass",
         ],
+        &audit_env,
     );
 
     let audited_change_id = task_change_id(&repo_root, "1");
@@ -963,11 +1095,131 @@ fn task_close_rejects_stale_pass_artifact_after_task_state_changes() {
     jj.insert("change_id".to_string(), Value::String(changed_change_id));
     write_task_file(&repo_root, "1", &task);
 
-    let blocked = run_err(&repo_root, &["task", "close", "1"]);
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &audit_env);
     assert!(blocked.contains("Closed: no"));
     assert!(blocked.contains("Audited acceptance still required:"));
     assert!(blocked.contains("- audit"));
     assert_ne!(task_status(&repo_root, "1"), "closed");
+}
+
+#[test]
+fn task_close_rejects_pass_artifact_after_audit_contract_drift() {
+    let repo_root = unique_temp_dir("close-audit-contract-drift");
+    init_started_task(&repo_root, "1");
+    write_secret(&repo_root, "audit-secret\n");
+    let audit_env = audit_env(&repo_root);
+    set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("audit".to_string())),
+                ("type".to_string(), Value::String("audited".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("audited signoff".to_string()),
+                ),
+                (
+                    "auditor_profile".to_string(),
+                    Value::String("spark-auditor".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    run_ok_with_owned_env(
+        &repo_root,
+        &[
+            "task",
+            "audit",
+            "1",
+            "audit",
+            "--summary",
+            "looks good",
+            "--verdict",
+            "pass",
+        ],
+        &audit_env,
+    );
+
+    let mut task = task_file(&repo_root, "1");
+    let root = task
+        .as_table_mut()
+        .expect("task root should be a TOML table");
+    root.insert(
+        "description".to_string(),
+        Value::String("materially changed task contract".to_string()),
+    );
+    write_task_file(&repo_root, "1", &task);
+
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &audit_env);
+    assert!(blocked.contains("Closed: no"));
+    assert!(blocked.contains("Audited acceptance still required:"));
+    assert!(blocked.contains("- audit"));
+    assert_ne!(task_status(&repo_root, "1"), "closed");
+}
+
+#[test]
+fn task_audit_fail_writes_separate_feedback_archive() {
+    let repo_root = unique_temp_dir("audit-fail-feedback");
+    init_started_task(&repo_root, "1");
+    write_secret(&repo_root, "audit-secret\n");
+    let audit_env = audit_env(&repo_root);
+    set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_guidance_and_planned_work(
+        &repo_root,
+        "1",
+        vec!["capture failure reasons cleanly"],
+        vec!["add regression coverage"],
+    );
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("audit".to_string())),
+                ("type".to_string(), Value::String("audited".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("audited signoff".to_string()),
+                ),
+                (
+                    "auditor_profile".to_string(),
+                    Value::String("spark-auditor".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    let output = combined_output(&run_ok_with_owned_env(
+        &repo_root,
+        &[
+            "task",
+            "audit",
+            "1",
+            "audit",
+            "--summary",
+            "missing regression test coverage",
+            "--verdict",
+            "fail",
+        ],
+        &audit_env,
+    ));
+    assert!(output.contains("Verdict: fail"));
+    assert!(output.contains("Reviewer summary:"));
+    assert!(output.contains("- missing regression test coverage"));
+    assert!(!audit_artifact_path(&repo_root, "1", "audit").exists());
+
+    let failure_dir = audit_failure_dir(&repo_root, "1", "audit");
+    let entries = fs::read_dir(&failure_dir)
+        .unwrap_or_else(|err| panic!("failed to read failure dir {}: {err}", failure_dir.display()))
+        .collect::<Vec<_>>();
+    assert_eq!(entries.len(), 1);
 }
 
 #[test]

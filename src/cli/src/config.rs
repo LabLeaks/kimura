@@ -20,7 +20,6 @@ struct TasksConfig {
 struct AuditorsConfig {
     default_profile: String,
     artifact_directory: String,
-    secret_path: String,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -182,11 +181,6 @@ pub fn load_repo_config(repo_root: &Path) -> Result<TjjConfig> {
         } else {
             parsed.auditors.artifact_directory
         },
-        secret_path: if parsed.auditors.secret_path.is_empty() {
-            ".tjj-secret".to_string()
-        } else {
-            parsed.auditors.secret_path
-        },
     })
 }
 
@@ -309,7 +303,6 @@ default_template = ".tjj/templates/default.toml"
 [auditors]
 default_profile = "spark-auditor"
 artifact_directory = ".tjj/audits"
-secret_path = ".tjj-secret"
 
 [defaults]
 canonical_refs = []

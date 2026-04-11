@@ -15,7 +15,6 @@ pub struct TjjConfig {
     pub canonical_refs: Vec<String>,
     pub default_auditor_profile: String,
     pub artifact_directory: String,
-    pub secret_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -150,9 +149,19 @@ pub struct CancelResult {
 #[derive(Debug, Clone)]
 pub struct AuditResult {
     pub task_id: String,
+    pub task_title: String,
+    pub task_status: String,
     pub acceptance_id: String,
+    pub acceptance_description: String,
     pub verdict: String,
     pub auditor_profile: String,
+    pub jj_change_id: String,
+    pub git_commit: String,
+    pub reviewed_refs: Vec<String>,
+    pub context_guidance: Vec<String>,
+    pub planned_work: Vec<String>,
+    pub summary: String,
+    pub created_at: String,
     pub artifact_path: PathBuf,
 }
 

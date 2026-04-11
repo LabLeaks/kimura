@@ -78,7 +78,7 @@ Proposed location:
 
 Identity model:
 - task ids are plain auto-increment integers
-- titles are mutable display text, not identity
+- titles are part of the immutable task contract, not identity
 - task files should not encode mutable human labels into the canonical task path
 
 The task is the primary execution object.

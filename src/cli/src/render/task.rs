@@ -291,14 +291,67 @@ pub fn render_close_result(result: &CloseResult) -> String {
 }
 
 pub fn render_audit_result(result: &AuditResult) -> String {
-    [
+    let mut lines = vec![
         format!("Task audit result: {}", result.task_id),
+        format!("Task: {} {}", result.task_id, result.task_title),
+        format!("Task status: {}", result.task_status),
         format!("Acceptance: {}", result.acceptance_id),
+        format!(
+            "Acceptance description: {}",
+            if result.acceptance_description.is_empty() {
+                "(none)"
+            } else {
+                &result.acceptance_description
+            }
+        ),
         format!("Verdict: {}", result.verdict),
         format!("Auditor profile: {}", result.auditor_profile),
-        format!("Artifact: {}", result.artifact_path.display()),
-    ]
-    .join("\n")
+        format!("JJ change: {}", result.jj_change_id),
+        format!(
+            "Git commit: {}",
+            if result.git_commit.is_empty() {
+                "(none)"
+            } else {
+                &result.git_commit
+            }
+        ),
+        format!("Created at: {}", result.created_at),
+        "Reviewed refs:".to_string(),
+    ];
+    if result.reviewed_refs.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &result.reviewed_refs {
+            lines.push(format!("- {item}"));
+        }
+    }
+    lines.push("Context guidance:".to_string());
+    if result.context_guidance.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &result.context_guidance {
+            lines.push(format!("- {item}"));
+        }
+    }
+    lines.push("Planned work:".to_string());
+    if result.planned_work.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &result.planned_work {
+            lines.push(format!("- {item}"));
+        }
+    }
+    lines.push("Reviewer summary:".to_string());
+    lines.push(format!(
+        "- {}",
+        if result.summary.is_empty() {
+            "(none)"
+        } else {
+            &result.summary
+        }
+    ));
+    lines.push(format!("Artifact: {}", result.artifact_path.display()));
+    lines.join("\n")
 }
 
 pub fn render_cancel_result(result: &CancelResult) -> String {

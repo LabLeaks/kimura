@@ -75,10 +75,10 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
   - intent
   - planned work
   - contextual refs/guidance
-  - acceptance
+  - close contract
   - `jj` binding
 - Task ids are plain monotonic integers.
-- Titles are mutable display text, not identity.
+- Titles are part of the immutable task contract, not identity.
 - Slugs are not part of canonical task identity or task file paths.
 - Creating a task inside a workspace with an active task should infer that active task as the parent unless explicitly overridden.
 - Task decomposition is a graph and can nest indefinitely.

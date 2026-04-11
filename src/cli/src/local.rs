@@ -107,6 +107,17 @@ fn active_task_for_workspace(repo_root: &Path, workspace_name: &str) -> Result<S
     Ok(active_task_id)
 }
 
+fn ensure_task_open_for_local_execution(repo_root: &Path, task_id: &str) -> Result<()> {
+    let task = load_task(repo_root, task_id)?;
+    if task.status == "closed" {
+        return Err(TaskStateError::TaskClosedForExecution {
+            task_id: task.id,
+        }
+        .into());
+    }
+    Ok(())
+}
+
 fn ensure_task_lease(
     repo_root: &Path,
     workspace_name: &str,
@@ -253,6 +264,7 @@ pub fn execute_do(
     description: Option<&str>,
 ) -> Result<DoCommandResult> {
     let active_task_id = active_task_for_workspace(repo_root, workspace_name)?;
+    ensure_task_open_for_local_execution(repo_root, &active_task_id)?;
     let local = inspect_local_state(repo_root, workspace_name)?;
 
     match local.state {
@@ -378,6 +390,7 @@ pub fn execute_try(
     description: &str,
 ) -> Result<TryCommandResult> {
     let active_task_id = active_task_for_workspace(repo_root, workspace_name)?;
+    ensure_task_open_for_local_execution(repo_root, &active_task_id)?;
     let local = inspect_local_state(repo_root, workspace_name)?;
 
     match local.state {
