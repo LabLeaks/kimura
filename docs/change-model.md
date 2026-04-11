@@ -1,5 +1,10 @@
 # tjj Change Model
 
+This is supporting design detail for the local change layer.
+
+Canonical living product truth lives in:
+- `../_project/SPEC.md`
+
 ## Why this layer exists
 
 A task is too large to be the only execution primitive.

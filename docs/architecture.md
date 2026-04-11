@@ -1,5 +1,11 @@
 # tjj Design
 
+This is supporting design/reference material.
+
+Canonical living product truth lives in:
+- `../_project/PRODUCT.md`
+- `../_project/SPEC.md`
+
 ## Goal
 
 Build a reusable task/change workflow engine that makes contextually augmented, task-scoped execution explicit, auditable, and closeable.

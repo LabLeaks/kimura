@@ -1,5 +1,10 @@
 # tjj Hook Model
 
+This is supporting integration/reference material.
+
+Canonical living product truth lives in:
+- `../_project/SPEC.md`
+
 `jj` gives change/workspace structure, but it does not enforce:
 - active task presence
 - task-aware agent execution

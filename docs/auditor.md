@@ -1,5 +1,10 @@
 # tjj Auditor Model
 
+This is supporting design detail for the auditor flow.
+
+Canonical living product truth lives in:
+- `../_project/SPEC.md`
+
 Audited acceptance is only meaningful if normal execution agents cannot self-approve it.
 
 So the intended model is:

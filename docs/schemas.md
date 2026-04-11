@@ -1,5 +1,10 @@
 # tjj Schemas
 
+This is supporting schema/reference material.
+
+Canonical living product truth lives in:
+- `../_project/SPEC.md`
+
 Use:
 - TOML for human-authored repo config and task files
 - JSON for machine-produced signed audit artifacts

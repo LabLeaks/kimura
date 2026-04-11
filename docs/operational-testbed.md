@@ -1,5 +1,11 @@
 # tjj Operational Testbed
 
+This is supporting operational guidance.
+
+Canonical living product truth lives in:
+- `../_project/PRODUCT.md`
+- `../_project/SPEC.md`
+
 ## Purpose
 
 An adopter repo is not the right place to discover basic `tjj` operational mistakes for the first
