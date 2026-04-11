@@ -4,8 +4,8 @@
 
 This audit reviews the task command family against the now-explicit dependency model:
 - parent/child links are dependency links
-- a parent cannot close while descendants remain open
-- descendants roll up into the parent before the parent rolls up further
+- a parent cannot be accepted while descendants remain live
+- descendants must be accepted and rolled up into the parent before the parent rolls up further
 
 The goal is to identify which parts of the current task command surface already honor that model and which parts still need policy decisions or fixes.
 
@@ -16,7 +16,7 @@ The goal is to identify which parts of the current task command surface already 
 - `task status`
 - `task show`
 - `task cancel`
-- `task close`
+- `task accept`
 
 ## Current State
 
@@ -49,19 +49,20 @@ Assessment:
 
 Current behavior:
 - both surfaces show parent/dependency fields when present
-- neither surface yet reports descendant state, rollup readiness, or graph-health summaries
+- both now surface live subtasks
+- both now surface rolled-up descendants separately from live subtasks
 
 Assessment:
-- minimally acceptable
-- likely insufficient once rollup becomes first-class
+- aligned with the current task/rollup model
+- good enough for the current slice
 
 Remaining gap:
-- the user cannot yet easily see whether a parent is blocked on open descendants without manually inspecting child tasks
+- there is still room for clearer rollup-readiness or graph-health summaries if those become necessary in practice
 
-### `task close`
+### `task accept`
 
 Current behavior:
-- now refuses closure while descendant tasks remain open
+- now refuses acceptance while live descendant tasks remain
 - current implementation walks descendant links recursively through `parent_task`
 
 Assessment:
@@ -86,14 +87,16 @@ This command family is partially aligned with the dependency model.
 What is already in good enough shape:
 - `task create` parent inference
 - `task start` task-first home behavior
-- `task close` descendant-close enforcement
+- `task accept` descendant-live enforcement
 - `task cancel` recursive descendant handling
+- `task status` / `task show` split live subtasks from rolled-up descendants
 
 What still needs explicit follow-on work:
-- descendant visibility in `task status` / `task show`
+- none in the basic dependency contract
+- future improvements here are now about richer summaries rather than missing core visibility
 
 ## Recommended Next Work
 
-1. Keep `task close` descendant enforcement covered in the Rust harness.
+1. Keep `task accept` descendant enforcement covered in the Rust harness.
 2. Keep recursive descendant-aware `task cancel` covered in the Rust harness.
-3. After rollup is implemented, revisit `task status` / `task show` so they surface graph/rollup readiness more directly.
+3. If operator feedback warrants it, add explicit rollup-readiness summaries on top of the current live-vs-rolled-up descendant split.

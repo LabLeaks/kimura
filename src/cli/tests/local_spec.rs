@@ -671,7 +671,7 @@ impl WatchGuard {
     }
 
     fn status(&self) -> String {
-        run_ok(&self.repo_root, &["watch", "status"])
+        combined_output(&run_cli(&self.repo_root, &["watch", "status"]))
     }
 }
 
@@ -2041,6 +2041,7 @@ fn watcher_restores_unauthorized_protected_changes_and_records_restore() {
     assert_eq!(read_file(&repo_root, "notes.txt"), "unprotected\n");
 
     let status = watch.status();
+    assert!(status.contains("Watcher running: yes"));
     assert!(status.contains("Protected writes authorized: no"));
     assert!(status.contains("Last restore paths: protected.txt"));
 
@@ -2074,6 +2075,7 @@ fn watcher_allows_protected_changes_with_matching_task_lease() {
     assert_eq!(read_file(&repo_root, "protected.txt"), "authorized\n");
 
     let status = watch.status();
+    assert!(status.contains("Watcher running: yes"));
     assert!(status.contains("Protected writes authorized: yes"));
     assert!(status.contains("Lease task: 1"));
     assert!(!status.contains("Last restore paths: protected.txt"));
@@ -2102,6 +2104,7 @@ fn watcher_denies_protected_changes_when_lease_task_mismatches_active_task() {
     assert_eq!(read_file(&repo_root, "protected.txt"), "base\n");
 
     let status = watch.status();
+    assert!(status.contains("Watcher running: yes"));
     assert!(status.contains("Active task: 2"));
     assert!(status.contains("Protected writes authorized: no"));
     assert!(status.contains("Lease task: 1"));
@@ -2134,9 +2137,29 @@ fn watcher_applies_session_additions_and_ignores() {
     assert_eq!(read_file(&repo_root, "ignored.txt"), "keep me\n");
 
     let status = watch.status();
+    assert!(status.contains("Watcher running: yes"));
     assert!(status.contains("Session additions: added.txt"));
     assert!(status.contains("Session ignores: ignored.txt"));
     assert!(status.contains("Last restore paths: added.txt"));
+}
+
+#[test]
+fn watch_scope_commands_use_explicit_scope_rendering() {
+    let repo_root = unique_temp_dir("watch-scope-rendering");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+
+    let add_output = run_ok(&repo_root, &["watch", "add", "protected.txt"]);
+    assert!(add_output.contains("Updated protected watch scopes."));
+    assert!(add_output.contains("Protected watch scopes:"));
+    assert!(add_output.contains("- protected.txt"));
+
+    let list_output = run_ok(&repo_root, &["watch", "list"]);
+    assert!(list_output.contains("Protected watch scopes:"));
+    assert!(list_output.contains("- protected.txt"));
+
+    let remove_output = run_ok(&repo_root, &["watch", "remove", "protected.txt"]);
+    assert!(remove_output.contains("Updated protected watch scopes."));
+    assert!(remove_output.contains("Protected watch scopes:"));
 }
 
 #[test]
@@ -2147,7 +2170,12 @@ fn watcher_fails_closed_when_tjj_state_directory_is_deleted() {
     establish_jj_baseline(&repo_root, &["protected.txt"]);
 
     run_ok(&repo_root, &["watch", "add", "protected.txt"]);
-    let _watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
+    let watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
+    wait_until(
+        "watcher to report running before .tjj deletion",
+        Duration::from_secs(5),
+        || watch.status().contains("Watcher running: yes"),
+    );
 
     fs::remove_dir_all(repo_root.join(".tjj")).expect("failed to remove .tjj");
     write_file(&repo_root, "protected.txt", "unauthorized after delete\n");

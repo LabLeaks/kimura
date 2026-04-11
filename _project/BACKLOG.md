@@ -107,6 +107,7 @@ For every backlog item:
    - Current audit note:
      - `task status` / `task show` are now aligned on acceptance-language and split live subtasks from rolled-up descendants
      - rolled-up descendant provenance is now explicit in task views instead of disappearing into the archive layer
+     - watch command-family audit now lives in `_project/research/watch-command-audit.md`
 
 7. Extend the spec harness.
    - Keep `scripts/smoke_cli.sh` green.
