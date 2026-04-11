@@ -35,7 +35,8 @@ This is the canonical `tjj` punchlist.
    - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
    - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Reduce dependence on shell-only substring assertions.
-   - Cover command results, exit codes, and file/runtime side effects from Rust tests.
+   - Build toward a full spec harness, not just a regression smoke layer.
+   - Cover command results, exit codes, file/runtime side effects, and spec-level invariants from Rust tests.
 
 5. Polish the visible CLI contract.
    - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.

@@ -14,6 +14,7 @@ use crate::vcs::{
     jj_new_change, jj_restore_from_revision,
 };
 use crate::workspace::{read_workspace_task_id, workspace_state_path};
+use crate::task::sync_task_jj_binding;
 
 fn now_rfc3339() -> String {
     Utc::now().to_rfc3339()
@@ -151,6 +152,7 @@ pub fn start_do_state(
         try_origin_commit_id: String::new(),
     };
     write_local_state(&state_path, &state)?;
+    sync_task_jj_binding(repo_root, workspace_name, task_id)?;
     inspect_local_state(repo_root, workspace_name)
 }
 
@@ -172,6 +174,7 @@ pub fn start_try_state(
         try_origin_commit_id: origin_commit_id.to_string(),
     };
     write_local_state(&state_path, &state)?;
+    sync_task_jj_binding(repo_root, workspace_name, task_id)?;
     inspect_local_state(repo_root, workspace_name)
 }
 

@@ -14,7 +14,7 @@ use crate::model::{
     TjjConfig,
 };
 use crate::template::{default_template_path, resolve_template_ref};
-use crate::vcs::current_jj_change_id;
+use crate::vcs::{current_jj_change_id, current_jj_change_id_in};
 use crate::workspace::{
     read_workspace_task_id, workspace_state_path, write_workspace_task_id,
 };
@@ -236,6 +236,19 @@ pub fn start_task(
     task.jj.change_id = current_jj_change_id()?;
     write_task_file(&task)?;
     write_workspace_task_id(&workspace_state_path(repo_root, workspace_name), task_id)?;
+    Ok(task)
+}
+
+pub fn sync_task_jj_binding(
+    repo_root: &Path,
+    workspace_name: &str,
+    task_id: &str,
+) -> Result<TaskFile> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    task.jj.workspace = workspace_name.to_string();
+    task.jj.change_id = current_jj_change_id_in(repo_root)?;
+    write_task_file(&task)?;
     Ok(task)
 }
 
