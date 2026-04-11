@@ -35,6 +35,11 @@ For every backlog item:
    - Decision frame: `_project/prds/bookmark-publication-workflow.md`
    - Follow-on cleanup:
      - remove or de-emphasize bookmark-specific schema/config fields unless a concrete local-only use case appears
+   - Parking lot:
+     - the closest acceptable future surface would be a local graph-hygiene command over a selected task set
+     - example shape: `tjj publish --tasks 1,2,3,4`
+     - if it ever exists, it must stop at local graph preparation and optional local bookmark assignment
+     - actual remote push/fetch/remotes must still remain outside `tjj`
 
 4. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
    - Keep command parsing thin.

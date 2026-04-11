@@ -98,3 +98,18 @@ This slice should not:
 Recommended next cleanup:
 - remove or de-emphasize bookmark-specific config/schema fields unless a concrete local-only use case appears
 - keep the spec and mapping docs explicit that bookmarks are out-of-scope substrate
+
+## Parking Lot
+
+One narrow future-facing exception may still fit the boundary:
+
+- `tjj` could potentially help prepare a clean local publishable line from a selected set of tasks
+- example shape: `tjj publish --tasks 1,2,3,4`
+
+Strict boundary if that ever happens:
+- `tjj` would only manage local graph hygiene
+- `tjj` could potentially assemble/squash/merge selected task work into one clean local line
+- `tjj` could optionally assign a local bookmark as part of that local graph-prep step
+- actual remote push/fetch/remotes would still stay entirely in native `jj`/Git
+
+This is intentionally parked, not current scope.

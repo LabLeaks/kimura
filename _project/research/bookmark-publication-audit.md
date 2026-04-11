@@ -109,6 +109,10 @@ This gap is now resolved at the product-boundary level:
 2. Keep mapping/spec docs explicit that bookmarks remain out-of-scope substrate.
 3. Do not add a `tjj` publish or land command.
 
+Parking-lot exception worth remembering:
+- a future task-set graph-hygiene command could still fit if it only prepares a clean local line from selected tasks
+- that still must stop short of remote push/fetch concerns
+
 ## Bottom Line
 
 The current system does not yet have a real bookmark/publication workflow.
