@@ -14,7 +14,7 @@ time.
 So `tjj` needs a separate testbed repo for:
 - watcher enforcement rehearsal
 - stop-guard failure-path testing
-- auditor-path rehearsal
+- reviewer/signoff-path rehearsal
 - self-hosting and agent-flow experiments
 - destructive or noisy operational checks that should not run first against product work
 
@@ -33,7 +33,7 @@ Use it to:
 - activate the watcher first
 - verify off-task edits are actually reverted
 - verify task create/start/close behavior end to end
-- verify auditor invocation and artifact handling
+- verify review packet and signoff artifact handling
 - test rough edges in agent prompts, wrappers, and hook config
 
 ### 2. Adopter repo
@@ -59,7 +59,7 @@ That includes at least:
 - stop-guard success path
 - stop-guard failure path
 - task create/start/close path
-- audited close path when relevant
+- check/review/signoff close path when relevant
 - numeric task/try identity flow:
   - task file `.tjj/tasks/1.toml`
   - archived try metadata in task `1`'s `archived_tries` history
@@ -73,7 +73,7 @@ Keep it intentionally small:
 - sample `.tjj.toml`
 - sample tasks
 - sample watcher/bootstrap config
-- one or two deterministic commands for programmatic acceptance
+- one or two deterministic check commands
 
 It should be easy to reset, easy to diff, and safe to break.
 

@@ -21,11 +21,14 @@ pub enum TaskStateError {
     #[error("workspace task id set but task file missing: {task_id}")]
     WorkspaceTaskFileMissing { task_id: String },
 
-    #[error("acceptance item not found: {acceptance_id}")]
-    AcceptanceNotFound { acceptance_id: String },
+    #[error("review item not found: {review_id}")]
+    ReviewNotFound { review_id: String },
 
-    #[error("acceptance item is not audited: {acceptance_id}")]
-    AcceptanceNotAudited { acceptance_id: String },
+    #[error("item is not a review: {review_id}")]
+    ItemNotReview { review_id: String },
+
+    #[error("task contract mutated after creation: {task_id}")]
+    TaskContractMutated { task_id: String },
 
     #[error("task {task_id} has open descendant tasks: {descendant_ids}")]
     OpenDescendants {

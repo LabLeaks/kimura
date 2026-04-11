@@ -45,6 +45,9 @@ trap cleanup EXIT
 
 log "using temp repo ${TMP_ROOT}"
 cd "${TMP_ROOT}"
+export XDG_STATE_HOME="${TMP_ROOT}/.tmp/xdg-state"
+mkdir -p "${XDG_STATE_HOME}/tjj"
+printf 'smoke-signoff-secret\n' > "${XDG_STATE_HOME}/tjj/signoff-secret"
 
 help_output="$(run_cli --help 2>&1)"
 assert_contains "${help_output}" "Usage: tjj <COMMAND>"
@@ -117,6 +120,58 @@ assert_contains "${second_task_output}" "Created task 2: second smoke task"
 cancel_output="$(run_cli task cancel 2 --no-archive 2>&1)"
 assert_contains "${cancel_output}" "Task cancel result: 2"
 assert_contains "${cancel_output}" "Deleted: yes"
+
+log "verifying check review and signoff flows"
+cat > .tjj/templates/review-contract.toml <<'EOF'
+description = "reviewed smoke contract"
+planned_work = ["ship a reviewed change"]
+
+[context]
+refs = ["README.md"]
+guidance = ["confirm smoke review packet content"]
+
+[[acceptance]]
+id = "check"
+type = "check"
+description = "smoke check"
+command = "printf smoke-check"
+
+[[acceptance]]
+id = "review"
+type = "review"
+description = "smoke review"
+reviewer_profile = "spark-reviewer"
+EOF
+
+third_task_output="$(run_cli task create --template review-contract reviewed smoke task --no-parent 2>&1)"
+assert_contains "${third_task_output}" "Created task 3: reviewed smoke task"
+
+third_start_output="$(run_cli task start 3 2>&1)"
+assert_contains "${third_start_output}" "Started task 3 in workspace"
+
+check_output="$(run_cli task check 3 2>&1)"
+assert_contains "${check_output}" "Task check result: 3"
+assert_contains "${check_output}" "- passed: check"
+
+blocked_close_output="$(run_cli task close 3 2>&1 || true)"
+assert_contains "${blocked_close_output}" "Closed: no"
+assert_contains "${blocked_close_output}" "Missing reviews:"
+assert_contains "${blocked_close_output}" "- review"
+assert_contains "${blocked_close_output}" "Task review packet: 3"
+
+review_output="$(run_cli task review 3 review 2>&1)"
+assert_contains "${review_output}" "Task review packet: 3"
+assert_contains "${review_output}" "Review: review"
+assert_contains "${review_output}" "Reviewed refs:"
+
+signoff_output="$(run_cli task signoff 3 review --summary 'smoke signoff ok' 2>&1)"
+assert_contains "${signoff_output}" "Task signoff result: 3"
+assert_contains "${signoff_output}" "Verdict: pass"
+assert_contains "${signoff_output}" "Artifact: "
+
+close_reviewed_output="$(run_cli task close 3 --note 'reviewed close' 2>&1)"
+assert_contains "${close_reviewed_output}" "Closed: yes"
+assert_contains "${close_reviewed_output}" "- passed: check"
 
 log "verifying watch flows"
 printf 'base watched\n' > watched.txt

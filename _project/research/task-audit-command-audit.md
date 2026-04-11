@@ -1,8 +1,8 @@
 # Task Audit Command Audit
 
 Legacy filename note:
-- product terminology is moving toward `task review`
-- this note still documents the currently implemented `task audit` surface and its trust mechanics
+- product terminology and implementation have moved to `task review` / `task signoff`
+- this note is now historical context from the pre-rename audit pass, not canonical current command documentation
 
 ## Purpose
 

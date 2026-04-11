@@ -15,7 +15,8 @@ That made the user-facing model too vague and too bureaucratic.
 
 The clearer product model is:
 - `task check` for non-closing programmatic evaluation
-- `task review` for human or agent review with signed signoff
+- `task review` for human or agent review packet generation/evaluation
+- `task signoff` for the privileged signing step
 - `task close` as adjudication only
 
 This PRD also closes the main tamper hole:
@@ -67,23 +68,30 @@ Decision:
 
 Meaning:
 - it evaluates a specific review requirement against the current task state
-- on pass, it emits a signed review artifact bound to that exact state
-- on fail, it emits a separate persisted failure artifact with reviewer reasoning
+- it renders the canonical review packet for human or agent consumption
+- it does not sign
 
-Review modes:
-- noninteractive review may be run by an authorized agent path
-- human review may require a human reviewer to read and decide
+### 3a. `task signoff` is the privileged signing surface
+
+Decision:
+- `task signoff` is the only command that emits a signed review artifact
+
+Meaning:
+- it runs only in the privileged signer path
+- a normal coding/execution agent must not be able to invoke it
+- a normal coding/execution agent must not be able to read the signing secret and forge the signature programmatically
+- it may record pass/fail with reviewer reasoning against the current review packet/state
 
 ### 4. `task close` is adjudication only
 
 Decision:
-- `task close` is adjudication, but it may orchestrate checks and noninteractive reviews
+- `task close` is adjudication only
 
 Meaning:
 - it verifies that all required checks and reviews are satisfied
 - it may run required checks directly
-- it may run required noninteractive reviews directly through the privileged review path
-- if a required review is human, `task close` should stop and render the review packet rather than pretending the task is closable
+- it never signs on its own
+- if a required review is still missing, it should render or point to the canonical review packet rather than pretending the task is closable
 
 ### 5. Cancel-and-recreate replaces amendment flow
 
@@ -120,7 +128,8 @@ The resulting contract is:
 
 - tasks may require checks, reviews, both, or neither
 - `task check` is the programmatic preflight surface
-- `task review` is the signed human/agent review surface
+- `task review` is the human/agent review packet surface
+- `task signoff` is the privileged signing surface
 - `task close` verifies the declared close contract and closes only when it is satisfied
 - the task contract is immutable after creation
 - if the task contract is wrong, create a new task and cancel the old one
@@ -132,6 +141,8 @@ The resulting contract is:
 This slice should not:
 - let normal execution agents rewrite task contracts in place
 - collapse review into close
+- let normal execution agents invoke the signing step
+- let normal execution agents read the signing secret
 - make `task check` itself a closing command
 - store signing secrets in repo-local state
 
@@ -139,6 +150,6 @@ This slice should not:
 
 1. Update `_project/SPEC.md` terminology from acceptance/audit toward check/review.
 2. Define the minimum durable immutable-task-contract digest shape for enforcement.
-3. Rename the CLI surface from `task audit` to `task review`.
+3. Keep the CLI surface on `task review` plus `task signoff`; do not reintroduce `task audit`.
 4. Add a first-class `task check` command instead of leaving it deferred.
 5. Align cancel behavior with subtree archive/delete semantics.

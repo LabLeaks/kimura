@@ -1,4 +1,15 @@
-use crate::model::{AuditResult, CancelResult, CloseResult, TaskFile};
+use crate::model::{CancelResult, CheckResult, CloseResult, ReviewPacket, SignoffResult, TaskFile};
+
+fn render_descendants(lines: &mut Vec<String>, descendants: &[TaskFile]) {
+    lines.push("Subtasks:".to_string());
+    if descendants.is_empty() {
+        lines.push("- (none)".to_string());
+        return;
+    }
+    for task in descendants {
+        lines.push(format!("- {} {} ({})", task.id, task.title, task.status));
+    }
+}
 
 pub fn render_execution_brief(task: &TaskFile) -> String {
     let mut lines = vec![
@@ -48,7 +59,7 @@ pub fn render_execution_brief(task: &TaskFile) -> String {
             lines.push(format!("- {item}"));
         }
     }
-    lines.push("Acceptance:".to_string());
+    lines.push("Close contract:".to_string());
     if task.acceptance.is_empty() {
         lines.push("- (none)".to_string());
     } else {
@@ -56,19 +67,19 @@ pub fn render_execution_brief(task: &TaskFile) -> String {
             let mut detail = String::new();
             if !item.command.is_empty() {
                 detail = format!(" command={}", item.command);
-            } else if !item.auditor_profile.is_empty() {
-                detail = format!(" auditor={}", item.auditor_profile);
+            } else if !item.reviewer_profile.is_empty() {
+                detail = format!(" reviewer={}", item.reviewer_profile);
             }
             lines.push(format!(
                 "- [{}] {}: {}{} status={}",
-                item.item_type, item.id, item.description, detail, item.status
+                item.kind(), item.id, item.description, detail, item.status
             ));
         }
     }
     lines.join("\n")
 }
 
-pub fn render_task_status(task: &TaskFile) -> String {
+pub fn render_task_status(task: &TaskFile, descendants: &[TaskFile]) -> String {
     let mut passed = 0usize;
     let mut pending = 0usize;
     let mut failed = 0usize;
@@ -113,28 +124,30 @@ pub fn render_task_status(task: &TaskFile) -> String {
     lines.push(format!("Archived tries: {}", task.archived_tries.len()));
 
     lines.extend([
-        "Acceptance summary:".to_string(),
+        "Close contract summary:".to_string(),
         format!("- passed: {passed}"),
         format!("- pending: {pending}"),
         format!("- failed: {failed}"),
     ]);
 
     if pending > 0 || failed > 0 {
-        lines.push("Open acceptance items:".to_string());
+        lines.push("Open close-contract items:".to_string());
         for item in &task.acceptance {
             if item.status != "passed" {
                 lines.push(format!(
                     "- [{}] {}: {} ({})",
-                    item.item_type, item.id, item.description, item.status
+                    item.kind(), item.id, item.description, item.status
                 ));
             }
         }
     }
 
+    render_descendants(&mut lines, descendants);
+
     lines.join("\n")
 }
 
-pub fn render_task_show(task: &TaskFile) -> String {
+pub fn render_task_show(task: &TaskFile, descendants: &[TaskFile]) -> String {
     let mut lines = vec![
         format!("Task: {} {}", task.id, task.title),
         format!("Status: {}", task.status),
@@ -237,7 +250,7 @@ pub fn render_task_show(task: &TaskFile) -> String {
         ));
     }
 
-    lines.push("Acceptance:".to_string());
+    lines.push("Close contract:".to_string());
     if task.acceptance.is_empty() {
         lines.push("- (none)".to_string());
     } else {
@@ -245,16 +258,33 @@ pub fn render_task_show(task: &TaskFile) -> String {
             let mut detail = String::new();
             if !item.command.is_empty() {
                 detail = format!(" command={}", item.command);
-            } else if !item.auditor_profile.is_empty() {
-                detail = format!(" auditor={}", item.auditor_profile);
+            } else if !item.reviewer_profile.is_empty() {
+                detail = format!(" reviewer={}", item.reviewer_profile);
             }
             lines.push(format!(
                 "- [{}] {}: {}{} status={}",
-                item.item_type, item.id, item.description, detail, item.status
+                item.kind(), item.id, item.description, detail, item.status
             ));
         }
     }
 
+    render_descendants(&mut lines, descendants);
+
+    lines.join("\n")
+}
+
+pub fn render_check_result(result: &CheckResult) -> String {
+    let mut lines = vec![format!("Task check result: {}", result.task_id), "Checks:".to_string()];
+    if result.passed_checks.is_empty() && result.failed_checks.is_empty() {
+        lines.push("- none".to_string());
+    } else {
+        for id in &result.passed_checks {
+            lines.push(format!("- passed: {id}"));
+        }
+        for id in &result.failed_checks {
+            lines.push(format!("- failed: {id}"));
+        }
+    }
     lines.join("\n")
 }
 
@@ -268,44 +298,51 @@ pub fn render_close_result(result: &CloseResult) -> String {
         lines.push(format!("Close note: {}", result.note));
     }
 
-    lines.push("Programmatic acceptance:".to_string());
-    if result.passed_programmatic.is_empty() && result.failed_programmatic.is_empty() {
+    lines.push("Checks:".to_string());
+    if result.passed_checks.is_empty() && result.failed_checks.is_empty() {
         lines.push("- none".to_string());
     } else {
-        for id in &result.passed_programmatic {
+        for id in &result.passed_checks {
             lines.push(format!("- passed: {id}"));
         }
-        for id in &result.failed_programmatic {
+        for id in &result.failed_checks {
             lines.push(format!("- failed: {id}"));
         }
     }
 
-    if !result.pending_audited.is_empty() {
-        lines.push("Audited acceptance still required:".to_string());
-        for id in &result.pending_audited {
+    if !result.pending_reviews.is_empty() {
+        lines.push("Missing reviews:".to_string());
+        for id in &result.pending_reviews {
             lines.push(format!("- {id}"));
+        }
+    }
+
+    if !result.review_packets.is_empty() {
+        lines.push("Review packets:".to_string());
+        for packet in &result.review_packets {
+            lines.push(String::new());
+            lines.push(render_review_packet(packet));
         }
     }
 
     lines.join("\n")
 }
 
-pub fn render_audit_result(result: &AuditResult) -> String {
+pub fn render_review_packet(result: &ReviewPacket) -> String {
     let mut lines = vec![
-        format!("Task audit result: {}", result.task_id),
+        format!("Task review packet: {}", result.task_id),
         format!("Task: {} {}", result.task_id, result.task_title),
         format!("Task status: {}", result.task_status),
-        format!("Acceptance: {}", result.acceptance_id),
+        format!("Review: {}", result.review_id),
         format!(
-            "Acceptance description: {}",
-            if result.acceptance_description.is_empty() {
+            "Review description: {}",
+            if result.review_description.is_empty() {
                 "(none)"
             } else {
-                &result.acceptance_description
+                &result.review_description
             }
         ),
-        format!("Verdict: {}", result.verdict),
-        format!("Auditor profile: {}", result.auditor_profile),
+        format!("Reviewer profile: {}", result.reviewer_profile),
         format!("JJ change: {}", result.jj_change_id),
         format!(
             "Git commit: {}",
@@ -315,7 +352,6 @@ pub fn render_audit_result(result: &AuditResult) -> String {
                 &result.git_commit
             }
         ),
-        format!("Created at: {}", result.created_at),
         "Reviewed refs:".to_string(),
     ];
     if result.reviewed_refs.is_empty() {
@@ -341,6 +377,29 @@ pub fn render_audit_result(result: &AuditResult) -> String {
             lines.push(format!("- {item}"));
         }
     }
+    lines.join("\n")
+}
+
+pub fn render_signoff_result(result: &SignoffResult) -> String {
+    let mut lines = render_review_packet(&ReviewPacket {
+        task_id: result.task_id.clone(),
+        task_title: result.task_title.clone(),
+        task_status: result.task_status.clone(),
+        review_id: result.review_id.clone(),
+        review_description: result.review_description.clone(),
+        reviewer_profile: result.reviewer_profile.clone(),
+        jj_change_id: result.jj_change_id.clone(),
+        git_commit: result.git_commit.clone(),
+        reviewed_refs: result.reviewed_refs.clone(),
+        context_guidance: result.context_guidance.clone(),
+        planned_work: result.planned_work.clone(),
+    })
+    .lines()
+    .map(str::to_string)
+    .collect::<Vec<_>>();
+    lines[0] = format!("Task signoff result: {}", result.task_id);
+    lines.push(format!("Verdict: {}", result.verdict));
+    lines.push(format!("Created at: {}", result.created_at));
     lines.push("Reviewer summary:".to_string());
     lines.push(format!(
         "- {}",

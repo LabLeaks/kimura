@@ -233,8 +233,9 @@ It must:
 - refuse new `do` / `try` execution once the task is closed
 
 Close orchestration rule:
-- if a required review is configured as noninteractive, `task close` may invoke that review path directly
-- if a required review is human, `task close` must stop and render the review packet for the human reviewer rather than silently bypassing the review gate
+- `task close` may run checks directly
+- `task close` must never sign on its own
+- if a required review is missing, `task close` should render or point to the canonical review packet and exit nonzero
 
 ### `tjj task check <task-id>`
 
@@ -252,14 +253,18 @@ Task review is the user-facing human/agent review entrypoint.
 It must:
 - evaluate the requested review requirement against the current task state
 - render a standard review packet
+- not close the task
+
+### `tjj task signoff <task-id> <review-id>`
+
+Task signoff is the privileged review-signing entrypoint.
+
+It must:
+- consume the reviewed current task state for the requested review requirement
 - on pass, emit a signed review artifact bound to that exact state
 - on fail, emit a separate persisted failure artifact with reviewer reasoning
 - not close the task
-
-Review-mode rule:
-- reviews may be human or noninteractive
-- noninteractive reviews may be run by an authorized agent path
-- human reviews require an actual human decision, even if `task close` prepares the packet
+- be unavailable to normal coding/execution agents
 
 ### `tjj rollup <task-id>...`
 
@@ -388,7 +393,7 @@ Intended trust model:
 - the signing secret lives in the per-user XDG `tjj` state root, not in repo-local state
 - normal execution agents cannot read it
 - only a dedicated review-signing path can read it
-- only that path emits signed audit artifacts
+- only that path emits signed review artifacts
 
 Split:
 - `tjj` owns review-artifact format, immutable-task-contract digest rules, signing contract, and verification logic
@@ -397,10 +402,14 @@ Split:
 Review entrypoint rule:
 - `task review` is the user-facing review entrypoint
 - it must be usable by both humans and agents
-- it evaluates the task at a specific current state and, on pass, signs that exact state
-- a signed review pass is not a bit flip; it is attestation over concrete task state
-- if the reviewed task state changes afterward, the pass artifact must no longer validate for close
+- it evaluates the task at a specific current state and renders the canonical review packet
+- a signed review pass is created only by the privileged `task signoff` path
 - the command should render a standard review packet that clearly shows the reviewed task, review item, current change, context refs, and reviewer summary
+
+Signoff rule:
+- `task signoff` is the only path that may emit a signed review artifact
+- a normal coding/execution agent must not be able to invoke `task signoff`
+- a normal coding/execution agent must not be able to read the signing secret and forge the signature programmatically
 
 Review verdict rule:
 - a pass artifact attests the exact reviewed task state and must verify at close
@@ -409,13 +418,12 @@ Review verdict rule:
   - a review-contract digest over the review-relevant task contract
 - a fail result must capture reviewer reasoning in a form that can feed future task execution
 - fail feedback should be eligible input to the next task/local context packet so the executor can refine the work
-- fail feedback must be stored as a separate persisted audit archive rather than silently mutating canonical task context
+- fail feedback must be stored as a separate persisted review archive rather than silently mutating canonical task context
 
 Close-contract rule:
 - the close contract is part of the immutable task contract
 - if the task contract changes in place, existing review signoff must not be treated as valid for close
 - replacement should happen by new-task creation plus old-task cancel, not by in-place amendment
-- required review entries must declare whether they are human or noninteractive so `task close` knows whether it may invoke them directly
 
 `tjj` must trust:
 - valid signed review pass artifacts
@@ -430,7 +438,7 @@ Close-contract rule:
 Versioned durable artifacts:
 - `.tjj/tasks/`
 - `.tjj/tasks/archive/`
-- `.tjj/audits/`
+- `.tjj/reviews/`
   - review pass artifacts
   - review failure archives
 
@@ -475,7 +483,4 @@ Rules:
 
 Known gaps relative to target spec:
 - retrieval packet inputs are not yet fully populated beyond the currently implemented anchors
-- `task close` verifies signed review artifacts but does not yet invoke the privileged review flow itself
-- `task check` / `task review` are not yet the implemented CLI surface names
-- immutable task-contract enforcement is not yet implemented
-- human-vs-noninteractive review mode is not yet modeled in task data or CLI behavior
+- signer-path separation still depends on external environment/policy, not on an intrinsic CLI identity boundary

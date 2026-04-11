@@ -3,16 +3,17 @@ use std::path::{Path, PathBuf};
 use std::collections::{BTreeSet, HashMap};
 
 use chrono::Utc;
+use sha2::{Digest, Sha256};
 use serde::{Deserialize, Serialize};
 
-use crate::acceptance::close_task as evaluate_task_close;
-use crate::audit::create_audit_artifact;
+use crate::acceptance::{check_task as evaluate_task_checks, close_task as evaluate_task_close};
+use crate::audit::{build_review_packet, create_signoff_artifact};
 use crate::error::{Result, TaskStateError, TjjError};
 use crate::lease::clear_lease_state;
 use crate::local::{clear_local_state, local_state_path};
 use crate::model::{
-    ArchivedTryState, AuditResult, CancelResult, CloseResult, CloseoutState, DoCheckpoint,
-    JjBinding, TaskContext, TaskFile, TryArchiveResult, TjjConfig,
+    ArchivedTryState, CancelResult, CheckResult, CloseResult, CloseoutState, DoCheckpoint,
+    JjBinding, ReviewPacket, SignoffResult, TaskContext, TaskFile, TryArchiveResult, TjjConfig,
 };
 use crate::template::{default_template_path, resolve_template_ref};
 use crate::vcs::{current_jj_change_id_in, jj_workspace_add};
@@ -87,6 +88,70 @@ fn bootstrap_next_task_id(tasks_dir: &Path) -> Result<usize> {
     Ok(active_highest.max(archived_highest) + 1)
 }
 
+fn task_contract_digest(task: &TaskFile) -> Result<String> {
+    let payload = serde_json::to_vec(&serde_json::json!({
+        "id": task.id,
+        "title": task.title,
+        "parent_task": task.parent_task,
+        "depends_on": task.depends_on,
+        "description": task.description,
+        "planned_work": task.planned_work,
+        "context_refs": task.context.refs,
+        "context_guidance": task.context.guidance,
+        "close_contract": task.acceptance.iter().map(|item| serde_json::json!({
+            "id": item.id,
+            "item_type": item.item_type,
+            "description": item.description,
+            "command": item.command,
+            "reviewer_profile": item.reviewer_profile,
+        })).collect::<Vec<_>>(),
+    }))
+    .map_err(|source| TjjError::JsonSerialize {
+        context: format!("task contract {}", task.id),
+        source,
+    })?;
+    Ok(hex::encode(Sha256::digest(payload)))
+}
+
+fn validate_task_contract_digest(task: &TaskFile) -> Result<()> {
+    if task.id.trim().is_empty() {
+        return Ok(());
+    }
+    if task.contract_digest.trim().is_empty() {
+        return Err(TaskStateError::TaskContractMutated {
+            task_id: task.id.clone(),
+        }
+        .into());
+    }
+    let computed = task_contract_digest(task)?;
+    if task.contract_digest != computed {
+        return Err(TaskStateError::TaskContractMutated {
+            task_id: task.id.clone(),
+        }
+        .into());
+    }
+    Ok(())
+}
+
+fn stamp_or_validate_task_contract_digest(task: &mut TaskFile) -> Result<()> {
+    if task.id.trim().is_empty() {
+        return Ok(());
+    }
+    if task.contract_digest.trim().is_empty() {
+        task.contract_digest = task_contract_digest(task)?;
+        return Ok(());
+    }
+    validate_task_contract_digest(task)
+}
+
+fn merge_unique_strings(target: &mut Vec<String>, source: &[String]) {
+    for item in source {
+        if !target.iter().any(|existing| existing == item) {
+            target.push(item.clone());
+        }
+    }
+}
+
 pub fn next_task_id(repo_root: &Path, tasks_dir: &Path) -> Result<String> {
     ensure_task_id_runtime_dir(repo_root)?;
     let state_path = task_id_state_path(repo_root);
@@ -132,6 +197,7 @@ pub fn create_task_file(
     TaskFile {
         path: task_path,
         id: task_id,
+        contract_digest: String::new(),
         title,
         status: "planned".to_string(),
         parent_task,
@@ -148,6 +214,11 @@ pub fn create_task_file(
         acceptance: Vec::new(),
         closeout: CloseoutState::default(),
     }
+}
+
+fn inherit_parent_context(task: &mut TaskFile, parent: &TaskFile) {
+    merge_unique_strings(&mut task.context.refs, &parent.context.refs);
+    merge_unique_strings(&mut task.context.guidance, &parent.context.guidance);
 }
 
 fn resolve_task_path(repo_root: &Path, task_id: &str) -> Result<PathBuf> {
@@ -279,6 +350,11 @@ pub fn create_task(
             let template = parse_task_file(&path)?;
             apply_template(&mut task, &template);
         }
+    }
+
+    if !request.parent_task.trim().is_empty() {
+        let parent = load_task(repo_root, &request.parent_task)?;
+        inherit_parent_context(&mut task, &parent);
     }
 
     write_task_file(&task)?;
@@ -444,6 +520,41 @@ fn load_live_tasks(tasks_dir: &Path) -> Result<Vec<TaskFile>> {
     Ok(tasks)
 }
 
+pub fn load_descendant_tasks(repo_root: &Path, task_id: &str) -> Result<Vec<TaskFile>> {
+    let config = crate::config::load_repo_config(repo_root)?;
+    let tasks_dir = repo_root.join(&config.tasks_directory);
+    let tasks = load_live_tasks(&tasks_dir)?;
+    let mut children_by_parent: HashMap<String, Vec<TaskFile>> = HashMap::new();
+    for task in tasks {
+        if !task.parent_task.is_empty() {
+            children_by_parent
+                .entry(task.parent_task.clone())
+                .or_default()
+                .push(task);
+        }
+    }
+    for children in children_by_parent.values_mut() {
+        children.sort_by(|left, right| left.id.cmp(&right.id));
+    }
+
+    fn collect(
+        parent_id: &str,
+        children_by_parent: &HashMap<String, Vec<TaskFile>>,
+        output: &mut Vec<TaskFile>,
+    ) {
+        if let Some(children) = children_by_parent.get(parent_id) {
+            for child in children {
+                output.push(child.clone());
+                collect(&child.id, children_by_parent, output);
+            }
+        }
+    }
+
+    let mut descendants = Vec::new();
+    collect(task_id, &children_by_parent, &mut descendants);
+    Ok(descendants)
+}
+
 fn task_is_open(task: &TaskFile) -> bool {
     task.status != "closed"
 }
@@ -517,13 +628,14 @@ fn cancel_single_task(
     tasks_dir: &Path,
     task_id: &str,
     no_archive: bool,
+    force_archive: bool,
 ) -> Result<CancelResult> {
     let task_path = resolve_task_path(repo_root, task_id)?;
     let mut task = parse_task_file(&task_path)?;
     let cleared_workspaces = clear_task_runtime_bindings(repo_root, &task.id)?;
 
     let has_history = task_has_execution_history(&task);
-    let deleted = no_archive || !has_history;
+    let deleted = no_archive || (!has_history && !force_archive);
     let archive_path = if deleted {
         delete_task_file(&task_path)?;
         None
@@ -565,6 +677,17 @@ pub fn close_existing_task(
     Ok(result)
 }
 
+pub fn check_existing_task(
+    repo_root: &Path,
+    task_id: &str,
+) -> Result<CheckResult> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    let result = evaluate_task_checks(&mut task)?;
+    write_task_file(&task)?;
+    Ok(result)
+}
+
 pub fn cancel_task(
     repo_root: &Path,
     config: &TjjConfig,
@@ -573,47 +696,83 @@ pub fn cancel_task(
 ) -> Result<CancelResult> {
     let tasks_dir = repo_root.join(&config.tasks_directory);
     let cascaded_task_ids = descendant_task_ids_postorder(&tasks_dir, task_id)?;
+    let mut descendant_archived = false;
     for descendant_id in &cascaded_task_ids {
-        cancel_single_task(repo_root, &tasks_dir, descendant_id, no_archive)?;
+        let descendant_result =
+            cancel_single_task(repo_root, &tasks_dir, descendant_id, no_archive, false)?;
+        descendant_archived |= descendant_result.archived;
     }
 
-    let mut result = cancel_single_task(repo_root, &tasks_dir, task_id, no_archive)?;
+    let mut result = cancel_single_task(
+        repo_root,
+        &tasks_dir,
+        task_id,
+        no_archive,
+        descendant_archived,
+    )?;
     result.cascaded_task_ids = cascaded_task_ids;
     Ok(result)
 }
 
-pub fn audit_task(
+pub fn review_task(
     repo_root: &Path,
-    config: &TjjConfig,
     task_id: &str,
-    acceptance_id: &str,
-    verdict: &str,
-    summary: &str,
-    auditor_profile: Option<&str>,
-) -> Result<AuditResult> {
+    review_id: &str,
+) -> Result<ReviewPacket> {
     let task = load_task(repo_root, task_id)?;
-    let acceptance = task
+    let review = task
         .acceptance
         .iter()
-        .find(|item| item.id == acceptance_id)
-        .ok_or_else(|| TaskStateError::AcceptanceNotFound {
-            acceptance_id: acceptance_id.to_string(),
+        .find(|item| item.id == review_id)
+        .ok_or_else(|| TaskStateError::ReviewNotFound {
+            review_id: review_id.to_string(),
         })?;
-    if acceptance.item_type != "audited" {
-        return Err(TaskStateError::AcceptanceNotAudited {
-            acceptance_id: acceptance_id.to_string(),
+    if !review.is_review() {
+        return Err(TaskStateError::ItemNotReview {
+            review_id: review_id.to_string(),
         }
         .into());
     }
 
-    create_audit_artifact(
+    build_review_packet(
+        repo_root,
+        &task,
+        review,
+    )
+}
+
+pub fn signoff_task(
+    repo_root: &Path,
+    config: &TjjConfig,
+    task_id: &str,
+    review_id: &str,
+    verdict: &str,
+    summary: &str,
+    reviewer_profile: Option<&str>,
+) -> Result<SignoffResult> {
+    let task = load_task(repo_root, task_id)?;
+    let review = task
+        .acceptance
+        .iter()
+        .find(|item| item.id == review_id)
+        .ok_or_else(|| TaskStateError::ReviewNotFound {
+            review_id: review_id.to_string(),
+        })?;
+    if !review.is_review() {
+        return Err(TaskStateError::ItemNotReview {
+            review_id: review_id.to_string(),
+        }
+        .into());
+    }
+
+    create_signoff_artifact(
         repo_root,
         config,
         &task,
-        acceptance,
+        review,
         verdict,
         summary,
-        auditor_profile,
+        reviewer_profile,
     )
 }
 
@@ -684,6 +843,7 @@ pub fn parse_task_file(path: &Path) -> Result<TaskFile> {
         source,
     })?;
     task.path = path.to_path_buf();
+    validate_task_contract_digest(&task)?;
     Ok(task)
 }
 
@@ -728,7 +888,9 @@ pub fn find_task_path_by_id(tasks_dir: &Path, task_id: &str) -> Result<PathBuf> 
 }
 
 pub fn write_task_file(task: &TaskFile) -> Result<()> {
-    let rendered = toml::to_string(task).map_err(|source| TjjError::TomlSerialize {
+    let mut task = task.clone();
+    stamp_or_validate_task_contract_digest(&mut task)?;
+    let rendered = toml::to_string(&task).map_err(|source| TjjError::TomlSerialize {
         context: format!("task file {}", task.path.display()),
         source,
     })?;

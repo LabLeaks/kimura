@@ -124,7 +124,7 @@ fn scaffold_repo(repo_root: &Path, repo_id: &str, options: &InitOptions) -> Resu
     let tjj_dir = repo_root.join(".tjj");
     let tasks_dir = tjj_dir.join("tasks");
     let templates_dir = tjj_dir.join("templates");
-    let audits_dir = tjj_dir.join("audits");
+    let reviews_dir = tjj_dir.join("reviews");
     let workspaces_dir = tjj_dir.join("workspaces");
 
     fs::create_dir_all(&tasks_dir).map_err(|source| TjjError::Io {
@@ -135,8 +135,8 @@ fn scaffold_repo(repo_root: &Path, repo_id: &str, options: &InitOptions) -> Resu
         context: format!("creating {}", templates_dir.display()),
         source,
     })?;
-    fs::create_dir_all(&audits_dir).map_err(|source| TjjError::Io {
-        context: format!("creating {}", audits_dir.display()),
+    fs::create_dir_all(&reviews_dir).map_err(|source| TjjError::Io {
+        context: format!("creating {}", reviews_dir.display()),
         source,
     })?;
     fs::create_dir_all(&workspaces_dir).map_err(|source| TjjError::Io {
@@ -151,7 +151,7 @@ fn scaffold_repo(repo_root: &Path, repo_id: &str, options: &InitOptions) -> Resu
     write_new_file(&tjj_dir.join("README.md"), TJJ_README)?;
     write_new_file(&tasks_dir.join(".gitkeep"), "")?;
     write_new_file(&templates_dir.join("default.toml"), DEFAULT_TEMPLATE)?;
-    write_new_file(&audits_dir.join(".gitkeep"), "")?;
+    write_new_file(&reviews_dir.join(".gitkeep"), "")?;
     write_new_file(&workspaces_dir.join(".gitkeep"), "")?;
 
     ensure_gitignore_entries(repo_root)?;
@@ -169,7 +169,7 @@ fn scaffold_repo(repo_root: &Path, repo_id: &str, options: &InitOptions) -> Resu
 }
 
 fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
-    let (protected_paths, ignored_paths, canonical_refs, require_audited_signoff) = match profile {
+    let (protected_paths, ignored_paths, canonical_refs) = match profile {
         InitProfile::Adopter => (
             Vec::<&str>::new(),
             vec![
@@ -181,7 +181,6 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
                 "test-results/",
             ],
             vec!["contracts/", "design/executable-reference/"],
-            true,
         ),
         InitProfile::Testbed => (
             Vec::<&str>::new(),
@@ -195,7 +194,6 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
                 "test-results/",
             ],
             vec![],
-            false,
         ),
     };
 
@@ -215,17 +213,6 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
         "template_directory = \".tjj/templates\"".to_string(),
         "default_template = \".tjj/templates/default.toml\"".to_string(),
         String::new(),
-        "[acceptance]".to_string(),
-        "require_programmatic_before_close = true".to_string(),
-        format!(
-            "require_audited_signoff_before_close = {}",
-            if require_audited_signoff {
-                "true"
-            } else {
-                "false"
-            }
-        ),
-        String::new(),
         "[enforcement]".to_string(),
         "protected_paths = [".to_string(),
     ];
@@ -240,9 +227,9 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
     lines.push("]".to_string());
     lines.extend([
         String::new(),
-        "[auditors]".to_string(),
-        "default_profile = \"spark-auditor\"".to_string(),
-        "artifact_directory = \".tjj/audits\"".to_string(),
+        "[reviewers]".to_string(),
+        "default_profile = \"spark-reviewer\"".to_string(),
+        "artifact_directory = \".tjj/reviews\"".to_string(),
         String::new(),
         "[defaults]".to_string(),
         "canonical_refs = [".to_string(),
@@ -390,7 +377,7 @@ fn infer_marketplace_display_name(repo_root: &Path) -> String {
     format!("{display} Local Plugins")
 }
 
-const TJJ_README: &str = "# .tjj\n\nVersioned repo artifacts:\n- tasks/\n- templates/\n- audits/\n\nRepo-local operational state:\n- workspaces/\n- runtime/\n\nUser-local sensitive state lives outside the repo under the XDG tjj state root.\n";
+const TJJ_README: &str = "# .tjj\n\nVersioned repo artifacts:\n- tasks/\n- templates/\n- reviews/\n\nRepo-local operational state:\n- workspaces/\n- runtime/\n\nUser-local sensitive state lives outside the repo under the XDG tjj state root.\n";
 
 const DEFAULT_TEMPLATE: &str = "# Default tjj task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, and jj binding are set at task creation time.\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
 
@@ -400,7 +387,7 @@ const REPO_PLUGINS_README: &str = "# Repo Plugins\n\nInstall or symlink the `tjj
 
 const CODEX_HOOKS_EXAMPLE: &str = "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"mise exec -- python3 ./plugins/tjj/scripts/stop_guard.py\"\n          }\n        ]\n      }\n    ]\n  }\n}\n";
 
-const TESTBED_REPO_README: &str = "# tjj-testbed\n\nLow-risk operational testbed for `tjj` and `tjj-codex`.\n\nUse this repo to rehearse:\n- live Codex hook activation\n- stop-guard success and failure paths\n- task create/start/close flows\n- audited close flows\n";
+const TESTBED_REPO_README: &str = "# tjj-testbed\n\nLow-risk operational testbed for `tjj` and `tjj-codex`.\n\nUse this repo to rehearse:\n- live Codex hook activation\n- stop-guard success and failure paths\n- task create/start/close flows\n- check/review/signoff close flows\n";
 
 const TESTBED_PROTECTED_README: &str = "# protected demo surface\n\nEditing this path outside an active `tjj` task should be reverted by the stop guard.\n";
 

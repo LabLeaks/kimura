@@ -1,41 +1,46 @@
 # tjj Review Signing Model
 
-This is supporting design detail for the review-signing flow.
-
-The filename is legacy. Canonical product terminology now prefers `review` over `audit`.
+This is supporting design detail for the review/signoff flow.
 
 Canonical living product truth lives in:
-- `../_project/SPEC.md`
+- [`../_project/SPEC.md`](../_project/SPEC.md)
 
-Audited acceptance is only meaningful if normal execution agents cannot self-approve it.
+The filename is legacy.
 
-So the intended model is:
+## Trust Boundary
+
+The intended model is:
 - the signing secret lives in the per-user XDG `tjj` state root
-- normal agents cannot read it
-- only a dedicated review-signing agent profile can read it
+- normal coding/execution agents cannot read it
+- only a dedicated privileged reviewer/signer path can read it
 - only that path can emit signed review artifacts
 
-Important trust boundary:
-- `tjj` should never accept the raw secret as approval input
-- `tjj` should only accept a valid signed review artifact with a passing verdict
-- secret access belongs to the auditor path only
+`tjj` must trust:
+- valid signed pass artifacts
 
-Signing split:
-- `tjj` owns the artifact format, canonical payload, signing contract, and verification logic
-- `tjj-codex` owns the Codex-specific path that is allowed to read the XDG-scoped signing secret and produce a valid artifact
+`tjj` must not trust:
+- raw secret input
+- chat output
+- memory of a prior review
 
-`tjj` can define:
-- the audit artifact format
-- the signing/verification flow
-- the requirement that audited acceptance must verify before close
-- the engine-side rule that close trusts artifacts, not chat output or memory
+## Command Split
 
-`tjj` cannot, by itself:
-- enforce Codex sandbox/file permissions
-- stop a misconfigured environment from exposing the signing secret to the wrong agent
+- `task review`
+  - prepares the canonical review packet
+  - usable by humans or agents
+  - does not sign
 
-So this security model depends on Codex configuration.
+- `task signoff`
+  - privileged signing step
+  - may emit pass or fail artifacts
+  - never closes the task
 
-In the intended split:
-- `tjj` defines and verifies the audit contract
-- `tjj-codex` runs the dedicated auditor agent and produces the signed artifact
+- `task close`
+  - may run checks
+  - verifies required signoffs
+  - never signs
+
+## Ownership Split
+
+- `tjj` owns artifact format, digest/signature verification, and close-time enforcement
+- `tjj-codex` owns the privileged reviewer/signer execution path in Codex environments

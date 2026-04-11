@@ -8,7 +8,7 @@ It is:
 - VCS-first rather than ticket-system-first
 - task-first rather than workspace-first
 - dependency-aware rather than flat-task-only
-- designed to make execution context, acceptance, and closure explicit
+- designed to make execution context, close contracts, and closure explicit
 
 It is not:
 - a generic issue tracker
@@ -37,11 +37,13 @@ That means:
 - child tasks inherit parent context unless deliberately isolated in a future explicit escape hatch
 - local edit intent is explicit through `do` / `try` / `done`
 - protected repo edits are watcher-enforced
-- closure follows declared acceptance, not memory
+- closure follows the declared close contract, not memory
 - required checks and reviews are enforceable when declared
-- review flow must be usable by both human reviewers and auditing agents
+- review flow must be usable by both human reviewers and privileged reviewer agents
 - failed reviews should produce reusable refinement feedback, not dead-end rejection
 - review signing secrets should live in user-local XDG state, not in repo-local files
+- review packet preparation and privileged signing are separate actions
+- ordinary coding agents must never be able to sign or forge review approval
 - if the task contract is wrong, replace it with a new task and cancel the old one instead of rewriting history
 
 ## Core Product Principles
@@ -98,15 +100,15 @@ Owns:
 - `jj` bindings
 - local workflow semantics
 - watcher enforcement
-- acceptance evaluation
-- audit artifact verification
-- human- and agent-usable audit entrypoints
+- check evaluation
+- review artifact verification
+- human- and agent-usable review entrypoints
 
 ### `tjj-codex`
 
 Owns:
 - Codex-native bootstrap/reminder behavior
-- privileged auditor execution path
+- privileged review-signing execution path
 - Codex-specific usage guidance
 
 ## Adoption Rule
@@ -116,7 +118,7 @@ Operationally risky workflow behavior should be proven in a dedicated testbed be
 That includes:
 - watcher enforcement
 - failure-path recovery
-- audited close behavior
+- check/review/signoff close behavior
 - self-hosting and agent-flow experiments
 
 ## Current Product Focus

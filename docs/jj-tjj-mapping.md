@@ -121,16 +121,16 @@ Rule:
 - `task cancel` is not just `jj abandon`
 - it is task adjudication plus cleanup around the underlying change/workspace state
 
-### Task close / acceptance / audit
+### Task close / checks / reviews
 
 `jj` owns:
 - at most the current change/commit facts referenced by the close flow
 
 `tjj` owns:
 - whether the task is closable
-- acceptance evaluation
-- audited signoff verification
-- audit artifact contract
+- check evaluation
+- review/signoff verification
+- review artifact contract
 
 Rule:
 - `task close` is not a VCS operation

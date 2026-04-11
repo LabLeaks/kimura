@@ -7,46 +7,46 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::{Result, TjjError};
-use crate::model::{AcceptanceItem, AuditResult, TaskFile, TjjConfig};
+use crate::model::{AcceptanceItem, ReviewPacket, SignoffResult, TaskFile, TjjConfig};
 use crate::vcs::{current_git_commit, current_jj_change_id};
 
 type HmacSha256 = Hmac<Sha256>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AuditArtifact {
+pub struct ReviewArtifact {
     pub version: u64,
     pub task_id: String,
-    pub acceptance_id: String,
-    pub auditor_profile: String,
+    pub review_id: String,
+    pub reviewer_profile: String,
     pub contract_digest: String,
-    pub target: AuditArtifactTarget,
+    pub target: ReviewArtifactTarget,
     pub reviewed_refs: Vec<String>,
     pub verdict: String,
     pub summary: String,
     pub created_at: String,
-    pub signature: AuditArtifactSignature,
+    pub signature: ReviewArtifactSignature,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AuditArtifactTarget {
+pub struct ReviewArtifactTarget {
     pub jj_change_id: String,
     pub git_commit: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AuditArtifactSignature {
+pub struct ReviewArtifactSignature {
     pub algorithm: String,
     pub value: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct SignableAuditArtifact<'a> {
+struct SignableReviewArtifact<'a> {
     version: u64,
     task_id: &'a str,
-    acceptance_id: &'a str,
-    auditor_profile: &'a str,
+    review_id: &'a str,
+    reviewer_profile: &'a str,
     contract_digest: &'a str,
-    target: &'a AuditArtifactTarget,
+    target: &'a ReviewArtifactTarget,
     reviewed_refs: &'a [String],
     verdict: &'a str,
     summary: &'a str,
@@ -54,48 +54,48 @@ struct SignableAuditArtifact<'a> {
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct AuditContract<'a> {
+struct ReviewContract<'a> {
     task_id: &'a str,
     title: &'a str,
     description: &'a str,
     planned_work: &'a [String],
     context_refs: &'a [String],
     context_guidance: &'a [String],
-    acceptance: AuditContractAcceptance<'a>,
+    review: ReviewContractItem<'a>,
 }
 
 #[derive(Debug, Clone, Serialize)]
-struct AuditContractAcceptance<'a> {
+struct ReviewContractItem<'a> {
     id: &'a str,
     item_type: &'a str,
     description: &'a str,
-    auditor_profile: &'a str,
+    reviewer_profile: &'a str,
 }
 
 fn artifact_path(
     repo_root: &Path,
     config: &TjjConfig,
     task_id: &str,
-    acceptance_id: &str,
+    review_id: &str,
 ) -> PathBuf {
     repo_root
         .join(&config.artifact_directory)
         .join(task_id)
-        .join(format!("{acceptance_id}.json"))
+        .join(format!("{review_id}.json"))
 }
 
 fn fail_artifact_path(
     repo_root: &Path,
     config: &TjjConfig,
     task_id: &str,
-    acceptance_id: &str,
+    review_id: &str,
     created_at: &str,
 ) -> PathBuf {
     repo_root
         .join(&config.artifact_directory)
         .join(task_id)
         .join("failures")
-        .join(acceptance_id)
+        .join(review_id)
         .join(format!("{created_at}.json"))
 }
 
@@ -115,7 +115,7 @@ fn tjj_state_root() -> Result<PathBuf> {
 }
 
 fn signing_secret_path() -> Result<PathBuf> {
-    Ok(tjj_state_root()?.join("audit-secret"))
+    Ok(tjj_state_root()?.join("signoff-secret"))
 }
 
 fn created_at_slug(created_at: &str) -> String {
@@ -128,38 +128,38 @@ fn created_at_slug(created_at: &str) -> String {
         .collect()
 }
 
-fn find_acceptance<'a>(task: &'a TaskFile, acceptance_id: &str) -> Option<&'a AcceptanceItem> {
-    task.acceptance.iter().find(|item| item.id == acceptance_id)
+fn find_review<'a>(task: &'a TaskFile, review_id: &str) -> Option<&'a AcceptanceItem> {
+    task.acceptance.iter().find(|item| item.id == review_id)
 }
 
-fn audit_contract_digest(task: &TaskFile, acceptance: &AcceptanceItem) -> Result<String> {
-    let payload = serde_json::to_vec(&AuditContract {
+fn review_contract_digest(task: &TaskFile, review: &AcceptanceItem) -> Result<String> {
+    let payload = serde_json::to_vec(&ReviewContract {
         task_id: &task.id,
         title: &task.title,
         description: &task.description,
         planned_work: &task.planned_work,
         context_refs: &task.context.refs,
         context_guidance: &task.context.guidance,
-        acceptance: AuditContractAcceptance {
-            id: &acceptance.id,
-            item_type: &acceptance.item_type,
-            description: &acceptance.description,
-            auditor_profile: &acceptance.auditor_profile,
+        review: ReviewContractItem {
+            id: &review.id,
+            item_type: &review.item_type,
+            description: &review.description,
+            reviewer_profile: &review.reviewer_profile,
         },
     })
     .map_err(|source| TjjError::JsonSerialize {
-        context: "audit contract payload".to_string(),
+        context: "review contract payload".to_string(),
         source,
     })?;
     Ok(hex::encode(Sha256::digest(payload)))
 }
 
-fn signable_payload(artifact: &AuditArtifact) -> Result<Vec<u8>> {
-    serde_json::to_vec(&SignableAuditArtifact {
+fn signable_payload(artifact: &ReviewArtifact) -> Result<Vec<u8>> {
+    serde_json::to_vec(&SignableReviewArtifact {
         version: artifact.version,
         task_id: &artifact.task_id,
-        acceptance_id: &artifact.acceptance_id,
-        auditor_profile: &artifact.auditor_profile,
+        review_id: &artifact.review_id,
+        reviewer_profile: &artifact.reviewer_profile,
         contract_digest: &artifact.contract_digest,
         target: &artifact.target,
         reviewed_refs: &artifact.reviewed_refs,
@@ -168,12 +168,12 @@ fn signable_payload(artifact: &AuditArtifact) -> Result<Vec<u8>> {
         created_at: &artifact.created_at,
     })
     .map_err(|source| TjjError::JsonSerialize {
-        context: "audit payload".to_string(),
+        context: "review payload".to_string(),
         source,
     })
 }
 
-fn sign_artifact(secret: &[u8], artifact: &AuditArtifact) -> Result<String> {
+fn sign_artifact(secret: &[u8], artifact: &ReviewArtifact) -> Result<String> {
     let payload = signable_payload(artifact)?;
     let mut mac = HmacSha256::new_from_slice(secret)
         .map_err(|err| TjjError::InvalidSigningKey(err.to_string()))?;
@@ -181,36 +181,68 @@ fn sign_artifact(secret: &[u8], artifact: &AuditArtifact) -> Result<String> {
     Ok(hex::encode(mac.finalize().into_bytes()))
 }
 
-pub fn read_audit_artifact(path: &Path) -> Result<AuditArtifact> {
+fn artifact_target(task: &TaskFile) -> Result<ReviewArtifactTarget> {
+    Ok(ReviewArtifactTarget {
+        jj_change_id: if task.jj.change_id.is_empty() {
+            current_jj_change_id()?
+        } else {
+            task.jj.change_id.clone()
+        },
+        git_commit: current_git_commit(),
+    })
+}
+
+pub fn read_review_artifact(path: &Path) -> Result<ReviewArtifact> {
     let raw = fs::read_to_string(path).map_err(|source| TjjError::Io {
         context: format!("reading {}", path.display()),
         source,
     })?;
-    serde_json::from_str::<AuditArtifact>(&raw).map_err(|source| TjjError::JsonParse {
+    serde_json::from_str::<ReviewArtifact>(&raw).map_err(|source| TjjError::JsonParse {
         path: path.to_path_buf(),
         source,
     })
 }
 
-pub fn verify_pass_artifact(
+pub fn build_review_packet(
+    _repo_root: &Path,
+    task: &TaskFile,
+    review: &AcceptanceItem,
+) -> Result<ReviewPacket> {
+    let target = artifact_target(task)?;
+    Ok(ReviewPacket {
+        task_id: task.id.clone(),
+        task_title: task.title.clone(),
+        task_status: task.status.clone(),
+        review_id: review.id.clone(),
+        review_description: review.description.clone(),
+        reviewer_profile: review.reviewer_profile.clone(),
+        jj_change_id: target.jj_change_id,
+        git_commit: target.git_commit,
+        reviewed_refs: task.context.refs.clone(),
+        context_guidance: task.context.guidance.clone(),
+        planned_work: task.planned_work.clone(),
+    })
+}
+
+pub fn verify_review_signoff(
     repo_root: &Path,
     config: &TjjConfig,
     task: &TaskFile,
-    acceptance_id: &str,
-    auditor_profile: &str,
+    review_id: &str,
+    reviewer_profile: &str,
 ) -> Result<bool> {
-    let path = artifact_path(repo_root, config, &task.id, acceptance_id);
+    let path = artifact_path(repo_root, config, &task.id, review_id);
     if !path.exists() {
         return Ok(false);
     }
-    let artifact = read_audit_artifact(&path)?;
-    let Some(acceptance) = find_acceptance(task, acceptance_id) else {
+    let artifact = read_review_artifact(&path)?;
+    let Some(review) = find_review(task, review_id) else {
         return Ok(false);
     };
-    if acceptance.item_type != "audited" {
+    if !review.is_review() {
         return Ok(false);
     }
-    let contract_digest = audit_contract_digest(task, acceptance)?;
+    let contract_digest = review_contract_digest(task, review)?;
     let secret_path = signing_secret_path()?;
     let secret = fs::read(&secret_path).map_err(|source| TjjError::Io {
         context: format!("reading {}", secret_path.display()),
@@ -231,56 +263,49 @@ pub fn verify_pass_artifact(
         && !artifact.created_at.is_empty()
         && !artifact.contract_digest.is_empty()
         && artifact.task_id == task.id
-        && artifact.acceptance_id == acceptance_id
-        && artifact.auditor_profile == auditor_profile
+        && artifact.review_id == review_id
+        && artifact.reviewer_profile == reviewer_profile
         && artifact.contract_digest == contract_digest
         && artifact.target.jj_change_id == current_change_id
         && artifact.verdict == "pass"
         && signatures_match)
 }
 
-pub fn create_audit_artifact(
+pub fn create_signoff_artifact(
     repo_root: &Path,
     config: &TjjConfig,
     task: &TaskFile,
-    acceptance: &AcceptanceItem,
+    review: &AcceptanceItem,
     verdict: &str,
     summary: &str,
-    auditor_profile_override: Option<&str>,
-) -> Result<AuditResult> {
-    let auditor_profile = auditor_profile_override
+    reviewer_profile_override: Option<&str>,
+) -> Result<SignoffResult> {
+    let reviewer_profile = reviewer_profile_override
         .filter(|value| !value.trim().is_empty())
         .map(str::to_string)
         .or_else(|| {
-            if acceptance.auditor_profile.is_empty() {
+            if review.reviewer_profile.is_empty() {
                 None
             } else {
-                Some(acceptance.auditor_profile.clone())
+                Some(review.reviewer_profile.clone())
             }
         })
-        .unwrap_or_else(|| config.default_auditor_profile.clone());
-    let target = AuditArtifactTarget {
-        jj_change_id: if task.jj.change_id.is_empty() {
-            current_jj_change_id()?
-        } else {
-            task.jj.change_id.clone()
-        },
-        git_commit: current_git_commit(),
-    };
-    let contract_digest = audit_contract_digest(task, acceptance)?;
+        .unwrap_or_else(|| config.default_reviewer_profile.clone());
+    let target = artifact_target(task)?;
+    let contract_digest = review_contract_digest(task, review)?;
     let created_at = Utc::now().to_rfc3339();
-    let mut artifact = AuditArtifact {
+    let mut artifact = ReviewArtifact {
         version: 1,
         task_id: task.id.clone(),
-        acceptance_id: acceptance.id.clone(),
-        auditor_profile: auditor_profile.clone(),
-        contract_digest: contract_digest.clone(),
+        review_id: review.id.clone(),
+        reviewer_profile: reviewer_profile.clone(),
+        contract_digest,
         target,
         reviewed_refs: task.context.refs.clone(),
         verdict: verdict.to_string(),
         summary: summary.to_string(),
         created_at: created_at.clone(),
-        signature: AuditArtifactSignature {
+        signature: ReviewArtifactSignature {
             algorithm: "hmac-sha256".to_string(),
             value: String::new(),
         },
@@ -293,13 +318,13 @@ pub fn create_audit_artifact(
     artifact.signature.value = sign_artifact(&secret, &artifact)?;
 
     let path = if verdict == "pass" {
-        artifact_path(repo_root, config, &task.id, &acceptance.id)
+        artifact_path(repo_root, config, &task.id, &review.id)
     } else {
         fail_artifact_path(
             repo_root,
             config,
             &task.id,
-            &acceptance.id,
+            &review.id,
             &created_at_slug(&created_at),
         )
     };
@@ -311,7 +336,7 @@ pub fn create_audit_artifact(
     }
     let rendered =
         serde_json::to_string_pretty(&artifact).map_err(|source| TjjError::JsonSerialize {
-            context: format!("audit artifact {}", path.display()),
+            context: format!("review artifact {}", path.display()),
             source,
         })?;
     fs::write(&path, rendered).map_err(|source| TjjError::Io {
@@ -319,14 +344,14 @@ pub fn create_audit_artifact(
         source,
     })?;
 
-    Ok(AuditResult {
+    Ok(SignoffResult {
         task_id: task.id.clone(),
         task_title: task.title.clone(),
         task_status: task.status.clone(),
-        acceptance_id: acceptance.id.clone(),
-        acceptance_description: acceptance.description.clone(),
+        review_id: review.id.clone(),
+        review_description: review.description.clone(),
         verdict: verdict.to_string(),
-        auditor_profile,
+        reviewer_profile,
         jj_change_id: artifact.target.jj_change_id.clone(),
         git_commit: artifact.target.git_commit.clone(),
         reviewed_refs: artifact.reviewed_refs.clone(),

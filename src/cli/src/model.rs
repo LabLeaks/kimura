@@ -13,7 +13,7 @@ pub struct TjjConfig {
     pub ignored_paths: Vec<String>,
     pub default_watch_poll_ms: u64,
     pub canonical_refs: Vec<String>,
-    pub default_auditor_profile: String,
+    pub default_reviewer_profile: String,
     pub artifact_directory: String,
 }
 
@@ -28,9 +28,28 @@ pub struct AcceptanceItem {
     #[serde(default)]
     pub command: String,
     #[serde(default)]
-    pub auditor_profile: String,
+    #[serde(alias = "auditor_profile")]
+    pub reviewer_profile: String,
     #[serde(default)]
     pub status: String,
+}
+
+impl AcceptanceItem {
+    pub fn kind(&self) -> &'static str {
+        match self.item_type.as_str() {
+            "programmatic" | "check" => "check",
+            "audited" | "review" => "review",
+            _ => "unknown",
+        }
+    }
+
+    pub fn is_check(&self) -> bool {
+        self.kind() == "check"
+    }
+
+    pub fn is_review(&self) -> bool {
+        self.kind() == "review"
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -104,6 +123,9 @@ pub struct TaskFile {
     #[serde(skip)]
     pub path: PathBuf,
     pub id: String,
+    #[serde(default)]
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub contract_digest: String,
     pub title: String,
     pub status: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -126,13 +148,21 @@ pub struct TaskFile {
 }
 
 #[derive(Debug, Clone)]
+pub struct CheckResult {
+    pub task_id: String,
+    pub passed_checks: Vec<String>,
+    pub failed_checks: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct CloseResult {
     pub task_id: String,
     pub closed: bool,
     pub note: String,
-    pub passed_programmatic: Vec<String>,
-    pub failed_programmatic: Vec<String>,
-    pub pending_audited: Vec<String>,
+    pub passed_checks: Vec<String>,
+    pub failed_checks: Vec<String>,
+    pub pending_reviews: Vec<String>,
+    pub review_packets: Vec<ReviewPacket>,
 }
 
 #[derive(Debug, Clone)]
@@ -147,14 +177,29 @@ pub struct CancelResult {
 }
 
 #[derive(Debug, Clone)]
-pub struct AuditResult {
+pub struct ReviewPacket {
     pub task_id: String,
     pub task_title: String,
     pub task_status: String,
-    pub acceptance_id: String,
-    pub acceptance_description: String,
+    pub review_id: String,
+    pub review_description: String,
+    pub reviewer_profile: String,
+    pub jj_change_id: String,
+    pub git_commit: String,
+    pub reviewed_refs: Vec<String>,
+    pub context_guidance: Vec<String>,
+    pub planned_work: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SignoffResult {
+    pub task_id: String,
+    pub task_title: String,
+    pub task_status: String,
+    pub review_id: String,
+    pub review_description: String,
     pub verdict: String,
-    pub auditor_profile: String,
+    pub reviewer_profile: String,
     pub jj_change_id: String,
     pub git_commit: String,
     pub reviewed_refs: Vec<String>,

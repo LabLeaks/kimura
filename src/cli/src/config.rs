@@ -24,6 +24,13 @@ struct AuditorsConfig {
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
+struct ReviewersConfig {
+    default_profile: String,
+    artifact_directory: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
 struct DefaultsConfig {
     canonical_refs: Vec<String>,
 }
@@ -48,6 +55,7 @@ struct EnforcementConfig {
 struct RepoConfigFile {
     repo: RepoConfig,
     tasks: TasksConfig,
+    reviewers: ReviewersConfig,
     auditors: AuditorsConfig,
     defaults: DefaultsConfig,
     enforcement: EnforcementConfig,
@@ -137,6 +145,20 @@ pub fn load_repo_config(repo_root: &Path) -> Result<TjjConfig> {
 
     let mut ignored_paths = normalize_scope_entries(&parsed.enforcement.ignored_paths);
     ensure_ignored_scope(&mut ignored_paths, ".tjj/runtime/");
+    let reviewer_profile = if !parsed.reviewers.default_profile.is_empty() {
+        parsed.reviewers.default_profile
+    } else if parsed.auditors.default_profile.is_empty() {
+        "spark-reviewer".to_string()
+    } else {
+        parsed.auditors.default_profile
+    };
+    let artifact_directory = if !parsed.reviewers.artifact_directory.is_empty() {
+        parsed.reviewers.artifact_directory
+    } else if parsed.auditors.artifact_directory.is_empty() {
+        ".tjj/reviews".to_string()
+    } else {
+        parsed.auditors.artifact_directory
+    };
 
     Ok(TjjConfig {
         tasks_directory: if parsed.tasks.directory.is_empty() {
@@ -171,16 +193,8 @@ pub fn load_repo_config(repo_root: &Path) -> Result<TjjConfig> {
             parsed.enforcement.poll_interval_ms
         },
         canonical_refs: parsed.defaults.canonical_refs,
-        default_auditor_profile: if parsed.auditors.default_profile.is_empty() {
-            "spark-auditor".to_string()
-        } else {
-            parsed.auditors.default_profile
-        },
-        artifact_directory: if parsed.auditors.artifact_directory.is_empty() {
-            ".tjj/audits".to_string()
-        } else {
-            parsed.auditors.artifact_directory
-        },
+        default_reviewer_profile: reviewer_profile,
+        artifact_directory,
     })
 }
 
@@ -300,9 +314,9 @@ directory = ".tjj/tasks"
 template_directory = ".tjj/templates"
 default_template = ".tjj/templates/default.toml"
 
-[auditors]
-default_profile = "spark-auditor"
-artifact_directory = ".tjj/audits"
+[reviewers]
+default_profile = "spark-reviewer"
+artifact_directory = ".tjj/reviews"
 
 [defaults]
 canonical_refs = []

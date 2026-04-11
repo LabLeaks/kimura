@@ -66,7 +66,7 @@ For every backlog item:
      - task-home / `task start` mapping
      - watcher behavior invariants
      - template stdout/stderr contract
-     - close/audit verification behavior
+     - close/review verification behavior
    - Broadly understood but still needing follow-on audit with the updated task/dependency model:
      - `init`
      - `task create`
@@ -76,7 +76,8 @@ For every backlog item:
      - `task close`
    - After rollup, focus next on:
      - parent/subtask behavior across `task create|close|show|status|cancel`
-     - `task audit`
+     - `task review`
+     - `task signoff`
      - `init`
      - the watch command family as a command surface
 
@@ -100,19 +101,20 @@ For every backlog item:
      - failed review output should be stored as a separate archived artifact, not merged into canonical task context
    - Move signing secrets out of repo-local state and into the user-local XDG `tjj` state root.
    - Implement the intended command split:
-     - `task check` as the non-closing programmatic surface
-     - `task review` as the human/agent review surface
-      - `task close` as adjudication that may run checks and noninteractive reviews
+      - `task check` as the non-closing programmatic surface
+     - `task review` as the packet-generation/review surface
+     - `task signoff` as the privileged signing surface
+     - `task close` as adjudication that may run checks but never signs
    - Enforce immutable task contracts:
      - title/description/planned work/context/close contract are immutable after creation
      - replacement happens by new-task creation plus old-task cancel, not by in-place amendment
-   - Model review mode explicitly:
-     - human review
-     - noninteractive review
    - Keep the review UX dual-mode:
      - usable by a human reviewer
-     - usable by an auditing agent
+     - usable by a privileged reviewer agent
    - Keep review rendering packet-shaped rather than artifact-shaped.
+   - Enforce signer separation:
+     - ordinary coding agents cannot invoke the signing step
+     - ordinary coding agents cannot read the signing secret or forge the signature programmatically
    - Align cancel with subtree semantics:
      - non-started descendants may delete
      - started/history-bearing descendants must archive
@@ -138,7 +140,7 @@ For every backlog item:
 - `done` records durable task-local checkpoints.
 - Archived try catalog metadata now lives in durable task metadata and points at native `jj` changes.
 - `task close` now refuses open descendant tasks recursively.
-- Close/audit, template contract, and watcher invariants all have Rust-native integration coverage.
+- Close/review, template contract, and watcher invariants all have Rust-native integration coverage.
 - The full `jj` / `tjj` substrate-to-product mapping is now documented.
 
 ## Deferred

@@ -6,6 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value as JsonValue;
+use sha2::{Digest, Sha256};
 use toml::Value;
 
 static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -179,8 +180,79 @@ fn task_file(repo_root: &Path, task_id: &str) -> Value {
         .unwrap_or_else(|err| panic!("failed to parse task file {}: {err}", path.display()))
 }
 
+fn acceptance_contract_items(task: &Value) -> Vec<serde_json::Value> {
+    task.get("acceptance")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|item| {
+            serde_json::json!({
+                "id": item.get("id").and_then(Value::as_str).unwrap_or_default(),
+                "item_type": item.get("type").and_then(Value::as_str).unwrap_or_default(),
+                "description": item.get("description").and_then(Value::as_str).unwrap_or_default(),
+                "command": item.get("command").and_then(Value::as_str).unwrap_or_default(),
+                "reviewer_profile": item
+                    .get("reviewer_profile")
+                    .or_else(|| item.get("auditor_profile"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
+fn recompute_contract_digest(task: &mut Value) {
+    let payload = serde_json::json!({
+        "id": task.get("id").and_then(Value::as_str).unwrap_or_default(),
+        "title": task.get("title").and_then(Value::as_str).unwrap_or_default(),
+        "parent_task": task.get("parent_task").and_then(Value::as_str).unwrap_or_default(),
+        "depends_on": task
+            .get("depends_on")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|value| value.as_str().unwrap_or_default().to_string())
+            .collect::<Vec<_>>(),
+        "description": task.get("description").and_then(Value::as_str).unwrap_or_default(),
+        "planned_work": task
+            .get("planned_work")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|value| value.as_str().unwrap_or_default().to_string())
+            .collect::<Vec<_>>(),
+        "context_refs": task
+            .get("context")
+            .and_then(|value| value.get("refs"))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|value| value.as_str().unwrap_or_default().to_string())
+            .collect::<Vec<_>>(),
+        "context_guidance": task
+            .get("context")
+            .and_then(|value| value.get("guidance"))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|value| value.as_str().unwrap_or_default().to_string())
+            .collect::<Vec<_>>(),
+        "close_contract": acceptance_contract_items(task),
+    });
+    let digest = hex::encode(Sha256::digest(
+        serde_json::to_vec(&payload).expect("failed to serialize task contract payload"),
+    ));
+    task["contract_digest"] = Value::String(digest);
+}
+
 fn write_task_file(repo_root: &Path, task_id: &str, task: &Value) {
     let path = repo_root.join(".tjj").join("tasks").join(format!("{task_id}.toml"));
+    let mut task = task.clone();
+    recompute_contract_digest(&mut task);
     fs::write(&path, task.to_string())
         .unwrap_or_else(|err| panic!("failed to write task file {}: {err}", path.display()));
 }
@@ -211,19 +283,19 @@ fn read_workspace_task_id_from_path(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn audit_state_home(repo_root: &Path) -> PathBuf {
+fn signoff_state_home(repo_root: &Path) -> PathBuf {
     repo_root.join(".tmp").join("xdg-state")
 }
 
-fn audit_env(repo_root: &Path) -> Vec<(String, String)> {
+fn signoff_env(repo_root: &Path) -> Vec<(String, String)> {
     vec![(
         "XDG_STATE_HOME".to_string(),
-        audit_state_home(repo_root).display().to_string(),
+        signoff_state_home(repo_root).display().to_string(),
     )]
 }
 
 fn write_secret(repo_root: &Path, contents: &str) {
-    let path = audit_state_home(repo_root).join("tjj").join("audit-secret");
+    let path = signoff_state_home(repo_root).join("tjj").join("signoff-secret");
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("failed to create audit secret directory");
     }
@@ -262,7 +334,7 @@ fn normalized_path_string(path: &Path) -> String {
 fn audit_artifact_path(repo_root: &Path, task_id: &str, acceptance_id: &str) -> PathBuf {
     repo_root
         .join(".tjj")
-        .join("audits")
+        .join("reviews")
         .join(task_id)
         .join(format!("{acceptance_id}.json"))
 }
@@ -270,7 +342,7 @@ fn audit_artifact_path(repo_root: &Path, task_id: &str, acceptance_id: &str) -> 
 fn audit_failure_dir(repo_root: &Path, task_id: &str, acceptance_id: &str) -> PathBuf {
     repo_root
         .join(".tjj")
-        .join("audits")
+        .join("reviews")
         .join(task_id)
         .join("failures")
         .join(acceptance_id)
@@ -765,15 +837,15 @@ fn done_records_durable_checkpoint_and_keeps_task_open() {
 }
 
 #[test]
-fn task_close_with_no_acceptance_closes_task_and_records_note() {
-    let repo_root = unique_temp_dir("close-no-acceptance");
+fn task_close_with_no_close_contract_closes_task_and_records_note() {
+    let repo_root = unique_temp_dir("close-no-contract");
     init_started_task(&repo_root, "1");
 
     let output = run_ok(&repo_root, &["task", "close", "1", "--note", "ship it"]);
     assert!(output.contains("Task close result: 1"));
     assert!(output.contains("Closed: yes"));
     assert!(output.contains("Close note: ship it"));
-    assert!(output.contains("Programmatic acceptance:"));
+    assert!(output.contains("Checks:"));
     assert!(output.contains("- none"));
 
     let task = task_file(&repo_root, "1");
@@ -830,8 +902,8 @@ fn task_close_refuses_open_descendants_recursively() {
 }
 
 #[test]
-fn task_close_runs_programmatic_acceptance_and_marks_it_passed() {
-    let repo_root = unique_temp_dir("close-programmatic");
+fn task_close_runs_required_checks_and_marks_them_passed() {
+    let repo_root = unique_temp_dir("close-check");
     init_started_task(&repo_root, "1");
     set_task_acceptance(
         &repo_root,
@@ -839,14 +911,14 @@ fn task_close_runs_programmatic_acceptance_and_marks_it_passed() {
         vec![Value::Table(
             [
                 ("id".to_string(), Value::String("prog".to_string())),
-                ("type".to_string(), Value::String("programmatic".to_string())),
+                ("type".to_string(), Value::String("check".to_string())),
                 (
                     "description".to_string(),
-                    Value::String("programmatic contract".to_string()),
+                    Value::String("check contract".to_string()),
                 ),
                 (
                     "command".to_string(),
-                    Value::String("printf programmatic-ok".to_string()),
+                    Value::String("printf check-ok".to_string()),
                 ),
             ]
             .into_iter()
@@ -867,11 +939,103 @@ fn task_close_runs_programmatic_acceptance_and_marks_it_passed() {
 }
 
 #[test]
-fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
-    let repo_root = unique_temp_dir("close-audited");
+fn task_check_runs_checks_without_closing_task() {
+    let repo_root = unique_temp_dir("task-check");
     init_started_task(&repo_root, "1");
-    write_secret(&repo_root, "audit-secret\n");
-    let audit_env = audit_env(&repo_root);
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("check".to_string())),
+                ("type".to_string(), Value::String("check".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("smoke check".to_string()),
+                ),
+                (
+                    "command".to_string(),
+                    Value::String("printf check-ok".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    let output = run_ok(&repo_root, &["task", "check", "1"]);
+    assert!(output.contains("Task check result: 1"));
+    assert!(output.contains("- passed: check"));
+    assert_ne!(task_status(&repo_root, "1"), "closed");
+}
+
+#[test]
+fn task_review_renders_packet_without_signing() {
+    let repo_root = unique_temp_dir("task-review");
+    init_started_task(&repo_root, "1");
+    set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_guidance_and_planned_work(
+        &repo_root,
+        "1",
+        vec!["review the current task state"],
+        vec!["capture a clean packet"],
+    );
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("review".to_string())),
+                ("type".to_string(), Value::String("review".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("manual review".to_string()),
+                ),
+                (
+                    "reviewer_profile".to_string(),
+                    Value::String("spark-reviewer".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    let output = run_ok(&repo_root, &["task", "review", "1", "review"]);
+    assert!(output.contains("Task review packet: 1"));
+    assert!(output.contains("Review: review"));
+    assert!(output.contains("Reviewed refs:"));
+    assert!(output.contains("- README.md"));
+    assert!(!audit_artifact_path(&repo_root, "1", "review").exists());
+}
+
+#[test]
+fn task_contract_mutation_without_replacement_is_rejected() {
+    let repo_root = unique_temp_dir("task-contract-mutation");
+    init_started_task(&repo_root, "1");
+
+    let mut task = task_file(&repo_root, "1");
+    let root = task
+        .as_table_mut()
+        .expect("task root should be a TOML table");
+    root.insert(
+        "description".to_string(),
+        Value::String("tampered task contract".to_string()),
+    );
+    let path = repo_root.join(".tjj").join("tasks").join("1.toml");
+    fs::write(&path, task.to_string())
+        .unwrap_or_else(|err| panic!("failed to write task file {}: {err}", path.display()));
+
+    let output = run_err(&repo_root, &["task", "show", "1"]);
+    assert!(output.contains("task contract mutated after creation: 1"));
+}
+
+#[test]
+fn task_close_stays_open_until_required_review_is_signed() {
+    let repo_root = unique_temp_dir("close-review");
+    init_started_task(&repo_root, "1");
+    write_secret(&repo_root, "signoff-secret\n");
+    let signoff_env = signoff_env(&repo_root);
     set_task_context_refs(&repo_root, "1", vec!["README.md"]);
     set_task_guidance_and_planned_work(
         &repo_root,
@@ -886,10 +1050,10 @@ fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
             Value::Table(
                 [
                     ("id".to_string(), Value::String("prog".to_string())),
-                    ("type".to_string(), Value::String("programmatic".to_string())),
+                    ("type".to_string(), Value::String("check".to_string())),
                     (
                         "description".to_string(),
-                        Value::String("programmatic contract".to_string()),
+                        Value::String("check contract".to_string()),
                     ),
                     (
                         "command".to_string(),
@@ -901,15 +1065,15 @@ fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
             ),
             Value::Table(
                 [
-                    ("id".to_string(), Value::String("audit".to_string())),
-                    ("type".to_string(), Value::String("audited".to_string())),
+                    ("id".to_string(), Value::String("review".to_string())),
+                    ("type".to_string(), Value::String("review".to_string())),
                     (
                         "description".to_string(),
-                        Value::String("audited signoff".to_string()),
+                        Value::String("manual review".to_string()),
                     ),
                     (
-                        "auditor_profile".to_string(),
-                        Value::String("spark-auditor".to_string()),
+                        "reviewer_profile".to_string(),
+                        Value::String("spark-reviewer".to_string()),
                     ),
                 ]
                 .into_iter()
@@ -918,11 +1082,12 @@ fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
         ],
     );
 
-    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &audit_env);
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &signoff_env);
     assert!(blocked.contains("Closed: no"));
     assert!(blocked.contains("- passed: prog"));
-    assert!(blocked.contains("Audited acceptance still required:"));
-    assert!(blocked.contains("- audit"));
+    assert!(blocked.contains("Missing reviews:"));
+    assert!(blocked.contains("- review"));
+    assert!(blocked.contains("Task review packet: 1"));
 
     let task = task_file(&repo_root, "1");
     assert_ne!(task_status(&repo_root, "1"), "closed");
@@ -935,40 +1100,40 @@ fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
         "pending"
     );
 
-    let audit_output = combined_output(&run_ok_with_owned_env(
+    let signoff_output = combined_output(&run_ok_with_owned_env(
         &repo_root,
         &[
             "task",
-            "audit",
+            "signoff",
             "1",
-            "audit",
+            "review",
             "--summary",
             "looks good",
             "--verdict",
             "pass",
         ],
-        &audit_env,
+        &signoff_env,
     ));
-    assert!(audit_output.contains("Task audit result: 1"));
-    assert!(audit_output.contains("Task: 1 spec task"));
-    assert!(audit_output.contains("Task status: planned"));
-    assert!(audit_output.contains("Acceptance: audit"));
-    assert!(audit_output.contains("Acceptance description: audited signoff"));
-    assert!(audit_output.contains("JJ change:"));
-    assert!(audit_output.contains("Reviewed refs:"));
-    assert!(audit_output.contains("- README.md"));
-    assert!(audit_output.contains("Context guidance:"));
-    assert!(audit_output.contains("- compare against README contract"));
-    assert!(audit_output.contains("Planned work:"));
-    assert!(audit_output.contains("- update implementation"));
-    assert!(audit_output.contains("Reviewer summary:"));
-    assert!(audit_output.contains("- looks good"));
-    assert!(audit_artifact_path(&repo_root, "1", "audit").exists());
+    assert!(signoff_output.contains("Task signoff result: 1"));
+    assert!(signoff_output.contains("Task: 1 spec task"));
+    assert!(signoff_output.contains("Task status: planned"));
+    assert!(signoff_output.contains("Review: review"));
+    assert!(signoff_output.contains("Review description: manual review"));
+    assert!(signoff_output.contains("JJ change:"));
+    assert!(signoff_output.contains("Reviewed refs:"));
+    assert!(signoff_output.contains("- README.md"));
+    assert!(signoff_output.contains("Context guidance:"));
+    assert!(signoff_output.contains("- compare against README contract"));
+    assert!(signoff_output.contains("Planned work:"));
+    assert!(signoff_output.contains("- update implementation"));
+    assert!(signoff_output.contains("Reviewer summary:"));
+    assert!(signoff_output.contains("- looks good"));
+    assert!(audit_artifact_path(&repo_root, "1", "review").exists());
 
     let closed = combined_output(&run_ok_with_owned_env(
         &repo_root,
         &["task", "close", "1", "--note", "accepted"],
-        &audit_env,
+        &signoff_env,
     ));
     assert!(closed.contains("Closed: yes"));
     assert_eq!(task_status(&repo_root, "1"), "closed");
@@ -982,26 +1147,26 @@ fn task_close_stays_open_until_required_audited_acceptance_is_signed() {
 }
 
 #[test]
-fn task_close_rejects_tampered_audit_artifact() {
-    let repo_root = unique_temp_dir("close-tampered-audit");
+fn task_close_rejects_tampered_review_signoff() {
+    let repo_root = unique_temp_dir("close-tampered-signoff");
     init_started_task(&repo_root, "1");
-    write_secret(&repo_root, "audit-secret\n");
-    let audit_env = audit_env(&repo_root);
+    write_secret(&repo_root, "signoff-secret\n");
+    let signoff_env = signoff_env(&repo_root);
     set_task_context_refs(&repo_root, "1", vec!["README.md"]);
     set_task_acceptance(
         &repo_root,
         "1",
         vec![Value::Table(
             [
-                ("id".to_string(), Value::String("audit".to_string())),
-                ("type".to_string(), Value::String("audited".to_string())),
+                ("id".to_string(), Value::String("review".to_string())),
+                ("type".to_string(), Value::String("review".to_string())),
                 (
                     "description".to_string(),
-                    Value::String("audited signoff".to_string()),
+                    Value::String("manual review".to_string()),
                 ),
                 (
-                    "auditor_profile".to_string(),
-                    Value::String("spark-auditor".to_string()),
+                    "reviewer_profile".to_string(),
+                    Value::String("spark-reviewer".to_string()),
                 ),
             ]
             .into_iter()
@@ -1013,24 +1178,24 @@ fn task_close_rejects_tampered_audit_artifact() {
         &repo_root,
         &[
             "task",
-            "audit",
+            "signoff",
             "1",
-            "audit",
+            "review",
             "--summary",
             "looks good",
             "--verdict",
             "pass",
         ],
-        &audit_env,
+        &signoff_env,
     );
-    let mut artifact = read_audit_artifact(&repo_root, "1", "audit");
+    let mut artifact = read_audit_artifact(&repo_root, "1", "review");
     artifact["summary"] = JsonValue::String("tampered".to_string());
-    write_audit_artifact(&repo_root, "1", "audit", &artifact);
+    write_audit_artifact(&repo_root, "1", "review", &artifact);
 
-    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &audit_env);
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &signoff_env);
     assert!(blocked.contains("Closed: no"));
-    assert!(blocked.contains("Audited acceptance still required:"));
-    assert!(blocked.contains("- audit"));
+    assert!(blocked.contains("Missing reviews:"));
+    assert!(blocked.contains("- review"));
     assert_ne!(task_status(&repo_root, "1"), "closed");
 
     let task = task_file(&repo_root, "1");
@@ -1041,26 +1206,26 @@ fn task_close_rejects_tampered_audit_artifact() {
 }
 
 #[test]
-fn task_close_rejects_stale_pass_artifact_after_task_state_changes() {
-    let repo_root = unique_temp_dir("close-stale-audit");
+fn task_close_rejects_stale_pass_signoff_after_task_state_changes() {
+    let repo_root = unique_temp_dir("close-stale-signoff");
     init_started_task(&repo_root, "1");
-    write_secret(&repo_root, "audit-secret\n");
-    let audit_env = audit_env(&repo_root);
+    write_secret(&repo_root, "signoff-secret\n");
+    let signoff_env = signoff_env(&repo_root);
     set_task_context_refs(&repo_root, "1", vec!["README.md"]);
     set_task_acceptance(
         &repo_root,
         "1",
         vec![Value::Table(
             [
-                ("id".to_string(), Value::String("audit".to_string())),
-                ("type".to_string(), Value::String("audited".to_string())),
+                ("id".to_string(), Value::String("review".to_string())),
+                ("type".to_string(), Value::String("review".to_string())),
                 (
                     "description".to_string(),
-                    Value::String("audited signoff".to_string()),
+                    Value::String("manual review".to_string()),
                 ),
                 (
-                    "auditor_profile".to_string(),
-                    Value::String("spark-auditor".to_string()),
+                    "reviewer_profile".to_string(),
+                    Value::String("spark-reviewer".to_string()),
                 ),
             ]
             .into_iter()
@@ -1072,57 +1237,57 @@ fn task_close_rejects_stale_pass_artifact_after_task_state_changes() {
         &repo_root,
         &[
             "task",
-            "audit",
+            "signoff",
             "1",
-            "audit",
+            "review",
             "--summary",
             "looks good",
             "--verdict",
             "pass",
         ],
-        &audit_env,
+        &signoff_env,
     );
 
-    let audited_change_id = task_change_id(&repo_root, "1");
+    let reviewed_change_id = task_change_id(&repo_root, "1");
     run_jj_ok(&repo_root, &["describe", "-m", "post-audit change"]);
     run_jj_ok(&repo_root, &["new"]);
 
     let changed_change_id = current_jj_change_id(&repo_root);
-    assert_ne!(audited_change_id, changed_change_id);
+    assert_ne!(reviewed_change_id, changed_change_id);
 
     let mut task = task_file(&repo_root, "1");
     let jj = ensure_table(&mut task, "jj");
     jj.insert("change_id".to_string(), Value::String(changed_change_id));
     write_task_file(&repo_root, "1", &task);
 
-    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &audit_env);
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &signoff_env);
     assert!(blocked.contains("Closed: no"));
-    assert!(blocked.contains("Audited acceptance still required:"));
-    assert!(blocked.contains("- audit"));
+    assert!(blocked.contains("Missing reviews:"));
+    assert!(blocked.contains("- review"));
     assert_ne!(task_status(&repo_root, "1"), "closed");
 }
 
 #[test]
-fn task_close_rejects_pass_artifact_after_audit_contract_drift() {
-    let repo_root = unique_temp_dir("close-audit-contract-drift");
+fn task_close_rejects_pass_signoff_after_review_contract_drift() {
+    let repo_root = unique_temp_dir("close-review-contract-drift");
     init_started_task(&repo_root, "1");
-    write_secret(&repo_root, "audit-secret\n");
-    let audit_env = audit_env(&repo_root);
+    write_secret(&repo_root, "signoff-secret\n");
+    let signoff_env = signoff_env(&repo_root);
     set_task_context_refs(&repo_root, "1", vec!["README.md"]);
     set_task_acceptance(
         &repo_root,
         "1",
         vec![Value::Table(
             [
-                ("id".to_string(), Value::String("audit".to_string())),
-                ("type".to_string(), Value::String("audited".to_string())),
+                ("id".to_string(), Value::String("review".to_string())),
+                ("type".to_string(), Value::String("review".to_string())),
                 (
                     "description".to_string(),
-                    Value::String("audited signoff".to_string()),
+                    Value::String("manual review".to_string()),
                 ),
                 (
-                    "auditor_profile".to_string(),
-                    Value::String("spark-auditor".to_string()),
+                    "reviewer_profile".to_string(),
+                    Value::String("spark-reviewer".to_string()),
                 ),
             ]
             .into_iter()
@@ -1134,15 +1299,15 @@ fn task_close_rejects_pass_artifact_after_audit_contract_drift() {
         &repo_root,
         &[
             "task",
-            "audit",
+            "signoff",
             "1",
-            "audit",
+            "review",
             "--summary",
             "looks good",
             "--verdict",
             "pass",
         ],
-        &audit_env,
+        &signoff_env,
     );
 
     let mut task = task_file(&repo_root, "1");
@@ -1155,19 +1320,19 @@ fn task_close_rejects_pass_artifact_after_audit_contract_drift() {
     );
     write_task_file(&repo_root, "1", &task);
 
-    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &audit_env);
+    let blocked = run_err_with_owned_env(&repo_root, &["task", "close", "1"], &signoff_env);
     assert!(blocked.contains("Closed: no"));
-    assert!(blocked.contains("Audited acceptance still required:"));
-    assert!(blocked.contains("- audit"));
+    assert!(blocked.contains("Missing reviews:"));
+    assert!(blocked.contains("- review"));
     assert_ne!(task_status(&repo_root, "1"), "closed");
 }
 
 #[test]
-fn task_audit_fail_writes_separate_feedback_archive() {
-    let repo_root = unique_temp_dir("audit-fail-feedback");
+fn task_signoff_fail_writes_separate_feedback_archive() {
+    let repo_root = unique_temp_dir("signoff-fail-feedback");
     init_started_task(&repo_root, "1");
-    write_secret(&repo_root, "audit-secret\n");
-    let audit_env = audit_env(&repo_root);
+    write_secret(&repo_root, "signoff-secret\n");
+    let signoff_env = signoff_env(&repo_root);
     set_task_context_refs(&repo_root, "1", vec!["README.md"]);
     set_task_guidance_and_planned_work(
         &repo_root,
@@ -1180,15 +1345,15 @@ fn task_audit_fail_writes_separate_feedback_archive() {
         "1",
         vec![Value::Table(
             [
-                ("id".to_string(), Value::String("audit".to_string())),
-                ("type".to_string(), Value::String("audited".to_string())),
+                ("id".to_string(), Value::String("review".to_string())),
+                ("type".to_string(), Value::String("review".to_string())),
                 (
                     "description".to_string(),
-                    Value::String("audited signoff".to_string()),
+                    Value::String("manual review".to_string()),
                 ),
                 (
-                    "auditor_profile".to_string(),
-                    Value::String("spark-auditor".to_string()),
+                    "reviewer_profile".to_string(),
+                    Value::String("spark-reviewer".to_string()),
                 ),
             ]
             .into_iter()
@@ -1200,22 +1365,22 @@ fn task_audit_fail_writes_separate_feedback_archive() {
         &repo_root,
         &[
             "task",
-            "audit",
+            "signoff",
             "1",
-            "audit",
+            "review",
             "--summary",
             "missing regression test coverage",
             "--verdict",
             "fail",
         ],
-        &audit_env,
+        &signoff_env,
     ));
     assert!(output.contains("Verdict: fail"));
     assert!(output.contains("Reviewer summary:"));
     assert!(output.contains("- missing regression test coverage"));
-    assert!(!audit_artifact_path(&repo_root, "1", "audit").exists());
+    assert!(!audit_artifact_path(&repo_root, "1", "review").exists());
 
-    let failure_dir = audit_failure_dir(&repo_root, "1", "audit");
+    let failure_dir = audit_failure_dir(&repo_root, "1", "review");
     let entries = fs::read_dir(&failure_dir)
         .unwrap_or_else(|err| panic!("failed to read failure dir {}: {err}", failure_dir.display()))
         .collect::<Vec<_>>();
@@ -1223,8 +1388,8 @@ fn task_audit_fail_writes_separate_feedback_archive() {
 }
 
 #[test]
-fn task_audit_rejects_non_audited_acceptance_items() {
-    let repo_root = unique_temp_dir("audit-non-audited");
+fn task_signoff_rejects_non_review_items() {
+    let repo_root = unique_temp_dir("signoff-non-review");
     init_started_task(&repo_root, "1");
     set_task_acceptance(
         &repo_root,
@@ -1232,10 +1397,10 @@ fn task_audit_rejects_non_audited_acceptance_items() {
         vec![Value::Table(
             [
                 ("id".to_string(), Value::String("prog".to_string())),
-                ("type".to_string(), Value::String("programmatic".to_string())),
+                ("type".to_string(), Value::String("check".to_string())),
                 (
                     "description".to_string(),
-                    Value::String("programmatic contract".to_string()),
+                    Value::String("check contract".to_string()),
                 ),
                 (
                     "command".to_string(),
@@ -1251,14 +1416,14 @@ fn task_audit_rejects_non_audited_acceptance_items() {
         &repo_root,
         &[
             "task",
-            "audit",
+            "signoff",
             "1",
             "prog",
             "--summary",
             "should fail",
         ],
     );
-    assert!(output.contains("acceptance item is not audited: prog"));
+    assert!(output.contains("item is not a review: prog"));
 }
 
 #[test]

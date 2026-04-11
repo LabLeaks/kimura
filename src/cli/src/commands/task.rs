@@ -5,21 +5,21 @@ use clap::{Args, Subcommand, ValueEnum};
 use crate::config::{find_repo_root, load_repo_config};
 use crate::error::Result;
 use crate::render::{
-    render_audit_result, render_cancel_result, render_close_result, render_execution_brief,
-    render_task_show, render_task_status,
+    render_cancel_result, render_check_result, render_close_result, render_execution_brief,
+    render_review_packet, render_signoff_result, render_task_show, render_task_status,
 };
 use crate::task::{
-    active_task, audit_task, cancel_task, close_existing_task, create_task, load_task,
-    start_task, CreateTaskRequest,
+    active_task, cancel_task, check_existing_task, close_existing_task, create_task,
+    load_descendant_tasks, load_task, review_task, signoff_task, start_task, CreateTaskRequest,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum AuditVerdict {
+pub enum ReviewVerdict {
     Pass,
     Fail,
 }
 
-impl AuditVerdict {
+impl ReviewVerdict {
     fn as_str(self) -> &'static str {
         match self {
             Self::Pass => "pass",
@@ -34,7 +34,9 @@ pub enum TaskCommand {
     Start(TaskStartArgs),
     Status,
     Show(TaskShowArgs),
-    Audit(TaskAuditArgs),
+    Check(TaskCheckArgs),
+    Review(TaskReviewArgs),
+    Signoff(TaskSignoffArgs),
     Cancel(TaskCancelArgs),
     Close(TaskCloseArgs),
 }
@@ -103,21 +105,36 @@ pub struct TaskCancelArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct TaskAuditArgs {
+pub struct TaskCheckArgs {
+    #[arg(value_name = "task-id")]
+    pub task_id: String,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskReviewArgs {
     #[arg(value_name = "task-id")]
     pub task_id: String,
 
-    #[arg(value_name = "acceptance-id")]
-    pub acceptance_id: String,
+    #[arg(value_name = "review-id")]
+    pub review_id: String,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskSignoffArgs {
+    #[arg(value_name = "task-id")]
+    pub task_id: String,
+
+    #[arg(value_name = "review-id")]
+    pub review_id: String,
 
     #[arg(long = "summary")]
     pub summary: String,
 
-    #[arg(long = "verdict", value_enum, default_value_t = AuditVerdict::Pass)]
-    pub verdict: AuditVerdict,
+    #[arg(long = "verdict", value_enum, default_value_t = ReviewVerdict::Pass)]
+    pub verdict: ReviewVerdict,
 
-    #[arg(long = "auditor-profile")]
-    pub auditor_profile: Option<String>,
+    #[arg(long = "reviewer-profile")]
+    pub reviewer_profile: Option<String>,
 }
 
 fn run_create(args: TaskCreateArgs) -> Result<ExitCode> {
@@ -172,18 +189,38 @@ fn run_status() -> Result<ExitCode> {
         println!("No active tjj task for workspace: {workspace_name}");
         return Ok(ExitCode::SUCCESS);
     };
+    let descendants = load_descendant_tasks(&repo_root, &task.id)?;
 
     println!("Workspace: {workspace_name}");
     println!("Active task: {}", task.id);
     println!();
-    println!("{}", render_task_status(&task));
+    println!("{}", render_task_status(&task, &descendants));
     Ok(ExitCode::SUCCESS)
 }
 
 fn run_show(args: TaskShowArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let task = load_task(&repo_root, &args.task_id)?;
-    println!("{}", render_task_show(&task));
+    let descendants = load_descendant_tasks(&repo_root, &task.id)?;
+    println!("{}", render_task_show(&task, &descendants));
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_check(args: TaskCheckArgs) -> Result<ExitCode> {
+    let repo_root = find_repo_root()?;
+    let result = check_existing_task(&repo_root, &args.task_id)?;
+    println!("{}", render_check_result(&result));
+    Ok(if result.failed_checks.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
+}
+
+fn run_review(args: TaskReviewArgs) -> Result<ExitCode> {
+    let repo_root = find_repo_root()?;
+    let packet = review_task(&repo_root, &args.task_id, &args.review_id)?;
+    println!("{}", render_review_packet(&packet));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -212,19 +249,19 @@ fn run_cancel(args: TaskCancelArgs) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_audit(args: TaskAuditArgs) -> Result<ExitCode> {
+fn run_signoff(args: TaskSignoffArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
-    let result = audit_task(
+    let result = signoff_task(
         &repo_root,
         &config,
         &args.task_id,
-        &args.acceptance_id,
+        &args.review_id,
         args.verdict.as_str(),
         &args.summary,
-        args.auditor_profile.as_deref(),
+        args.reviewer_profile.as_deref(),
     )?;
-    println!("{}", render_audit_result(&result));
+    println!("{}", render_signoff_result(&result));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -234,7 +271,9 @@ pub fn run(command: TaskCommand) -> Result<ExitCode> {
         TaskCommand::Start(args) => run_start(args),
         TaskCommand::Status => run_status(),
         TaskCommand::Show(args) => run_show(args),
-        TaskCommand::Audit(args) => run_audit(args),
+        TaskCommand::Check(args) => run_check(args),
+        TaskCommand::Review(args) => run_review(args),
+        TaskCommand::Signoff(args) => run_signoff(args),
         TaskCommand::Cancel(args) => run_cancel(args),
         TaskCommand::Close(args) => run_close(args),
     }

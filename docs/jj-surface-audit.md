@@ -138,7 +138,7 @@ Classification:
 - `must remain tjj state`
 
 Why:
-- close is an adjudication step over acceptance and audit artifacts, not a VCS primitive
+- close is an adjudication step over checks and review artifacts, not a VCS primitive
 
 ### 5. Local change layer: `do` / `try` / `done`
 
@@ -182,13 +182,13 @@ Classification:
 Why:
 - task authoring templates are outside `jj`
 
-### 8. Acceptance and audit artifacts
+### 8. Close contracts and review artifacts
 
 What `tjj` needs:
-- programmatic acceptance items
-- audited acceptance items
-- signed audit artifacts
-- privileged auditor model
+- check items
+- review items
+- signed review artifacts
+- privileged reviewer/signer model
 
 Classification:
 - `must remain tjj state`
