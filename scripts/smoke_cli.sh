@@ -82,6 +82,7 @@ assert_contains "${try_output}" "Active local mode: try"
 echo "current try" > trial.txt
 do_output="$(run_cli do --this 2>&1)"
 assert_contains "${do_output}" "Promoted current try into active do"
+assert_contains "${do_output}" "Local retrieval packet"
 assert_equals "$(cat trial.txt)" "current try"
 
 done_output="$(run_cli done 2>&1)"
@@ -101,6 +102,7 @@ echo "beta try" > trial.txt
 
 archived_do_output="$(run_cli do --try 1 2>&1)"
 assert_contains "${archived_do_output}" "Promoted archived try into active do"
+assert_contains "${archived_do_output}" "Local retrieval packet"
 assert_contains "${archived_do_output}" "Active local mode: do"
 assert_equals "$(cat trial.txt)" "alpha try"
 

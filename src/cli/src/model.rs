@@ -239,9 +239,25 @@ pub struct TryArchiveResult {
 }
 
 #[derive(Debug, Clone)]
+pub struct LocalRetrievalPacket {
+    pub task_id: String,
+    pub task_title: String,
+    pub task_description: String,
+    pub workspace: String,
+    pub task_change_id: String,
+    pub local_intent: String,
+    pub seed_files: Vec<String>,
+    pub seed_symbols: Vec<String>,
+    pub context_refs: Vec<String>,
+    pub context_guidance: Vec<String>,
+    pub planned_work: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct DoCommandResult {
     pub message: String,
     pub archived_try: Option<TryArchiveResult>,
+    pub retrieval_packet: LocalRetrievalPacket,
     pub local_status: LocalStatusResult,
 }
 

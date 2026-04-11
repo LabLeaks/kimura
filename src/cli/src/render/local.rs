@@ -1,4 +1,6 @@
-use crate::model::{LeaseStatusResult, LocalMode, LocalStatusResult, TryArchiveResult};
+use crate::model::{
+    LeaseStatusResult, LocalMode, LocalRetrievalPacket, LocalStatusResult, TryArchiveResult,
+};
 
 pub fn render_lease_status(result: &LeaseStatusResult) -> String {
     let mut lines = vec![
@@ -84,6 +86,77 @@ pub fn render_try_archive_result(result: &TryArchiveResult) -> String {
     }
     if !result.commit_id.is_empty() {
         lines.push(format!("Commit: {}", result.commit_id));
+    }
+    lines.join("\n")
+}
+
+pub fn render_local_retrieval_packet(packet: &LocalRetrievalPacket) -> String {
+    let mut lines = vec![
+        "Local retrieval packet".to_string(),
+        format!("Task: {} {}", packet.task_id, packet.task_title),
+        format!("Workspace: {}", packet.workspace),
+        format!(
+            "Current jj change: {}",
+            if packet.task_change_id.is_empty() {
+                "(unset)".to_string()
+            } else {
+                packet.task_change_id.clone()
+            }
+        ),
+        format!(
+            "Local intent: {}",
+            if packet.local_intent.is_empty() {
+                "(none)".to_string()
+            } else {
+                packet.local_intent.clone()
+            }
+        ),
+        "Seed files:".to_string(),
+    ];
+    if packet.seed_files.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &packet.seed_files {
+            lines.push(format!("- {item}"));
+        }
+    }
+    lines.push("Seed symbols:".to_string());
+    if packet.seed_symbols.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &packet.seed_symbols {
+            lines.push(format!("- {item}"));
+        }
+    }
+    lines.push("Task description:".to_string());
+    if packet.task_description.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        lines.push(format!("- {}", packet.task_description));
+    }
+    lines.push("Planned work:".to_string());
+    if packet.planned_work.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &packet.planned_work {
+            lines.push(format!("- {item}"));
+        }
+    }
+    lines.push("Context refs:".to_string());
+    if packet.context_refs.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &packet.context_refs {
+            lines.push(format!("- {item}"));
+        }
+    }
+    lines.push("Context guidance:".to_string());
+    if packet.context_guidance.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in &packet.context_guidance {
+            lines.push(format!("- {item}"));
+        }
     }
     lines.join("\n")
 }

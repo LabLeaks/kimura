@@ -5,8 +5,8 @@ use chrono::Utc;
 
 use crate::error::{Result, TaskStateError, TjjError};
 use crate::model::{
-    ArchivedTryState, DoCommandResult, DoneCommandResult, LocalMode, LocalRuntimeState,
-    LocalStatusResult, TryArchiveResult, TryCommandResult,
+    ArchivedTryState, DoCommandResult, DoneCommandResult, LocalMode, LocalRetrievalPacket,
+    LocalRuntimeState, LocalStatusResult, TryArchiveResult, TryCommandResult,
 };
 use crate::lease::{acquire_task_lease, inspect_lease, release_lease};
 use crate::vcs::{
@@ -14,7 +14,7 @@ use crate::vcs::{
     jj_new_change, jj_restore_from_revision,
 };
 use crate::workspace::{read_workspace_task_id, workspace_state_path};
-use crate::task::sync_task_jj_binding;
+use crate::task::{load_task, sync_task_jj_binding};
 
 fn now_rfc3339() -> String {
     Utc::now().to_rfc3339()
@@ -133,6 +133,27 @@ fn ensure_task_lease(
             Ok(())
         }
     }
+}
+
+fn build_local_retrieval_packet(
+    repo_root: &Path,
+    task_id: &str,
+    local_intent: &str,
+) -> Result<LocalRetrievalPacket> {
+    let task = load_task(repo_root, task_id)?;
+    Ok(LocalRetrievalPacket {
+        task_id: task.id,
+        task_title: task.title,
+        task_description: task.description,
+        workspace: task.jj.workspace,
+        task_change_id: task.jj.change_id,
+        local_intent: local_intent.trim().to_string(),
+        seed_files: Vec::new(),
+        seed_symbols: Vec::new(),
+        context_refs: task.context.refs,
+        context_guidance: task.context.guidance,
+        planned_work: task.planned_work,
+    })
 }
 
 pub fn start_do_state(
@@ -313,9 +334,12 @@ pub fn execute_do(
                     &active_task_id,
                     &archived.description,
                 )?;
+                let retrieval_packet =
+                    build_local_retrieval_packet(repo_root, &active_task_id, &archived.description)?;
                 return Ok(DoCommandResult {
                     message: "Promoted archived try into active do".to_string(),
                     archived_try: None,
+                    retrieval_packet,
                     local_status,
                 });
             }
@@ -323,9 +347,12 @@ pub fn execute_do(
             let description = description.unwrap_or_default();
             ensure_task_lease(repo_root, workspace_name, &active_task_id, description)?;
             let local_status = start_do_state(repo_root, workspace_name, &active_task_id, description)?;
+            let retrieval_packet =
+                build_local_retrieval_packet(repo_root, &active_task_id, description)?;
             Ok(DoCommandResult {
                 message: "Started active do".to_string(),
                 archived_try: None,
+                retrieval_packet,
                 local_status,
             })
         }
@@ -337,9 +364,12 @@ pub fn execute_do(
             if use_current_try {
                 let local_status =
                     start_do_state(repo_root, workspace_name, &active_task_id, &state.description)?;
+                let retrieval_packet =
+                    build_local_retrieval_packet(repo_root, &active_task_id, &state.description)?;
                 return Ok(DoCommandResult {
                     message: "Promoted current try into active do".to_string(),
                     archived_try: None,
+                    retrieval_packet,
                     local_status,
                 });
             }
@@ -362,9 +392,12 @@ pub fn execute_do(
                     &active_task_id,
                     &archived.description,
                 )?;
+                let retrieval_packet =
+                    build_local_retrieval_packet(repo_root, &active_task_id, &archived.description)?;
                 return Ok(DoCommandResult {
                     message: "Promoted archived try into active do".to_string(),
                     archived_try: Some(archived_current),
+                    retrieval_packet,
                     local_status,
                 });
             }
@@ -372,9 +405,12 @@ pub fn execute_do(
             let description = description.unwrap_or_default();
             jj_new_change(repo_root, &state.try_origin_commit_id, Some(description))?;
             let local_status = start_do_state(repo_root, workspace_name, &active_task_id, description)?;
+            let retrieval_packet =
+                build_local_retrieval_packet(repo_root, &active_task_id, description)?;
             Ok(DoCommandResult {
                 message: "Started active do from try origin".to_string(),
                 archived_try: Some(archived_current),
+                retrieval_packet,
                 local_status,
             })
         }

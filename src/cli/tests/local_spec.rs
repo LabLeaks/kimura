@@ -70,6 +70,21 @@ fn task_file(repo_root: &Path, task_id: &str) -> Value {
         .unwrap_or_else(|err| panic!("failed to parse task file {}: {err}", path.display()))
 }
 
+fn write_task_file(repo_root: &Path, task_id: &str, task: &Value) {
+    let path = repo_root.join(".tjj").join("tasks").join(format!("{task_id}.toml"));
+    fs::write(&path, task.to_string())
+        .unwrap_or_else(|err| panic!("failed to write task file {}: {err}", path.display()));
+}
+
+fn ensure_table<'a>(value: &'a mut Value, key: &str) -> &'a mut toml::map::Map<String, Value> {
+    if !matches!(value.get(key), Some(Value::Table(_))) {
+        value[key] = Value::Table(Default::default());
+    }
+    value[key]
+        .as_table_mut()
+        .expect("value should be a table after initialization")
+}
+
 fn archived_try_file(repo_root: &Path, task_id: &str, try_id: &str) -> Value {
     let path = repo_root
         .join(".tjj")
@@ -127,7 +142,9 @@ fn archived_try_promotion_restores_archived_content_and_updates_task_binding() {
     assert!(!archived["commit_id"].as_str().unwrap_or_default().is_empty());
 
     write_file(&repo_root, "trial.txt", "beta try\n");
-    run_ok(&repo_root, &["do", "--try", "1"]);
+    let output = run_ok(&repo_root, &["do", "--try", "1"]);
+    assert!(output.contains("Local retrieval packet"));
+    assert!(output.contains("Local intent: alpha path"));
 
     assert_eq!(read_file(&repo_root, "trial.txt"), "alpha try\n");
     assert_eq!(task_change_id(&repo_root, "1"), current_jj_change_id(&repo_root));
@@ -153,6 +170,8 @@ fn do_from_active_try_archives_current_try_and_resets_to_origin() {
 
     let output = run_ok(&repo_root, &["do", "linear", "path"]);
     assert!(output.contains("Archived try: 1"));
+    assert!(output.contains("Local retrieval packet"));
+    assert!(output.contains("Local intent: linear path"));
     assert!(output.contains("Active local mode: do"));
 
     assert!(
@@ -204,4 +223,58 @@ fn try_ids_are_monotonic_and_scoped_per_task() {
         .join("2")
         .join("1.toml")
         .exists());
+}
+
+#[test]
+fn do_emits_retrieval_packet_with_task_context_and_intent() {
+    let repo_root = unique_temp_dir("retrieval-packet");
+    init_started_task(&repo_root, "1");
+
+    let mut task = task_file(&repo_root, "1");
+    let root = task
+        .as_table_mut()
+        .expect("task root should be a TOML table");
+    root.insert(
+        "description".to_string(),
+        Value::String("Task-level description".to_string()),
+    );
+    root.insert(
+        "planned_work".to_string(),
+        Value::Array(vec![
+        Value::String("touch parser".to_string()),
+        Value::String("update tests".to_string()),
+        ]),
+    );
+    let context = ensure_table(&mut task, "context");
+    context.insert(
+        "refs".to_string(),
+        Value::Array(vec![
+        Value::String("README.md".to_string()),
+        Value::String("docs/change-model.md".to_string()),
+        ]),
+    );
+    context.insert(
+        "guidance".to_string(),
+        Value::Array(vec![
+        Value::String("Prefer thin jj wrappers".to_string()),
+        Value::String("Keep output machine-readable".to_string()),
+        ]),
+    );
+    write_task_file(&repo_root, "1", &task);
+
+    let output = run_ok(&repo_root, &["do", "refine", "retrieval", "contract"]);
+    assert!(output.contains("Local retrieval packet"));
+    assert!(output.contains("Task: 1 spec task"));
+    assert!(output.contains("Local intent: refine retrieval contract"));
+    assert!(output.contains("Task description:"));
+    assert!(output.contains("- Task-level description"));
+    assert!(output.contains("Planned work:"));
+    assert!(output.contains("- touch parser"));
+    assert!(output.contains("- update tests"));
+    assert!(output.contains("Context refs:"));
+    assert!(output.contains("- README.md"));
+    assert!(output.contains("- docs/change-model.md"));
+    assert!(output.contains("Context guidance:"));
+    assert!(output.contains("- Prefer thin jj wrappers"));
+    assert!(output.contains("- Keep output machine-readable"));
 }

@@ -7,7 +7,10 @@ use crate::error::Result;
 use crate::local::{
     execute_do, execute_done, execute_try,
 };
-use crate::render::{render_lease_status, render_local_status, render_try_archive_result};
+use crate::render::{
+    render_lease_status, render_local_retrieval_packet, render_local_status,
+    render_try_archive_result,
+};
 
 #[derive(Debug, Args)]
 pub struct DoArgs {
@@ -49,6 +52,8 @@ pub fn run_do(parsed: DoArgs) -> Result<ExitCode> {
         println!();
     }
     println!("{}", result.message);
+    println!();
+    println!("{}", render_local_retrieval_packet(&result.retrieval_packet));
     println!();
     println!("{}", render_local_status(&result.local_status));
     Ok(ExitCode::SUCCESS)

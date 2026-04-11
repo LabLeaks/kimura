@@ -20,6 +20,8 @@ As of this handoff:
 - command parsing/help/validation now lives in `clap`
 - manual smoke coverage has been rerun for task/local/template/watch flows from a fresh temp repo
 - repeatable scripted smoke coverage now exists at `scripts/smoke_cli.sh`
+- Rust-native integration coverage now exists for the local change model in `src/cli/tests/local_spec.rs`
+- `do` now emits a local retrieval packet in addition to local-state status
 - a `jj`-native-first audit note now exists at `docs/jj-native-first.md`
 
 Verification command:
