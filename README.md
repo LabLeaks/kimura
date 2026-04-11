@@ -55,8 +55,9 @@ If the contract is wrong, create a new task and cancel the old one.
 
 Review signing is intentionally split:
 - normal coding/execution agents may prepare review packets
-- only the privileged signoff path may emit signed review artifacts
+- only the privileged signoff path should emit signed review artifacts
 - signing secrets live in the per-user XDG `tjj` state root, not in repo-local files
+- blocking ordinary coding/execution agents from that privileged path is an external agent-policy/sandbox concern, not something the local CLI can guarantee by itself
 
 Repo-local durable review artifacts live under:
 - `.tjj/reviews/`

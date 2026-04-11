@@ -113,8 +113,9 @@ For every backlog item:
      - usable by a privileged reviewer agent
    - Keep review rendering packet-shaped rather than artifact-shaped.
    - Enforce signer separation:
-     - ordinary coding agents cannot invoke the signing step
-     - ordinary coding agents cannot read the signing secret or forge the signature programmatically
+     - `tjj` keeps signing secrets out of repo-local state and verifies signatures
+     - ordinary coding agents should be blocked from privileged signoff by agent policy/sandboxing
+     - ship project-level agent-integration defaults for that policy, Codex first
    - Align cancel with subtree semantics:
      - non-started descendants may delete
      - started/history-bearing descendants must archive

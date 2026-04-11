@@ -11,9 +11,9 @@ The filename is legacy.
 
 The intended model is:
 - the signing secret lives in the per-user XDG `tjj` state root
-- normal coding/execution agents cannot read it
-- only a dedicated privileged reviewer/signer path can read it
-- only that path can emit signed review artifacts
+- `tjj` keeps it out of repo-local state and verifies signed artifacts
+- a dedicated privileged reviewer/signer path may read it and emit signed review artifacts
+- ordinary coding/execution agents should be denied that path by external agent policy/sandboxing, not by pretending the CLI alone can enforce identity separation
 
 `tjj` must trust:
 - valid signed pass artifacts
@@ -43,4 +43,4 @@ The intended model is:
 ## Ownership Split
 
 - `tjj` owns artifact format, digest/signature verification, and close-time enforcement
-- `tjj-codex` owns the privileged reviewer/signer execution path in Codex environments
+- agent integrations such as `tjj-codex` should install the privileged reviewer/signer defaults and policy at the project level

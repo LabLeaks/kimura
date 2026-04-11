@@ -264,7 +264,7 @@ It must:
 - on pass, emit a signed review artifact bound to that exact state
 - on fail, emit a separate persisted failure artifact with reviewer reasoning
 - not close the task
-- be unavailable to normal coding/execution agents
+- rely on an external privileged review/signing path rather than assuming the CLI itself can prove agent identity
 
 ### `tjj rollup <task-id>...`
 
@@ -391,13 +391,13 @@ Required review is meaningful only if normal execution agents cannot self-approv
 
 Intended trust model:
 - the signing secret lives in the per-user XDG `tjj` state root, not in repo-local state
-- normal execution agents cannot read it
-- only a dedicated review-signing path can read it
-- only that path emits signed review artifacts
+- `tjj` keeps it out of repo-local state and verifies signed artifacts
+- only a dedicated review-signing path should be able to read it and emit signed review artifacts
+- preventing ordinary coding/execution agents from using that path is an external agent-policy/sandbox guarantee, not an intrinsic CLI security boundary
 
 Split:
 - `tjj` owns review-artifact format, immutable-task-contract digest rules, signing contract, and verification logic
-- `tjj-codex` owns the privileged review-signing execution path
+- agent integrations such as `tjj-codex` own project-level defaults and policy wiring for privileged review-signing execution paths
 
 Review entrypoint rule:
 - `task review` is the user-facing review entrypoint
@@ -408,8 +408,8 @@ Review entrypoint rule:
 
 Signoff rule:
 - `task signoff` is the only path that may emit a signed review artifact
-- a normal coding/execution agent must not be able to invoke `task signoff`
-- a normal coding/execution agent must not be able to read the signing secret and forge the signature programmatically
+- ordinary coding/execution agents should be blocked from privileged signoff by external agent policy/sandboxing
+- a fully privileged process can do what a human can do, so signer separation is not something the local CLI can guarantee by itself
 
 Review verdict rule:
 - a pass artifact attests the exact reviewed task state and must verify at close

@@ -43,7 +43,7 @@ That means:
 - failed reviews should produce reusable refinement feedback, not dead-end rejection
 - review signing secrets should live in user-local XDG state, not in repo-local files
 - review packet preparation and privileged signing are separate actions
-- ordinary coding agents must never be able to sign or forge review approval
+- ordinary coding agents should be denied privileged signing by agent policy/sandboxing, not by overstating what the local CLI can guarantee
 - if the task contract is wrong, replace it with a new task and cancel the old one instead of rewriting history
 
 ## Core Product Principles
@@ -108,7 +108,7 @@ Owns:
 
 Owns:
 - Codex-native bootstrap/reminder behavior
-- privileged review-signing execution path
+- project-level defaults and policy wiring for the privileged review-signing execution path
 - Codex-specific usage guidance
 
 ## Adoption Rule
