@@ -8,6 +8,10 @@ The goal is the same as the rest of the `jj`-native pass:
 - preserve the `tjj` product contract
 - avoid inventing a parallel VCS layer where `jj` already has the primitive
 
+Current decision status:
+- bookmarks and all remote concerns stay in native `jj`/Git
+- `tjj` does not wrap publish/land/push/fetch/remotes
+
 ## Current `tjj` Surface
 
 Current state in the repo:
@@ -57,16 +61,11 @@ Important native facts:
 
 ### Thin `tjj` wrapper
 
-- task-to-bookmark naming conventions
-- choosing when a task should gain or update a bookmark
-- publication UX and policy around remotes
-- any task-centric wrapper command for publish/land
+- none currently accepted for bookmark/remote workflows
 
 ### Must remain `tjj` state
 
-- whether publication is part of task closure or separate from it
-- task-local record of the selected bookmark name
-- any task policy about who/what may publish
+- nothing mandatory in the current product model
 
 ## Current Product Constraints
 
@@ -92,41 +91,23 @@ That means:
 - the setting is preserved at runtime
 - but there is still no task/bookmark behavior using that policy
 
-### 2. Command-surface gap
+### 2. Cleanup gap
 
-There is no CLI surface for:
-- assigning a bookmark to a task
-- syncing task bookmark state from native `jj`
-- publishing a task via native `jj git push`
-- distinguishing task close from publish/land
+The repo still contains bookmark-related schema/config hints even though bookmark/remote behavior is
+out of scope for `tjj`.
 
 ### 3. Contract gap
 
-The current product docs say close/land semantics matter, but they do not yet define:
-- whether land is manual, assisted, or wrapped by `tjj`
-- whether every started task should have a bookmark
-- when the bookmark is created
-- whether bookmark naming is mandatory or optional
-- how remote selection should work
+This gap is now resolved at the product-boundary level:
+- `tjj` does not own bookmarks
+- `tjj` does not own remotes/publication/landing
+- `task close` remains unrelated to bookmark/remote state
 
-## Recommended Next Decisions
+## Recommended Next Work
 
-Before implementation, lock down these product questions:
-
-1. Does every active task get a bookmark, or only tasks that are being prepared for publication?
-2. Is bookmark creation automatic, suggested, or explicit?
-3. Is publish a separate command from close?
-4. Is land a separate command from publish?
-5. Is the task file's `jj.bookmark` field canonical intent, cached observation, or both?
-6. Should `bookmark_prefix` remain repo config, and if so, what exact naming contract does it control?
-
-## Recommended Implementation Order
-
-1. Decide the product contract in `_project/SPEC.md`.
-2. Add a small native wrapper layer around:
-   - `jj bookmark set|move|rename|delete|list`
-   - `jj git push`
-3. Add behavioral tests around task/bookmark/publication outcomes rather than raw command implementation details.
+1. Remove or de-emphasize bookmark-specific schema/config fields unless a concrete local-only use case appears.
+2. Keep mapping/spec docs explicit that bookmarks remain out-of-scope substrate.
+3. Do not add a `tjj` publish or land command.
 
 ## Bottom Line
 
@@ -138,8 +119,6 @@ It has:
 - product language that assumes publication matters
 
 It does not yet have:
-- a settled task/bookmark contract
-- a CLI surface
-- a tested behavioral publication model
+- any accepted need for a bookmark/publication CLI surface
 
-So the next correct move is contract clarification first, then a thin wrapper on native `jj` bookmark and push primitives.
+So the next correct move is cleanup, not new wrapper commands.

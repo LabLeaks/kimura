@@ -28,16 +28,13 @@ For every backlog item:
      - keep spec tests aligned with the task-home contract
 
 3. Audit bookmark/publication flow against native `jj`.
-   - Clarify task-to-bookmark naming policy.
-   - Decide what publish/land means relative to task closure.
-   - Prefer native `jj bookmark` and `jj git push` substrate.
+   - Decision is now locked:
+     - bookmarks and all remote concerns remain native `jj`/Git substrate
+     - `tjj` does not wrap publish/land/push/fetch/remotes
    - Current audit note: `_project/research/bookmark-publication-audit.md`
    - Decision frame: `_project/prds/bookmark-publication-workflow.md`
-   - Current concrete gap:
-     - init writes `bookmark_prefix`
-     - config loading now parses it
-     - no bookmark/publication workflow consumes it yet
-     - no bookmark/publication CLI surface exists yet
+   - Follow-on cleanup:
+     - remove or de-emphasize bookmark-specific schema/config fields unless a concrete local-only use case appears
 
 4. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
    - Keep command parsing thin.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Draft
+Accepted
 
 ## Why This Exists
 
@@ -17,7 +17,7 @@ But there is no settled contract for:
 - whether land is separate from publish
 - how much of this `tjj` should wrap versus delegating directly to `jj`
 
-This PRD exists to settle that before adding bookmark/publication commands.
+This PRD exists to settle the boundary before adding accidental scope.
 
 ## Existing Constraints
 
@@ -26,80 +26,75 @@ Already established:
 - `task close` != commit / push / land
 - bookmarks are publication substrate, not the durable work record
 - `jj` already owns bookmark and push mechanics
+- remote state is a `jj`/Git concern, not a `tjj` concern
 
-## Product Questions To Answer
+## Locked Decisions
 
-1. Does every started task get a bookmark automatically, or only tasks that are explicitly being prepared for publication?
-2. Is bookmark creation automatic, suggested, or explicit?
-3. Is publish a separate command from close?
-4. Is land a separate command from publish?
-5. Is `task.jj.bookmark` a cached observation of native `jj` state, an intended policy target, or both?
-6. How should remote selection work?
+### 1. `tjj` does not own bookmarks
 
-## Recommended Direction
+Decision:
+- bookmarks remain native `jj` substrate
+- `tjj` does not make bookmarks a first-class workflow primitive
 
-### 1. Keep task close separate from publish
+Implication:
+- users may use `jj bookmark` directly when they want bookmarks
+- `tjj` should not require bookmarks for ordinary task execution
 
-Recommendation:
-- `task close` remains acceptance adjudication only
-- close should not implicitly create bookmarks or push anything
+### 2. `tjj` does not own publish/fetch/push/remote behavior
 
-Reason:
-- this preserves the existing task-vs-publication boundary
-- it avoids silently coupling acceptance with remote side effects
+Decision:
+- publication is a pure `jj`/Git concern
+- `tjj` does not wrap push, fetch, remote selection, or remote tracking
 
-### 2. Make publication explicit
+Implication:
+- there should be no `tjj task publish` command in the current product model
+- there should be no `tjj` remote-management surface
 
-Recommendation:
-- add a dedicated publish surface later, rather than hiding it inside `task close`
+### 3. `task close` stays unrelated to bookmark/remote state
 
-Likely shape:
-- `tjj task publish <task-id>`
+Decision:
+- `task close` remains acceptance/audit adjudication only
+- close does not imply bookmark creation, push, publish, or land
 
-Reason:
-- native `jj git push` is already explicit and side-effectful
-- `tjj` should preserve that explicitness while wrapping policy
+### 4. `land` is out of scope for `tjj`
 
-### 3. Treat bookmarks as optional until publication is intended
+Decision:
+- landing/integration remains a repo/VCS concern outside `tjj`
 
-Recommendation:
-- do not require every active task to own a bookmark from the moment it starts
-- create or assign a bookmark when the task is ready to enter a publication workflow
+Implication:
+- `tjj` should not define or wrap a generic land command
+- repo-specific landing policy belongs in native `jj`/Git workflows or repo policy outside `tjj`
 
-Reason:
-- task execution and publication are different lifecycle stages
-- not every task will necessarily become a publishable branch-like unit immediately
+### 5. Existing bookmark metadata is provisional, not a commitment
 
-### 4. Use repo-configured prefix for default naming, but keep explicit override possible
+Decision:
+- `task.jj.bookmark` and `bookmark_prefix` should be treated as provisional metadata/config, not as a committed product surface
 
-Recommendation:
-- if `tjj` creates a bookmark automatically for publish, default to `<bookmark_prefix><task-id>`
-- allow explicit override when needed
+Implication:
+- they may be removed or de-emphasized unless a concrete local graph-hygiene use case appears
 
-Reason:
-- this is simple
-- it aligns with task identity without confusing bookmark identity with task identity
+## Product Contract
 
-## Proposed Minimal Contract
+The resulting contract is:
 
-If the recommendations above are accepted, the minimal initial contract would be:
-
-- `task start` does not create a bookmark
+- `task start` does not create bookmarks
 - `task close` does not publish
-- a later explicit publish command may create or update a bookmark
-- default bookmark naming uses configured prefix plus task id
-- task metadata records the chosen bookmark name once one exists
+- `tjj` does not define a publish command
+- `tjj` does not define a land command
+- bookmarks, remotes, and push/fetch remain native `jj`/Git concerns
+- if bookmark-related metadata remains in repo config or task schema, it is not a first-class workflow commitment
 
 ## Non-Goals
 
 This slice should not:
 - replace native `jj` bookmark/push mechanics
 - make bookmarks into canonical task identity
+- add a `tjj` publish surface
+- add a `tjj` land surface
 - hide remote side effects behind close
-- define a full merge/land automation flow before basic publish semantics exist
 
-## Dependencies
+## Follow-On Cleanup
 
-- `_project/SPEC.md`
-- `_project/research/bookmark-publication-audit.md`
-- native `jj` bookmark and `jj git push` behavior
+Recommended next cleanup:
+- remove or de-emphasize bookmark-specific config/schema fields unless a concrete local-only use case appears
+- keep the spec and mapping docs explicit that bookmarks are out-of-scope substrate

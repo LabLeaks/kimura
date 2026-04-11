@@ -74,7 +74,7 @@ This is not a second task system. It is the bounded local execution layer inside
 
 `jj` owns substrate:
 - repo/workspace/change mechanics
-- bookmarks and Git interop
+- bookmarks and all Git/remote interop
 - operation-log-based recovery
 - restore/status/diff primitives
 
@@ -104,6 +104,11 @@ Non-equivalences:
 - task != bookmark
 - task history != `jj` op log
 - `task close` != commit / push / land
+
+Bookmark/remote rule:
+- bookmarks remain native `jj` substrate
+- `tjj` does not own push, fetch, remotes, publication, or landing
+- `tjj` should not wrap bookmark/remote workflows as first-class product commands
 
 ## 4. Lifecycle
 
@@ -346,7 +351,6 @@ Rules:
 ## 12. Current Implementation Gaps
 
 Known gaps relative to target spec:
-- bookmark/publication flow is still under-specified in implementation
-- bookmark-prefix config is now parsed, but no bookmark/publication workflow consumes it yet
+- bookmark-related schema/config fields still exist even though bookmark/remote workflows are out of scope for `tjj`
 - retrieval packet inputs are not yet fully populated beyond the currently implemented anchors
 - `task close` verifies signed audit artifacts but does not yet invoke the privileged auditor flow itself

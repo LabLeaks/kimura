@@ -182,13 +182,11 @@ Rule:
 - bookmarks
 - Git push/fetch interoperability
 
-`tjj` owns:
-- task-to-bookmark naming policy
-- publish/land workflow policy
-
 Rule:
 - bookmark identity is not task identity
 - bookmarks are publication substrate, not the durable work record
+- remote concerns stay in `jj`/Git, not `tjj`
+- `tjj` should not wrap publish, fetch, push, remote selection, or land as first-class workflow commands
 
 ### Retrieval packets / local context injection
 
