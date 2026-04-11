@@ -118,6 +118,9 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 - The privileged auditor is the only path that should be able to read `.tjj-secret`.
 - Current implementation gap:
   - `task close` verifies existing signed artifacts, but it does not yet invoke the auditor path itself
+- Planned command surface addition:
+  - add `task check` as a non-closing acceptance preflight
+  - it should be able to run automated checks, auditor checks, or both without closing the task
 
 ### Cancel / lifecycle behavior
 
