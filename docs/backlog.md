@@ -5,6 +5,8 @@ This is the canonical `tjj` punchlist.
 ## Current Priority
 
 1. Rebase the workflow onto native `jj` primitives before further Rust-polish work.
+   - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
+   - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Audit each custom runtime/state concept against existing `jj` commands and metadata.
    - Prefer wrapping native `jj` change, workspace, bookmark, and recovery primitives over custom state.
    - See `docs/jj-native-first.md`.
@@ -14,6 +16,8 @@ This is the canonical `tjj` punchlist.
    - Implementation should start with `do` / `try` / `done`, then workspace/change binding, because those look like the highest-overlap custom-VCS areas.
 
 2. Tighten command/domain boundaries after the `clap` migration, but only where the structure is likely to survive the `jj`-native pass.
+   - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
+   - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Keep command modules thin and execution-only.
    - Push reusable behavior into domain services where it does not already live.
    - Keep renderers focused on user-facing result presentation.
@@ -22,18 +26,26 @@ This is the canonical `tjj` punchlist.
      - we are not yet at top-tier Rust CLI quality standards
 
 3. Extend the new scripted smoke coverage as the CLI grows.
+   - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
+   - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Keep `scripts/smoke_cli.sh` green.
    - Add new command flows there when lifecycle behavior expands.
 
 4. Add Rust-native integration coverage for the core CLI lifecycle.
+   - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
+   - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Reduce dependence on shell-only substring assertions.
    - Cover command results, exit codes, and file/runtime side effects from Rust tests.
 
 5. Polish the visible CLI contract.
+   - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
+   - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Replace provisional help text like `Rust CLI scaffold`.
    - Tighten naming, help copy, and output consistency.
 
 6. Finish the template command surface on top of the `clap` migration.
+   - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
+   - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Preserve the stdout/stderr contract:
      - stdout returns machine-consumable paths
      - stderr gives human guidance
@@ -41,14 +53,20 @@ This is the canonical `tjj` punchlist.
    - Preserve default-template inheritance for `task create`.
 
 7. Harden audit artifact verification and auditor integration.
+   - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
+   - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Keep `tjj` verifying signed artifacts only.
    - Rehearse the privileged auditor flow in a realistic repo setup.
 
 8. Polish watcher operations and deepen testbed rehearsal.
+   - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
+   - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Keep restore-after-write behavior predictable.
    - Rehearse stricter enforcement in the dedicated testbed before self-hosting.
 
 9. Add repo-local version-control discipline.
+   - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
+   - Test gate: add or extend automated coverage that exercises the touched spec contract, not just happy-path command output.
    - Keep the `tjj` source under colocated `git` + `jj`.
    - Commit at meaningful boundaries.
    - Stop using adopter repos or symlinks as execution context for `tjj` development.
@@ -76,4 +94,6 @@ This is the canonical `tjj` punchlist.
 ## Follow-On Work
 
 - Controlled self-hosting rehearsal after watcher and audit flows are less provisional.
+  This also requires an explicit pre/post spec-compliance check and automated coverage for the touched contract.
 - Lightweight interactive CLI enhancements if they help real task authoring.
+  This also requires an explicit pre/post spec-compliance check and automated coverage for the touched contract.
