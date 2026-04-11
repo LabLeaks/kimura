@@ -234,8 +234,14 @@ When writing `tjj` docs:
 The intended model is task-first.
 
 Current implementation is not fully there yet:
-- `task start` still binds the task to the current underlying `jj` workspace in some flows
 - `.tjj/workspaces/` still carries more visible binding state than the target model likely wants
 - bookmark/publication behavior is still under-specified relative to the task-first contract
+
+Current implemented task-home behavior:
+- if a task already has a home, `task start` reuses it
+- if an unbound task is started from a non-home raw workspace, `task start` creates a dedicated
+  task home instead of rebinding that workspace
+- if an unbound task is started from the canonical root/default workspace, that workspace becomes
+  the initial task home
 
 Those should be treated as provisional implementation details, not the target product model.

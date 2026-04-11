@@ -7,6 +7,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Result, TjjError};
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceInfo {
+    pub name: String,
+    pub root: PathBuf,
+}
+
 #[derive(Debug, Default, Deserialize, Serialize)]
 struct WorkspaceState {
     #[serde(default)]
@@ -39,6 +45,38 @@ pub fn current_workspace_name() -> String {
     }
 
     "default".to_string()
+}
+
+pub fn current_workspace_root() -> Option<PathBuf> {
+    Command::new("jj")
+        .args(["workspace", "root"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| PathBuf::from(String::from_utf8_lossy(&output.stdout).trim().to_string()))
+}
+
+pub fn list_workspaces() -> Vec<WorkspaceInfo> {
+    let output = Command::new("jj")
+        .args(["workspace", "list", "-T", "name ++ \"\\t\" ++ root ++ \"\\n\""])
+        .output();
+    let Ok(output) = output else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let (name, root) = line.split_once('\t')?;
+            Some(WorkspaceInfo {
+                name: name.trim().to_string(),
+                root: PathBuf::from(root.trim()),
+            })
+        })
+        .collect()
 }
 
 pub fn workspace_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {

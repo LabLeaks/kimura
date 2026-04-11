@@ -33,6 +33,9 @@ As of this handoff:
 - multi-workspace task binding is now covered against real `jj workspace` behavior
 - the current cross-workspace `task start` implementation clears old workspace/runtime state so one
   task is active in one workspace at a time
+- `task start` now reuses an existing task home instead of rebinding to the caller's current raw
+  workspace, and starting an unbound task from a non-home raw workspace now creates a dedicated
+  task home
 - `done` now records durable do checkpoints in task metadata and that contract is covered in Rust tests
 - close/audit behavior is now covered in Rust tests for no-acceptance close, programmatic acceptance, audited acceptance, tampered audit rejection, and non-audited audit rejection
 - `task cancel` behavior is now covered in Rust tests for draft deletion, history-bearing archival, `--no-archive`, and runtime-binding cleanup
@@ -88,11 +91,11 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 - Multiple agents may share one task/workspace home only when they are intentionally collaborating on the same task.
 - Child-task workspace mechanics are substrate; the user-facing structure is the task graph, not a workspace graph.
 - Current implementation gap:
-  - `task start` still binds to the current underlying `jj` workspace in some flows
-  - target behavior is task-first: create or reuse the task's workspace home instead of treating the current workspace as the primary user concept
+  - `task start` now reuses existing homes and creates dedicated homes when launched from non-home raw workspaces
+  - the remaining open question is whether starting an unbound task from the canonical root/default workspace should remain a valid initial home or move to a dedicated managed-home model for every task
 - Current coverage note:
-  - cross-workspace `task start` behavior is tested as current implementation behavior
-  - that should not be mistaken for the final product contract
+  - existing-home reuse is now covered in Rust tests
+  - non-home start creating a dedicated task home is now covered in Rust tests
 
 ### Local change model
 

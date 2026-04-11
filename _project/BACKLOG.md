@@ -19,9 +19,13 @@ For every backlog item:
    - Use `docs/jj-surface-audit.md`, `docs/jj-do-try-audit.md`, and `docs/jj-tjj-mapping.md`.
 
 2. Make `task start` fully task-first.
-   - Create or reuse the task's execution home instead of binding to the operator's current raw `jj` workspace.
-   - Rework current `.tjj/workspaces/` usage so it reflects substrate/runtime state rather than driving the product model.
-   - Update spec tests accordingly.
+   - Landed improvement:
+     - existing task homes are now reused
+     - starting an unbound task from a non-home raw workspace now creates a dedicated task home
+   - Remaining follow-on:
+     - decide whether starting an unbound task from the canonical root/default workspace should remain a valid initial home or move to a dedicated managed-home model for every task
+     - keep reworking `.tjj/workspaces/` so it reflects substrate/runtime state rather than driving the product model
+     - keep spec tests aligned with the task-home contract
 
 3. Audit bookmark/publication flow against native `jj`.
    - Clarify task-to-bookmark naming policy.

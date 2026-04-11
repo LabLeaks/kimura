@@ -297,6 +297,21 @@ fn workspace_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
         .join(format!("{workspace_name}.toml"))
 }
 
+fn managed_workspace_root_dir(repo_root: &Path) -> PathBuf {
+    let repo_name = repo_root
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("repo");
+    repo_root
+        .parent()
+        .unwrap_or(repo_root)
+        .join(format!(".{repo_name}-tjj-workspaces"))
+}
+
+fn managed_workspace_path(repo_root: &Path, task_id: &str) -> PathBuf {
+    managed_workspace_root_dir(repo_root).join(format!("task-{task_id}"))
+}
+
 fn local_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
     repo_root
         .join(".tjj")
@@ -540,7 +555,7 @@ fn do_emits_retrieval_packet_with_task_context_and_intent() {
 }
 
 #[test]
-fn workspace_binding_uses_real_current_jj_workspace() {
+fn task_start_from_non_home_workspace_creates_dedicated_task_home() {
     let repo_root = unique_temp_dir("workspace-binding");
     init_started_task(&repo_root, "1");
 
@@ -560,26 +575,29 @@ fn workspace_binding_uses_real_current_jj_workspace() {
     assert!(create_output.contains("Created task 2: workspace two"));
 
     let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
-    assert!(start_output.contains("Started task 2 in workspace sibling"));
-    assert!(start_output.contains("Workspace: sibling"));
+    assert!(start_output.contains("Started task 2 in workspace task-2"));
+    assert!(start_output.contains("Workspace: task-2"));
 
     let sibling_status = run_ok_in(&sibling, &["task", "status"]);
-    assert!(sibling_status.contains("Workspace: sibling"));
-    assert!(sibling_status.contains("Active task: 2"));
+    assert!(sibling_status.contains("No active tjj task for workspace: sibling"));
+
+    let task_home = managed_workspace_path(&repo_root, "2");
+    assert!(task_home.exists());
+
+    let home_status = run_ok_in(&task_home, &["task", "status"]);
+    assert!(home_status.contains("Workspace: task-2"));
+    assert!(home_status.contains("Active task: 2"));
 
     let default_status = run_ok(&repo_root, &["task", "status"]);
     assert!(default_status.contains("Workspace: default"));
     assert!(default_status.contains("Active task: 1"));
 
     let task_two = task_file(&repo_root, "2");
-    assert_eq!(
-        task_two["jj"]["workspace"].as_str().unwrap_or_default(),
-        "sibling"
-    );
+    assert_eq!(task_two["jj"]["workspace"].as_str().unwrap_or_default(), "task-2");
 }
 
 #[test]
-fn task_start_rebinds_a_task_to_one_workspace_only() {
+fn task_start_reuses_existing_task_home_instead_of_rebinding_current_workspace() {
     let repo_root = unique_temp_dir("workspace-rebind-exclusive");
     init_started_task(&repo_root, "1");
     run_ok(&repo_root, &["do", "default", "workspace"]);
@@ -593,28 +611,26 @@ fn task_start_rebinds_a_task_to_one_workspace_only() {
     );
 
     let start_output = run_ok_in(&sibling, &["task", "start", "1"]);
-    assert!(start_output.contains("Started task 1 in workspace sibling"));
+    assert!(start_output.contains("Started task 1 in workspace default"));
 
     let default_status = run_ok(&repo_root, &["task", "status"]);
-    assert!(default_status.contains("No active tjj task for workspace: default"));
+    assert!(default_status.contains("Workspace: default"));
+    assert!(default_status.contains("Active task: 1"));
 
     let sibling_status = run_ok_in(&sibling, &["task", "status"]);
-    assert!(sibling_status.contains("Workspace: sibling"));
-    assert!(sibling_status.contains("Active task: 1"));
+    assert!(sibling_status.contains("No active tjj task for workspace: sibling"));
 
     assert_eq!(
         read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "default")),
-        ""
+        "1"
     );
     assert_eq!(
         read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "sibling")),
-        "1"
+        ""
     );
-    assert!(!local_state_path(&repo_root, "default").exists());
-    assert!(!lease_state_path(&repo_root, "default").exists());
 
     let task = task_file(&repo_root, "1");
-    assert_eq!(task["jj"]["workspace"].as_str().unwrap_or_default(), "sibling");
+    assert_eq!(task["jj"]["workspace"].as_str().unwrap_or_default(), "default");
 }
 
 #[test]

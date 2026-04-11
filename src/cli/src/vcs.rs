@@ -96,6 +96,22 @@ pub fn jj_restore_from_revision(repo_root: &Path, revision: &str) -> Result<()> 
     run_command_in_dir("jj", &["restore", "--from", revision], repo_root).map(|_| ())
 }
 
+pub fn jj_workspace_add(repo_root: &Path, destination: &Path, name: &str) -> Result<()> {
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| TjjError::Io {
+            context: format!("creating {}", parent.display()),
+            source,
+        })?;
+    }
+    let destination_arg = path_to_string(destination)?;
+    run_command_in_dir(
+        "jj",
+        &["workspace", "add", "--name", name, &destination_arg],
+        repo_root,
+    )
+    .map(|_| ())
+}
+
 fn parse_duplicate_output(output: &str) -> Result<String> {
     let tokens: Vec<&str> = output.split_whitespace().collect();
     if tokens.len() >= 4 && tokens[0] == "Duplicated" && tokens[2] == "as" {

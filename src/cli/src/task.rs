@@ -14,9 +14,10 @@ use crate::model::{
     JjBinding, TaskContext, TaskFile, TryArchiveResult, TjjConfig,
 };
 use crate::template::{default_template_path, resolve_template_ref};
-use crate::vcs::{current_jj_change_id, current_jj_change_id_in};
+use crate::vcs::{current_jj_change_id_in, jj_workspace_add};
 use crate::workspace::{
-    read_workspace_task_id, workspace_state_path, write_workspace_task_id,
+    current_workspace_root, list_workspaces, read_workspace_task_id, workspace_state_path,
+    write_workspace_task_id,
 };
 
 #[derive(Debug, Clone)]
@@ -194,10 +195,60 @@ fn clear_task_runtime_bindings(repo_root: &Path, task_id: &str) -> Result<Vec<St
     clear_task_runtime_bindings_except(repo_root, task_id, None)
 }
 
+fn default_task_workspace_name(task_id: &str) -> String {
+    format!("task-{task_id}")
+}
+
+fn managed_workspace_root_dir(repo_root: &Path) -> PathBuf {
+    let repo_name = repo_root
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("repo");
+    repo_root
+        .parent()
+        .unwrap_or(repo_root)
+        .join(format!(".{repo_name}-tjj-workspaces"))
+}
+
+fn managed_workspace_path(repo_root: &Path, task_id: &str) -> PathBuf {
+    managed_workspace_root_dir(repo_root).join(default_task_workspace_name(task_id))
+}
+
+fn ensure_task_workspace_home(
+    repo_root: &Path,
+    task: &TaskFile,
+    current_workspace_name: &str,
+) -> Result<(String, PathBuf)> {
+    let workspaces = list_workspaces();
+    if !task.jj.workspace.trim().is_empty() {
+        if let Some(existing) = workspaces
+            .iter()
+            .find(|workspace| workspace.name == task.jj.workspace)
+        {
+            return Ok((existing.name.clone(), existing.root.clone()));
+        }
+    }
+
+    let current_workspace_root = current_workspace_root();
+    if current_workspace_root.as_deref() == Some(repo_root) {
+        return Ok((current_workspace_name.to_string(), repo_root.to_path_buf()));
+    }
+
+    let workspace_name = if task.jj.workspace.trim().is_empty() {
+        default_task_workspace_name(&task.id)
+    } else {
+        task.jj.workspace.clone()
+    };
+    let workspace_path = managed_workspace_path(repo_root, &task.id);
+    if !workspaces.iter().any(|workspace| workspace.name == workspace_name) {
+        jj_workspace_add(repo_root, &workspace_path, &workspace_name)?;
+    }
+    Ok((workspace_name, workspace_path))
+}
+
 pub fn create_task(
     repo_root: &Path,
     config: &TjjConfig,
-    workspace_name: &str,
     request: &CreateTaskRequest,
 ) -> Result<TaskFile> {
     let tasks_dir = repo_root.join(&config.tasks_directory);
@@ -230,9 +281,6 @@ pub fn create_task(
     }
 
     write_task_file(&task)?;
-    if task.jj.workspace.is_empty() {
-        task.jj.workspace = workspace_name.to_string();
-    }
     Ok(task)
 }
 
@@ -245,11 +293,16 @@ pub fn start_task(
     let tasks_dir = repo_root.join(&config.tasks_directory);
     let task_path = find_task_path_by_id(&tasks_dir, task_id)?;
     let mut task = parse_task_file(&task_path)?;
-    clear_task_runtime_bindings_except(repo_root, &task.id, Some(workspace_name))?;
-    task.jj.workspace = workspace_name.to_string();
-    task.jj.change_id = current_jj_change_id()?;
+    let (target_workspace_name, target_workspace_root) =
+        ensure_task_workspace_home(repo_root, &task, workspace_name)?;
+    clear_task_runtime_bindings_except(repo_root, &task.id, Some(&target_workspace_name))?;
+    task.jj.workspace = target_workspace_name.clone();
+    task.jj.change_id = current_jj_change_id_in(&target_workspace_root)?;
     write_task_file(&task)?;
-    write_workspace_task_id(&workspace_state_path(repo_root, workspace_name), task_id)?;
+    write_workspace_task_id(
+        &workspace_state_path(repo_root, &target_workspace_name),
+        task_id,
+    )?;
     Ok(task)
 }
 

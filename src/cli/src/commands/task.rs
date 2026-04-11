@@ -142,7 +142,6 @@ fn run_create(args: TaskCreateArgs) -> Result<ExitCode> {
     let task = create_task(
         &repo_root,
         &config,
-        &workspace_name,
         &CreateTaskRequest {
             title: title.clone(),
             parent_task,
@@ -160,7 +159,7 @@ fn run_start(args: TaskStartArgs) -> Result<ExitCode> {
     let workspace_name = crate::workspace::current_workspace_name();
     let task = start_task(&repo_root, &config, &workspace_name, &args.task_id)?;
 
-    println!("Started task {} in workspace {}", task.id, workspace_name);
+    println!("Started task {} in workspace {}", task.id, task.jj.workspace);
     println!();
     println!("{}", render_execution_brief(&task));
     Ok(ExitCode::SUCCESS)

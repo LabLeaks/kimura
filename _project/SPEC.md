@@ -93,6 +93,11 @@ Task-first rules:
 - `task start` should create or reuse that task home
 - starting from an arbitrary raw `jj` workspace should not redefine the product model around that workspace
 
+Current implemented behavior:
+- if a task already has a workspace home, `task start` reuses it
+- if an unbound task is started from a non-home raw workspace, `task start` creates a dedicated task home
+- if an unbound task is started from the canonical root/default workspace, that workspace becomes the initial task home
+
 Non-equivalences:
 - task != workspace
 - task != change
@@ -341,7 +346,6 @@ Rules:
 ## 12. Current Implementation Gaps
 
 Known gaps relative to target spec:
-- `task start` still binds to the operator's current raw `jj` workspace in some flows instead of always creating/reusing the task home
 - bookmark/publication flow is still under-specified in implementation
 - retrieval packet inputs are not yet fully populated beyond the currently implemented anchors
 - `task close` verifies signed audit artifacts but does not yet invoke the privileged auditor flow itself

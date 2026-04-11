@@ -32,7 +32,10 @@
 
 - Before implementing, identify the exact spec surface being changed.
 - After implementing, explicitly verify the touched behavior against the spec and call out any remaining gaps.
+- Build toward full behavioral spec coverage in automated tests, not just spot coverage for recent changes.
 - Add or extend automated coverage for the touched contract; do not rely only on happy-path manual smoke checks.
+- Prefer tests written against the behavioral contract and externally visible outcomes rather than implementation details.
+- Only couple tests to implementation details in rare cases where an implementation quirk is itself the behavior that must be locked down.
 - Before treating work as accepted, run at least `cargo check`, update docs if needed, and checkpoint in VCS.
 - When checkpointing locally, prefer `jj` operations unless the work specifically needs a Git commit or Git-only integration step.
 
