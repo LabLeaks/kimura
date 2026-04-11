@@ -79,6 +79,12 @@ fn load_runtime_state(path: &Path) -> Result<Option<WatchRuntimeState>> {
 }
 
 fn write_runtime_state(path: &Path, state: &WatchRuntimeState) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|source| TjjError::Io {
+            context: format!("creating {}", parent.display()),
+            source,
+        })?;
+    }
     let rendered = toml::to_string(state).map_err(|source| TjjError::TomlSerialize {
         context: format!("watch state {}", path.display()),
         source,

@@ -306,6 +306,8 @@ Watcher contract:
 - if protected repo files change without an active task-scoped authorized local execution path
 - `tjj` restores the protected paths immediately
 - unauthorized persistent repo state must not remain
+- watcher failure/tamper paths must fail closed rather than disabling enforcement
+- deleting or damaging `.tjj` state must not become an escape hatch
 
 Commands:
 - `watch start`

@@ -105,6 +105,8 @@ For every backlog item:
 
 9. Continue watcher hardening and operational rehearsal.
    - Keep restore-after-write behavior predictable.
+   - Keep watcher failure paths fail-closed.
+   - Deleting or damaging `.tjj` state must not short-circuit enforcement.
    - Rehearse stricter flows in the dedicated testbed before self-hosting.
 
 10. Maintain repo-local version-control discipline.

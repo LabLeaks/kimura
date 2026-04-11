@@ -1332,3 +1332,30 @@ fn watcher_applies_session_additions_and_ignores() {
     assert!(status.contains("Session ignores: ignored.txt"));
     assert!(status.contains("Last restore paths: added.txt"));
 }
+
+#[test]
+fn watcher_fails_closed_when_tjj_state_directory_is_deleted() {
+    let repo_root = unique_temp_dir("watch-fail-closed");
+    init_started_task(&repo_root, "1");
+    write_file(&repo_root, "protected.txt", "base\n");
+    establish_jj_baseline(&repo_root, &["protected.txt"]);
+
+    run_ok(&repo_root, &["watch", "add", "protected.txt"]);
+    let _watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
+
+    fs::remove_dir_all(repo_root.join(".tjj")).expect("failed to remove .tjj");
+    write_file(&repo_root, "protected.txt", "unauthorized after delete\n");
+
+    wait_until(
+        "watcher to restore protected path after .tjj deletion",
+        Duration::from_secs(5),
+        || try_read_file(&repo_root, "protected.txt").as_deref() == Some("base\n"),
+    );
+
+    write_file(&repo_root, "protected.txt", "second unauthorized after delete\n");
+    wait_until(
+        "watcher to keep restoring after .tjj deletion",
+        Duration::from_secs(5),
+        || try_read_file(&repo_root, "protected.txt").as_deref() == Some("base\n"),
+    );
+}
