@@ -3,6 +3,7 @@
 Store research, audits, and exploratory notes here.
 
 Current supporting research still lives in `docs/` and should migrate here over time. Relevant current notes:
+- `_project/research/bookmark-publication-audit.md`
 - `docs/jj-native-first.md`
 - `docs/jj-surface-audit.md`
 - `docs/jj-do-try-audit.md`

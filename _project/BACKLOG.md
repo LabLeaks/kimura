@@ -31,6 +31,11 @@ For every backlog item:
    - Clarify task-to-bookmark naming policy.
    - Decide what publish/land means relative to task closure.
    - Prefer native `jj bookmark` and `jj git push` substrate.
+   - Current audit note: `_project/research/bookmark-publication-audit.md`
+   - Current concrete gap:
+     - init writes `bookmark_prefix`
+     - config loading does not parse or use it
+     - no bookmark/publication CLI surface exists yet
 
 4. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
    - Keep command parsing thin.
