@@ -87,10 +87,11 @@ So while the command name is correct, the product ergonomics are still too thin.
 Current implementation allows `--verdict fail`, but close only cares about a verified pass artifact.
 
 Open product question:
-- should failed audits also be durably signed records for traceability
-- or should only pass artifacts matter to the engine
+- failed audits should preserve reviewer reasoning strongly enough to guide the next iteration
+- the current system does not yet define how that feedback becomes durable task/local context
+- pass-artifact verification is engine-critical, but fail feedback is still product-critical for refinement
 
-This is not necessarily a bug, but it is still unsettled product behavior.
+This is not necessarily a close-time verification bug, but it is still unsettled product behavior.
 
 ## What Is Already Good
 
@@ -110,7 +111,7 @@ Minimum change needed to match the current product rule:
 Likely follow-on hardening:
 
 4. Decide whether to bind the artifact to a task-file hash or equivalent metadata digest.
-5. Decide the policy for signed fail artifacts.
+5. Define the durable shape for failed-audit feedback and how it feeds later context packets.
 6. Improve `task audit` UX so the same surface is comfortable for both human and agent auditors.
 
 ## Bottom Line

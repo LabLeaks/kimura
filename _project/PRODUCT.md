@@ -39,6 +39,7 @@ That means:
 - closure follows declared acceptance, not memory
 - audited signoff is enforceable when required
 - audit flow must be usable by both human reviewers and auditing agents
+- failed audits should produce reusable refinement feedback, not dead-end rejection
 
 ## Core Product Principles
 

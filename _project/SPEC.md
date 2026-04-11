@@ -344,6 +344,11 @@ Audit entrypoint rule:
 - a signed audit pass is not a bit flip; it is attestation over concrete task state
 - if the audited task state changes afterward, the pass artifact must no longer validate for close
 
+Audit verdict rule:
+- a pass artifact attests the exact audited task state and must verify at close
+- a fail result must capture reviewer/auditor reasoning in a form that can feed future task execution
+- fail feedback should be eligible input to the next task/local context packet so the executor can refine the work
+
 `tjj` must trust:
 - valid signed pass artifacts
 

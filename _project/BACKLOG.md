@@ -93,6 +93,8 @@ For every backlog item:
    - Rehearse the privileged auditor path in realistic setups.
    - Harden stale-pass rejection:
      - a changed task state after audit must force re-audit before close
+   - Define fail-feedback handling:
+     - failed audit output should be durable enough to feed the next task/local context packet
    - Settle the remaining product split explicitly:
      - what `task audit` means as the human/agent-facing audit entrypoint
      - whether `task close` ever invokes the privileged auditor path directly
