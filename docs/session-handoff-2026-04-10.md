@@ -30,6 +30,7 @@ As of this handoff:
 - template stdout/stderr contract and `VISUAL`-before-`EDITOR` behavior are now covered in Rust tests
 - watcher invariants are now covered in Rust tests for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local overlay behavior
 - archived try catalog metadata now lives in durable task-local history instead of machine-local runtime state, while still pointing at native `jj` changes
+- the product-language mapping between `jj` substrate and `tjj` primitives is now captured in `docs/jj-tjj-mapping.md`
 - a `jj`-native-first audit note now exists at `docs/jj-native-first.md`
 
 Verification command:
@@ -71,11 +72,14 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 
 ### Workspace / change model
 
-- One workspace has at most one active task at a time.
-- One active task maps to one primary `jj` change in one workspace.
-- Multiple workspaces may exist in parallel.
-- Multiple agents may share one workspace only when they are intentionally collaborating on the same task.
-- Child-task workspaces are operational siblings derived from the parent task's state, not literally nested workspaces.
+- In `tjj` terms, the task is the execution primitive; users should think in tasks, not workspaces.
+- Under the hood, an active task maps to one primary `jj` change and one underlying workspace home.
+- `jj` workspaces may exist in parallel as substrate, but they are not meant to be co-equal user-facing `tjj` objects.
+- Multiple agents may share one task/workspace home only when they are intentionally collaborating on the same task.
+- Child-task workspace mechanics are substrate; the user-facing structure is the task graph, not a workspace graph.
+- Current implementation gap:
+  - `task start` still binds to the current underlying `jj` workspace in some flows
+  - target behavior is task-first: create or reuse the task's workspace home instead of treating the current workspace as the primary user concept
 
 ### Local change model
 

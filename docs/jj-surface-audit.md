@@ -83,9 +83,10 @@ Why:
 ### 3. Task-to-change/workspace binding
 
 What `tjj` needs:
-- one active task per workspace
-- one primary `jj` change per active task/workspace
-- child-task workspaces derived from current parent state
+- one active task execution home at a time
+- one primary `jj` change for that active task
+- hidden workspace mechanics derived from the task model
+- child-task workspace mechanics derived from current parent state
 
 Classification:
 - workspaces and changes themselves: `native jj`
@@ -94,7 +95,8 @@ Classification:
 
 Why:
 - `jj workspace` already exists
-- but "workspace X is currently executing task 42" is a product-layer binding
+- but the product primitive is the task, not the raw workspace
+- `tjj` should use `jj` workspaces as substrate rather than elevating them to a co-equal user-facing concept
 
 ### 4. Task creation/start/status/show/cancel/close
 
@@ -107,11 +109,11 @@ Classification:
 #### `task start`
 
 Classification:
-- binding the current workspace/change to a task: `thin wrapper`
+- allocating or reusing a task's workspace/change home: `thin wrapper`
 
 Why:
 - the underlying workspace and working-copy change are native `jj`
-- the binding itself is `tjj`
+- the task-first mapping itself is `tjj`
 
 #### `task status` / `task show`
 

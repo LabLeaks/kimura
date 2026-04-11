@@ -60,10 +60,14 @@ Current implementation:
 Why this is suspicious:
 - `jj` already has native workspace concepts and commands
 - `tjj` may still need task metadata, but should not ignore existing workspace identity and lineage
+- more importantly, `tjj` should stay task-first instead of exposing workspace identity as a co-equal
+  product concept
 
 Desired direction:
-- use `jj workspace` semantics as the primary execution model
+- use `jj workspace` semantics as hidden substrate behind task execution
 - keep `tjj` metadata limited to task-level policy and intent
+- move toward `task start` creating or reusing the task's workspace home rather than binding to
+  whatever underlying workspace the operator happened to be standing in
 
 ### 3. Recovery model
 

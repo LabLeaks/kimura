@@ -29,6 +29,7 @@ The intended mental model is:
 - superficially, `tjj` resembles a lightweight Linear/Jira for agent work
 - structurally, it is VCS-first rather than ticket-first
 - the task is bound directly to the live change/workspace instead of merely describing work from afar
+- in `tjj` product terms, the task is the execution primitive and `jj` workspaces are mostly hidden substrate
 
 The engine should enforce:
 - declared intent before implementation
@@ -111,20 +112,24 @@ Proposed location:
 ### 5. `jj` binding
 
 Base model:
-- one active task maps to one primary `jj` change in one workspace
+- one active task maps to one primary `jj` change and one underlying workspace home
 
 Parallel model:
-- multiple agents may share a workspace when they are intentionally collaborating on the same active task
-- task-parallel work uses additional `jj` workspaces/changes
-- many workspaces may be active in parallel
-- only one task is active at a time within a given workspace
+- multiple agents may share a task/workspace home when they are intentionally collaborating on the same active task
+- task-parallel work may require additional underlying `jj` workspaces/changes
+- many underlying `jj` workspaces may exist in parallel
+- but `tjj` should keep the user-facing model task-first rather than workspace-first
 - task decomposition may nest indefinitely
 - that nesting lives in the task graph and change lineage, not in a literal nested-workspace structure
-- child task workspaces are operational siblings created from the current state of the parent task's work
+- child task workspace mechanics are substrate created from the current state of the parent task's work
 
 This is the main architectural distinction from normal issue trackers:
 - issue tracker first: task exists, then humans eventually map it onto source control
 - `tjj`: task and source-control execution context are created together and stay coupled
+
+Important UX rule:
+- users should think about starting and moving tasks
+- they should not need to think about raw `jj workspace` identity as a first-class `tjj` concept
 
 ### 6. Local change layer
 

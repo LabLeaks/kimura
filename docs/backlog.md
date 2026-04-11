@@ -14,6 +14,11 @@ This is the canonical `tjj` punchlist.
    - `do` / `try` / `done` deep dive is captured in `docs/jj-do-try-audit.md`.
    - Preserve the spec as fixed; classify each requirement as native `jj`, thin wrapper, or irreducible `tjj` state before rewriting implementation.
    - Implementation should start with `do` / `try` / `done`, then workspace/change binding, because those look like the highest-overlap custom-VCS areas.
+   - Keep the product model task-first:
+     - `jj` workspaces are substrate
+     - `tjj` tasks are the user-facing execution primitive
+     - `task start` should move toward creating or reusing a task workspace home rather than binding to an arbitrary current `jj` workspace
+   - See `docs/jj-tjj-mapping.md`.
 
 2. Tighten command/domain boundaries after the `clap` migration, but only where the structure is likely to survive the `jj`-native pass.
    - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.
@@ -106,6 +111,7 @@ This is the canonical `tjj` punchlist.
 - Rust-native integration coverage now exercises the template stdout/stderr contract and `VISUAL`-before-`EDITOR` behavior for `--open`.
 - Rust-native integration coverage now exercises watcher invariants for unauthorized restore, matching-lease authorization, mismatched-lease denial, and session-local `--add` / `--ignore` overlays.
 - Archived try catalog metadata now lives in durable task-local history instead of machine-local runtime state, while still pointing at native `jj` changes.
+- The `jj` / `tjj` substrate-to-product mapping is now explicitly documented in `docs/jj-tjj-mapping.md`.
 - The first post-`clap` command-boundary cleanup is underway in the `task` and `local` command paths.
 - A `jj`-native-first audit note now exists in `docs/jj-native-first.md`.
 
