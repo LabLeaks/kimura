@@ -1,0 +1,72 @@
+# Backlog
+
+This is the unified backlog for `tjj`.
+
+## Operating Rule
+
+For every backlog item:
+- define the exact spec surface before implementation
+- verify the touched behavior against the spec after implementation
+- add or extend automated coverage for the touched contract
+- checkpoint in `jj` at meaningful boundaries
+
+## Current Priority
+
+1. Rebase the workflow onto native `jj` primitives before further Rust-polish work.
+   - Prefer wrapping native `jj` change, workspace, bookmark, and recovery primitives over custom VCS-like state.
+   - Preserve the task-first model from `_project/SPEC.md`.
+   - Start with `do` / `try` / `done`, then task-home/workspace binding, then bookmark/publication flow.
+   - Use `docs/jj-surface-audit.md`, `docs/jj-do-try-audit.md`, and `docs/jj-tjj-mapping.md`.
+
+2. Make `task start` fully task-first.
+   - Create or reuse the task's execution home instead of binding to the operator's current raw `jj` workspace.
+   - Rework current `.tjj/workspaces/` usage so it reflects substrate/runtime state rather than driving the product model.
+   - Update spec tests accordingly.
+
+3. Audit bookmark/publication flow against native `jj`.
+   - Clarify task-to-bookmark naming policy.
+   - Decide what publish/land means relative to task closure.
+   - Prefer native `jj bookmark` and `jj git push` substrate.
+
+4. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
+   - Keep command parsing thin.
+   - Keep domain logic out of render/CLI plumbing.
+   - Keep `println!` at the edge, not in orchestration logic.
+
+5. Extend the spec harness.
+   - Keep `scripts/smoke_cli.sh` green.
+   - Keep expanding Rust-native integration coverage toward the full spec, not just the currently changing slice.
+   - Remaining high-value areas:
+     - richer retrieval packet anchors
+     - bookmark/publication behavior
+     - full task-home/workspace behavior after the task-first rewrite
+
+6. Harden audit flow.
+   - Keep `tjj` verifying signed artifacts only.
+   - Rehearse the privileged auditor path in realistic setups.
+   - After the `jj`-native pass, add `task check` as a non-closing preflight surface for automated, auditor, or combined evaluation.
+
+7. Continue watcher hardening and operational rehearsal.
+   - Keep restore-after-write behavior predictable.
+   - Rehearse stricter flows in the dedicated testbed before self-hosting.
+
+8. Maintain repo-local version-control discipline.
+   - Use `jj` as the default local interface.
+   - Keep Git compatibility.
+   - Commit/checkpoint frequently at clean boundaries.
+
+## Recently Landed
+
+- CLI parsing now uses `clap`.
+- Numeric task ids and task-scoped numeric try ids are landed.
+- `task cancel` delete-vs-archive behavior is implemented and covered.
+- `done` records durable task-local checkpoints.
+- Archived try catalog metadata now lives in durable task metadata and points at native `jj` changes.
+- Close/audit, template contract, and watcher invariants all have Rust-native integration coverage.
+- The full `jj` / `tjj` substrate-to-product mapping is now documented.
+
+## Deferred
+
+- `task check`
+  - useful, but deferred until after the `jj`-native pass
+  - should remain sugar/preflight, not the core adjudication surface

@@ -1,0 +1,16 @@
+# Research
+
+Store research, audits, and exploratory notes here.
+
+Current supporting research still lives in `docs/` and should migrate here over time. Relevant current notes:
+- `docs/jj-native-first.md`
+- `docs/jj-surface-audit.md`
+- `docs/jj-do-try-audit.md`
+- `docs/jj-tjj-mapping.md`
+- `docs/operational-testbed.md`
+
+Use this folder for:
+- substrate audits
+- implementation feasibility studies
+- operational rehearsal findings
+- external tool capability reviews

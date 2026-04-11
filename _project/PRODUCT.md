@@ -1,0 +1,111 @@
+# Product
+
+## What `tjj` Is
+
+`tjj` is a task-scoped workflow engine for disciplined software execution on top of `jj`.
+
+It is:
+- VCS-first rather than ticket-system-first
+- task-first rather than workspace-first
+- designed to make execution context, acceptance, and closure explicit
+
+It is not:
+- a generic issue tracker
+- a generic planning suite
+- a replacement for tests
+- a parallel VCS layered beside `jj`
+
+## Problem
+
+Normal agentic repo work fails in repeatable ways:
+- work starts without explicit scope
+- context does not reliably travel into execution
+- local edits sprawl without a bounded unit of intent
+- semantic checks are remembered inconsistently
+- source-control state and task state drift apart
+- protected repo surfaces can be edited outside an authorized execution path
+
+## Product Goal
+
+Make task-scoped execution explicit, auditable, enforceable, and closeable.
+
+That means:
+- every meaningful change starts from a task
+- task context is injected at start, not reconstructed later
+- local edit intent is explicit through `do` / `try` / `done`
+- protected repo edits are watcher-enforced
+- closure follows declared acceptance, not memory
+- audited signoff is enforceable when required
+
+## Core Product Principles
+
+### Task-first model
+
+Users should think in tasks, not raw `jj` workspaces or bookmarks.
+
+An active task maps onto:
+- one underlying workspace home
+- one primary live `jj` change
+
+But those are substrate, not the product object.
+
+### `jj`-native substrate
+
+Where `jj` already has a primitive, `tjj` should wrap, constrain, and explain it rather than building a parallel VCS.
+
+Primary substrate areas:
+- changes
+- workspaces
+- bookmarks
+- recovery via operation log
+- restore/status/diff inspection
+
+### Durable workflow state
+
+Some concepts must remain `tjj`-native product state:
+- task files and task graph
+- acceptance definitions
+- audit artifacts
+- retrieval packets
+- watcher policy and lease authorization
+- archived try catalog and task-scoped try ids
+
+## Product Split
+
+### `tjj`
+
+Owns:
+- repo config parsing
+- task files
+- `jj` bindings
+- local workflow semantics
+- watcher enforcement
+- acceptance evaluation
+- audit artifact verification
+
+### `tjj-codex`
+
+Owns:
+- Codex-native bootstrap/reminder behavior
+- privileged auditor execution path
+- Codex-specific usage guidance
+
+## Adoption Rule
+
+Operationally risky workflow behavior should be proven in a dedicated testbed before being relied on in important adopter repos.
+
+That includes:
+- watcher enforcement
+- failure-path recovery
+- audited close behavior
+- self-hosting and agent-flow experiments
+
+## Current Product Focus
+
+Current priority is to align the implementation with the task-first, `jj`-native model without changing the product contract.
+
+That means:
+- clarify the full `jj` / `tjj` boundary
+- preserve the spec
+- remove redundant custom VCS-like scaffolding
+- deepen spec-level test coverage as implementation shifts
