@@ -34,7 +34,8 @@ For every backlog item:
    - Current audit note: `_project/research/bookmark-publication-audit.md`
    - Current concrete gap:
      - init writes `bookmark_prefix`
-     - config loading does not parse or use it
+     - config loading now parses it
+     - no bookmark/publication workflow consumes it yet
      - no bookmark/publication CLI surface exists yet
 
 4. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.

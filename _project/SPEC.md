@@ -347,6 +347,6 @@ Rules:
 
 Known gaps relative to target spec:
 - bookmark/publication flow is still under-specified in implementation
-- init currently writes bookmark-prefix config, but runtime config loading does not yet parse or use it
+- bookmark-prefix config is now parsed, but no bookmark/publication workflow consumes it yet
 - retrieval packet inputs are not yet fully populated beyond the currently implemented anchors
 - `task close` verifies signed audit artifacts but does not yet invoke the privileged auditor flow itself

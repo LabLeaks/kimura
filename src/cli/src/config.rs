@@ -31,6 +31,12 @@ struct DefaultsConfig {
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
+struct JjConfig {
+    bookmark_prefix: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
 struct EnforcementConfig {
     protected_paths: Vec<String>,
     ignored_paths: Vec<String>,
@@ -40,6 +46,7 @@ struct EnforcementConfig {
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
 struct RepoConfigFile {
+    jj: JjConfig,
     tasks: TasksConfig,
     auditors: AuditorsConfig,
     defaults: DefaultsConfig,
@@ -147,6 +154,11 @@ pub fn load_repo_config(repo_root: &Path) -> Result<TjjConfig> {
         } else {
             parsed.tasks.default_template
         },
+        bookmark_prefix: if parsed.jj.bookmark_prefix.is_empty() {
+            "task/".to_string()
+        } else {
+            parsed.jj.bookmark_prefix
+        },
         protected_paths: normalize_scope_entries(&parsed.enforcement.protected_paths),
         ignored_paths,
         default_watch_poll_ms: if parsed.enforcement.poll_interval_ms == 0 {
@@ -248,4 +260,63 @@ where
 
     write_repo_config_value(repo_root, &root)?;
     Ok(protected_paths)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load_repo_config;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+    fn unique_temp_dir(name: &str) -> PathBuf {
+        let mut path = std::env::temp_dir();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time should be after unix epoch")
+            .as_nanos();
+        let counter = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        path.push(format!("tjj-config-{name}-{nanos}-{counter}"));
+        fs::create_dir_all(&path).expect("failed to create temp config directory");
+        path
+    }
+
+    #[test]
+    fn load_repo_config_parses_bookmark_prefix() {
+        let repo_root = unique_temp_dir("bookmark-prefix");
+        fs::write(
+            repo_root.join(".tjj.toml"),
+            r#"
+version = 1
+
+[jj]
+bookmark_prefix = "feature/"
+
+[tasks]
+directory = ".tjj/tasks"
+template_directory = ".tjj/templates"
+default_template = ".tjj/templates/default.toml"
+
+[auditors]
+default_profile = "spark-auditor"
+artifact_directory = ".tjj/audits"
+secret_path = ".tjj-secret"
+
+[defaults]
+canonical_refs = []
+
+[enforcement]
+protected_paths = []
+ignored_paths = []
+poll_interval_ms = 750
+"#,
+        )
+        .expect("failed to write config");
+
+        let config = load_repo_config(&repo_root).expect("config should load");
+        assert_eq!(config.bookmark_prefix, "feature/");
+    }
 }

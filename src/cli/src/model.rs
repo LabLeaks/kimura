@@ -7,6 +7,8 @@ pub struct TjjConfig {
     pub tasks_directory: String,
     pub template_directory: String,
     pub default_template: String,
+    #[allow(dead_code)]
+    pub bookmark_prefix: String,
     pub protected_paths: Vec<String>,
     pub ignored_paths: Vec<String>,
     pub default_watch_poll_ms: u64,

@@ -13,15 +13,16 @@ The goal is the same as the rest of the `jj`-native pass:
 Current state in the repo:
 - task schema has `task.jj.bookmark`
 - init scaffolds `[jj].bookmark_prefix = "task/"`
+- runtime config loading now parses `bookmark_prefix`
 - close/land language exists in product docs
 - there is no real bookmark lifecycle command surface in the CLI
 - there is no publication command surface in the CLI
-- config loading does not currently parse or use `bookmark_prefix`
+- no current workflow command consumes `bookmark_prefix`
 
 Concrete code facts:
 - `src/cli/src/model.rs` includes `TaskFile.jj.bookmark`
 - `src/cli/src/init.rs` writes `[jj].bookmark_prefix = "task/"`
-- `src/cli/src/config.rs` does not currently parse a `[jj]` config section
+- `src/cli/src/config.rs` now parses `[jj].bookmark_prefix`
 - no command module currently manages bookmarks or publication
 
 So today the bookmark/publication model is mostly aspirational metadata, not a real workflow.
@@ -81,13 +82,15 @@ That means:
 
 ## Current Gaps
 
-### 1. Config gap
+### 1. Config-to-workflow gap
 
-`init` writes `bookmark_prefix`, but config loading does not read it.
+`init` writes `bookmark_prefix`, and runtime config loading now parses it, but no bookmark workflow
+currently consumes it.
 
 That means:
-- repo owners may believe bookmark naming policy is configured
-- current runtime behavior ignores that field completely
+- repo owners can configure a naming prefix
+- the setting is preserved at runtime
+- but there is still no task/bookmark behavior using that policy
 
 ### 2. Command-surface gap
 
@@ -120,11 +123,10 @@ Before implementation, lock down these product questions:
 ## Recommended Implementation Order
 
 1. Decide the product contract in `_project/SPEC.md`.
-2. Parse any surviving bookmark config in `TjjConfig`.
-3. Add a small native wrapper layer around:
+2. Add a small native wrapper layer around:
    - `jj bookmark set|move|rename|delete|list`
    - `jj git push`
-4. Add behavioral tests around task/bookmark/publication outcomes rather than raw command implementation details.
+3. Add behavioral tests around task/bookmark/publication outcomes rather than raw command implementation details.
 
 ## Bottom Line
 
