@@ -94,9 +94,8 @@ For every backlog item:
      - watcher behavior invariants
      - template stdout/stderr contract
      - accept/review verification behavior
-   - Broadly understood but still needing follow-on audit with the updated task/dependency model:
-     - `task show`
-     - `task status`
+  - Broadly understood but still needing follow-on audit with the updated task/dependency model:
+     - none in the core task command surfaces already split into explicit audits
    - After rollup, focus next on:
      - parent/subtask behavior across `task create|accept|show|status|cancel`
      - `task review`
@@ -106,6 +105,7 @@ For every backlog item:
      - `task create` command audit now lives in `_project/research/task-create-command-audit.md`
      - `task accept` command audit now lives in `_project/research/task-accept-command-audit.md`
      - `task cancel` command audit now lives in `_project/research/task-cancel-command-audit.md`
+     - `task status` / `task show` command audit now lives in `_project/research/task-view-command-audit.md`
      - `task status` / `task show` are now aligned on acceptance-language and split live subtasks from rolled-up descendants
      - rolled-up descendant provenance is now explicit in task views instead of disappearing into the archive layer
      - watch command-family audit now lives in `_project/research/watch-command-audit.md`

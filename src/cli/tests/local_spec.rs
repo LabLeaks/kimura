@@ -930,6 +930,15 @@ fn wait_until(description: &str, timeout: Duration, mut predicate: impl FnMut() 
     panic!("timed out waiting for {description}");
 }
 
+fn remove_dir_all_eventually(path: &Path, description: &str) {
+    wait_until(description, Duration::from_secs(5), || match fs::remove_dir_all(path) {
+        Ok(()) => true,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => true,
+        Err(err) if err.kind() == std::io::ErrorKind::DirectoryNotEmpty => false,
+        Err(err) => panic!("failed to remove {}: {err}", path.display()),
+    });
+}
+
 struct WatchGuard {
     repo_root: PathBuf,
 }
@@ -1410,6 +1419,15 @@ fn task_check_runs_checks_without_closing_task() {
     assert!(output.contains("Task check result: 1"));
     assert!(output.contains("- passed: check"));
     assert_ne!(task_status(&repo_root, "1"), "accepted");
+}
+
+#[test]
+fn task_status_reports_no_active_workspace_cleanly() {
+    let repo_root = unique_temp_dir("task-status-no-active");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+
+    let output = run_ok(&repo_root, &["task", "status"]);
+    assert_eq!(output.trim(), "No active tjj task for workspace: default");
 }
 
 #[test]
@@ -2546,7 +2564,10 @@ fn watcher_fails_closed_when_tjj_state_directory_is_deleted() {
         || watch.status().contains("Watcher running: yes"),
     );
 
-    fs::remove_dir_all(repo_root.join(".tjj")).expect("failed to remove .tjj");
+    remove_dir_all_eventually(
+        &repo_root.join(".tjj"),
+        "removing .tjj while watcher is active",
+    );
     write_file(&repo_root, "protected.txt", "unauthorized after delete\n");
 
     wait_until(
