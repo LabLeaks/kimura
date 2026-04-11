@@ -1,13 +1,21 @@
 # tjj Docs
 
-Core docs:
+Canonical living project docs now live under:
+- `../_project/PRODUCT.md`
+- `../_project/SPEC.md`
+- `../_project/BACKLOG.md`
+
+Supporting docs in this folder:
 - `architecture.md`
-- `backlog.md`
 - `schemas.md`
 - `auditor.md`
 - `hook-model.md`
 - `interactive-remote-harness.md`
 - `session-handoff-2026-04-10.md`
+
+Notes:
+- `session-handoff-2026-04-10.md` is temporary session context, not canonical product truth
+- `backlog.md` is retained only as a legacy bridge and should not be treated as the canonical backlog
 
 Keep the plugin root small:
 - top-level `README.md` for overview

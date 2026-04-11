@@ -12,9 +12,10 @@ The question is:
 ## Spec Sources
 
 Primary local spec sources:
+- `_project/SPEC.md`
+- `_project/PRODUCT.md`
 - `docs/change-model.md`
 - `docs/architecture.md`
-- `docs/session-handoff-2026-04-10.md`
 
 Current official `jj` references consulted:
 - Working copy: <https://jj-vcs.github.io/jj/latest/working-copy/>

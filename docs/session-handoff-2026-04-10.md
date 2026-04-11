@@ -1,13 +1,21 @@
 # Session Handoff 2026-04-10
 
+This file is temporary session context only.
+
+Canonical living project truth now belongs in:
+- `../_project/PRODUCT.md`
+- `../_project/SPEC.md`
+- `../_project/BACKLOG.md`
+
+If content here becomes durable product/process truth, digest it into `_project/` rather than extending this file indefinitely.
+
 ## Reset Note
 
 This repository is now the source of truth for `tjj`.
 
 Do not resume work through an adopter repo, symlink, or plugin mount.
-The previous session mixed `oneintegration` and `tjj` context because `oneintegration/plugins/tjj`
-pointed at this tree. That coupling caused version-control confusion and should not be used going
-forward.
+The previous session mixed external execution contexts into this tree. That coupling caused
+version-control confusion and should not be used going forward.
 
 ## Verified State
 

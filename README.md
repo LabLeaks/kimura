@@ -278,5 +278,6 @@ Current implementation note:
   - `done`
 
 Current planning refs:
-- `docs/backlog.md`
-- `docs/session-handoff-2026-04-10.md`
+- `_project/PRODUCT.md`
+- `_project/SPEC.md`
+- `_project/BACKLOG.md`

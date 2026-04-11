@@ -14,10 +14,11 @@ local change layer.
 ## Inputs
 
 Local spec sources:
+- `_project/PRODUCT.md`
+- `_project/SPEC.md`
 - `README.md`
 - `docs/architecture.md`
 - `docs/change-model.md`
-- `docs/session-handoff-2026-04-10.md`
 
 Current official `jj` references:
 - Working copy: <https://jj-vcs.github.io/jj/latest/working-copy/>
