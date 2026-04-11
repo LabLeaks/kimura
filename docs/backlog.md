@@ -9,6 +9,7 @@ This is the canonical `tjj` punchlist.
    - Prefer wrapping native `jj` change, workspace, bookmark, and recovery primitives over custom state.
    - Start with `do` / `try` / `done`, then workspace/change binding.
    - See `docs/jj-native-first.md`.
+   - `do` / `try` / `done` audit now captured in `docs/jj-do-try-audit.md`.
 
 2. Tighten command/domain boundaries after the `clap` migration, but only where the structure is likely to survive the `jj`-native pass.
    - Keep command modules thin and execution-only.
