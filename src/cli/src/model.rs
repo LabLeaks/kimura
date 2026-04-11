@@ -59,6 +59,18 @@ pub struct TaskContext {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct DoCheckpoint {
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub workspace: String,
+    #[serde(default)]
+    pub change_id: String,
+    #[serde(default)]
+    pub recorded_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct JjBinding {
     #[serde(default)]
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -89,6 +101,8 @@ pub struct TaskFile {
     pub planned_work: Vec<String>,
     pub context: TaskContext,
     pub jj: JjBinding,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub do_history: Vec<DoCheckpoint>,
     pub closeout: CloseoutState,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub acceptance: Vec<AcceptanceItem>,
@@ -270,6 +284,7 @@ pub struct TryCommandResult {
 
 #[derive(Debug, Clone)]
 pub struct DoneCommandResult {
+    pub checkpoint: DoCheckpoint,
     pub local_status: LocalStatusResult,
     pub lease_status: LeaseStatusResult,
 }

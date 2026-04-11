@@ -5,7 +5,7 @@ mod watch;
 
 pub use errors::render_error;
 pub use local::{
-    render_lease_status, render_local_retrieval_packet, render_local_status,
+    render_do_checkpoint, render_lease_status, render_local_retrieval_packet, render_local_status,
     render_try_archive_result,
 };
 pub use task::{

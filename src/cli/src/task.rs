@@ -10,8 +10,8 @@ use crate::error::{Result, TaskStateError, TjjError};
 use crate::lease::clear_lease_state;
 use crate::local::{clear_local_state, local_state_path};
 use crate::model::{
-    AuditResult, CancelResult, CloseResult, CloseoutState, JjBinding, TaskContext, TaskFile,
-    TjjConfig,
+    AuditResult, CancelResult, CloseResult, CloseoutState, DoCheckpoint, JjBinding, TaskContext,
+    TaskFile, TjjConfig,
 };
 use crate::template::{default_template_path, resolve_template_ref};
 use crate::vcs::{current_jj_change_id, current_jj_change_id_in};
@@ -141,6 +141,7 @@ pub fn create_task_file(
             guidance: Vec::new(),
         },
         jj: JjBinding::default(),
+        do_history: Vec::new(),
         acceptance: Vec::new(),
         closeout: CloseoutState::default(),
     }
@@ -252,6 +253,27 @@ pub fn sync_task_jj_binding(
     Ok(task)
 }
 
+pub fn append_do_checkpoint(
+    repo_root: &Path,
+    workspace_name: &str,
+    task_id: &str,
+    description: &str,
+) -> Result<DoCheckpoint> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    task.jj.workspace = workspace_name.to_string();
+    task.jj.change_id = current_jj_change_id_in(repo_root)?;
+    let checkpoint = DoCheckpoint {
+        description: description.trim().to_string(),
+        workspace: workspace_name.to_string(),
+        change_id: task.jj.change_id.clone(),
+        recorded_at: Utc::now().to_rfc3339(),
+    };
+    task.do_history.push(checkpoint.clone());
+    write_task_file(&task)?;
+    Ok(checkpoint)
+}
+
 pub fn active_task(repo_root: &Path, workspace_name: &str) -> Result<Option<TaskFile>> {
     let active_task_id = read_workspace_task_id(&workspace_state_path(repo_root, workspace_name));
     if active_task_id.is_empty() {
@@ -357,6 +379,7 @@ pub fn task_has_execution_history(task: &TaskFile) -> bool {
     !task.jj.change_id.is_empty()
         || !task.jj.workspace.is_empty()
         || !task.jj.bookmark.is_empty()
+        || !task.do_history.is_empty()
         || !task.closeout.closed_at.is_empty()
         || !task.closeout.archived_at.is_empty()
         || !task.closeout.canceled_at.is_empty()

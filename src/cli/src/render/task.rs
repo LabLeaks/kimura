@@ -120,6 +120,7 @@ pub fn render_task_status(task: &TaskFile) -> String {
     if !task.depends_on.is_empty() {
         lines.push(format!("Depends on: {}", task.depends_on.join(", ")));
     }
+    lines.push(format!("Do checkpoints: {}", task.do_history.len()));
 
     lines.extend([
         "Acceptance summary:".to_string(),
@@ -216,6 +217,42 @@ pub fn render_task_show(task: &TaskFile) -> String {
             &task.jj.bookmark
         }
     ));
+    lines.push(format!("Do checkpoints: {}", task.do_history.len()));
+    if let Some(last) = task.do_history.last() {
+        lines.push("Latest do checkpoint:".to_string());
+        lines.push(format!(
+            "- description: {}",
+            if last.description.is_empty() {
+                "(none)"
+            } else {
+                &last.description
+            }
+        ));
+        lines.push(format!(
+            "- workspace: {}",
+            if last.workspace.is_empty() {
+                "(unset)"
+            } else {
+                &last.workspace
+            }
+        ));
+        lines.push(format!(
+            "- change_id: {}",
+            if last.change_id.is_empty() {
+                "(unset)"
+            } else {
+                &last.change_id
+            }
+        ));
+        lines.push(format!(
+            "- recorded_at: {}",
+            if last.recorded_at.is_empty() {
+                "(unset)"
+            } else {
+                &last.recorded_at
+            }
+        ));
+    }
 
     lines.push("Acceptance:".to_string());
     if task.acceptance.is_empty() {

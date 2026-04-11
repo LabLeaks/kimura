@@ -141,6 +141,13 @@ fn task_change_id(repo_root: &Path, task_id: &str) -> String {
         .to_string()
 }
 
+fn task_status(repo_root: &Path, task_id: &str) -> String {
+    task_file(repo_root, task_id)["status"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
+}
+
 fn init_started_task(repo_root: &Path, task_id: &str) {
     run_ok(repo_root, &["init", "--vcs", "jj"]);
     run_ok(repo_root, &["task", "create", "spec", "task"]);
@@ -337,4 +344,47 @@ fn workspace_binding_uses_real_current_jj_workspace() {
         task_two["jj"]["workspace"].as_str().unwrap_or_default(),
         "sibling"
     );
+}
+
+#[test]
+fn done_records_durable_checkpoint_and_keeps_task_open() {
+    let repo_root = unique_temp_dir("done-checkpoint");
+    init_started_task(&repo_root, "1");
+
+    run_ok(&repo_root, &["do", "checkpoint", "contract"]);
+    write_file(&repo_root, "checkpoint.txt", "checkpointed\n");
+
+    let done_output = run_ok(&repo_root, &["done"]);
+    assert!(done_output.contains("Closed active do"));
+    assert!(done_output.contains("Recorded do checkpoint"));
+    assert!(done_output.contains("Description: checkpoint contract"));
+
+    let task = task_file(&repo_root, "1");
+    let history = task["do_history"]
+        .as_array()
+        .expect("do_history should be an array");
+    assert_eq!(history.len(), 1);
+    let checkpoint = history[0]
+        .as_table()
+        .expect("checkpoint entry should be a table");
+    assert_eq!(
+        checkpoint["description"].as_str().unwrap_or_default(),
+        "checkpoint contract"
+    );
+    assert_eq!(
+        checkpoint["workspace"].as_str().unwrap_or_default(),
+        "default"
+    );
+    assert_eq!(
+        checkpoint["change_id"].as_str().unwrap_or_default(),
+        task_change_id(&repo_root, "1")
+    );
+    assert!(!checkpoint["recorded_at"].as_str().unwrap_or_default().is_empty());
+
+    assert_ne!(task_status(&repo_root, "1"), "closed");
+
+    let task_show = run_ok(&repo_root, &["task", "show", "1"]);
+    assert!(task_show.contains("Do checkpoints: 1"));
+    assert!(task_show.contains("Latest do checkpoint:"));
+    assert!(task_show.contains("- description: checkpoint contract"));
 }

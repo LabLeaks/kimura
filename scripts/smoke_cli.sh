@@ -87,6 +87,7 @@ assert_equals "$(cat trial.txt)" "current try"
 
 done_output="$(run_cli done 2>&1)"
 assert_contains "${done_output}" "Closed active do"
+assert_contains "${done_output}" "Recorded do checkpoint"
 assert_contains "${done_output}" "Active do lease: no"
 
 log "verifying archived try promotion"
@@ -108,6 +109,7 @@ assert_equals "$(cat trial.txt)" "alpha try"
 
 archived_done_output="$(run_cli done 2>&1)"
 assert_contains "${archived_done_output}" "Closed active do"
+assert_contains "${archived_done_output}" "Recorded do checkpoint"
 
 second_task_output="$(run_cli task create second smoke task --no-parent 2>&1)"
 assert_contains "${second_task_output}" "Created task 2: second smoke task"

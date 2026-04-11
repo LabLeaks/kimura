@@ -14,7 +14,7 @@ use crate::vcs::{
     jj_new_change, jj_restore_from_revision,
 };
 use crate::workspace::{read_workspace_task_id, workspace_state_path};
-use crate::task::{load_task, sync_task_jj_binding};
+use crate::task::{append_do_checkpoint, load_task, sync_task_jj_binding};
 
 fn now_rfc3339() -> String {
     Utc::now().to_rfc3339()
@@ -501,9 +501,11 @@ pub fn execute_done(repo_root: &Path, workspace_name: &str) -> Result<DoneComman
         .into());
     };
 
+    let checkpoint = append_do_checkpoint(repo_root, workspace_name, &state.task_id, &state.description)?;
     let local_status = clear_local_runtime(repo_root, workspace_name)?;
     let lease_status = release_lease(repo_root, workspace_name)?;
     Ok(DoneCommandResult {
+        checkpoint,
         local_status,
         lease_status,
     })

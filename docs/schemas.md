@@ -26,6 +26,7 @@ MVP task shape should cover:
 - planned work
 - task context pack
 - `jj` binding
+- durable local checkpoint history
 - acceptance
 - closeout
 
@@ -156,6 +157,16 @@ Important boundary:
   - `bookmark`
 
 This is what makes `tjj` VCS-first rather than ticket-first.
+
+### Local checkpoint history
+- `[[do_history]]`
+  - `description`
+  - `workspace`
+  - `change_id`
+  - `recorded_at`
+
+`done` appends to this history.
+This is durable task-local history, not machine-local runtime state.
 
 ### Acceptance
 - `[[acceptance]]`

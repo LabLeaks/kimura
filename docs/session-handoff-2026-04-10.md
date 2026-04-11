@@ -23,6 +23,7 @@ As of this handoff:
 - Rust-native integration coverage now exists for the local change model in `src/cli/tests/local_spec.rs`
 - `do` now emits a local retrieval packet in addition to local-state status
 - multi-workspace task binding is now covered against real `jj workspace` behavior
+- `done` now records durable do checkpoints in task metadata and that contract is covered in Rust tests
 - a `jj`-native-first audit note now exists at `docs/jj-native-first.md`
 
 Verification command:
@@ -80,6 +81,7 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 - `do` is the active linear local change.
 - `try` is speculative work from a shared origin.
 - `done` closes the active `do`.
+- `done` records a durable checkpoint entry in task-local history; it does not close the task.
 - `tjj do --this` promotes the current try into the active do.
 - `tjj do --try <id>` promotes an archived try into the active do.
 - When moving from one try to another, the active try is archived and the working copy is restored to the shared try origin before starting the next try.

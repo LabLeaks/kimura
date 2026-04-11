@@ -155,6 +155,13 @@ Example:
 
 Closes the active `do` and records its resulting checkpoint/state.
 
+The durable record of that checkpoint belongs to the task, not to local runtime state alone.
+At minimum, the checkpoint record should capture:
+- local intent/description
+- workspace
+- resulting `jj` change id
+- time recorded
+
 `done` does not close the task.
 Task closure remains task-level.
 

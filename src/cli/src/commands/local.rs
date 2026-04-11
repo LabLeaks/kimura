@@ -8,7 +8,7 @@ use crate::local::{
     execute_do, execute_done, execute_try,
 };
 use crate::render::{
-    render_lease_status, render_local_retrieval_packet, render_local_status,
+    render_do_checkpoint, render_lease_status, render_local_retrieval_packet, render_local_status,
     render_try_archive_result,
 };
 
@@ -80,6 +80,8 @@ pub fn run_done() -> Result<ExitCode> {
     let workspace_name = crate::workspace::current_workspace_name();
     let result = execute_done(&repo_root, &workspace_name)?;
     println!("Closed active do");
+    println!();
+    println!("{}", render_do_checkpoint(&result.checkpoint));
     println!();
     println!("{}", render_local_status(&result.local_status));
     println!();

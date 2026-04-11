@@ -1,5 +1,6 @@
 use crate::model::{
-    LeaseStatusResult, LocalMode, LocalRetrievalPacket, LocalStatusResult, TryArchiveResult,
+    DoCheckpoint, LeaseStatusResult, LocalMode, LocalRetrievalPacket, LocalStatusResult,
+    TryArchiveResult,
 };
 
 pub fn render_lease_status(result: &LeaseStatusResult) -> String {
@@ -157,6 +158,23 @@ pub fn render_local_retrieval_packet(packet: &LocalRetrievalPacket) -> String {
         for item in &packet.context_guidance {
             lines.push(format!("- {item}"));
         }
+    }
+    lines.join("\n")
+}
+
+pub fn render_do_checkpoint(checkpoint: &DoCheckpoint) -> String {
+    let mut lines = vec!["Recorded do checkpoint".to_string()];
+    if !checkpoint.description.is_empty() {
+        lines.push(format!("Description: {}", checkpoint.description));
+    }
+    if !checkpoint.workspace.is_empty() {
+        lines.push(format!("Workspace: {}", checkpoint.workspace));
+    }
+    if !checkpoint.change_id.is_empty() {
+        lines.push(format!("Change: {}", checkpoint.change_id));
+    }
+    if !checkpoint.recorded_at.is_empty() {
+        lines.push(format!("Recorded at: {}", checkpoint.recorded_at));
     }
     lines.join("\n")
 }
