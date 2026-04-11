@@ -92,7 +92,6 @@ For every backlog item:
      - template stdout/stderr contract
      - accept/review verification behavior
    - Broadly understood but still needing follow-on audit with the updated task/dependency model:
-     - `init`
      - `task create`
      - `task show`
      - `task status`
@@ -102,12 +101,12 @@ For every backlog item:
      - parent/subtask behavior across `task create|accept|show|status|cancel`
      - `task review`
      - `task signoff`
-     - `init`
      - the watch command family as a command surface
    - Current audit note:
      - `task status` / `task show` are now aligned on acceptance-language and split live subtasks from rolled-up descendants
      - rolled-up descendant provenance is now explicit in task views instead of disappearing into the archive layer
      - watch command-family audit now lives in `_project/research/watch-command-audit.md`
+     - init command audit now lives in `_project/research/init-command-audit.md`
 
 7. Extend the spec harness.
    - Keep `scripts/smoke_cli.sh` green.

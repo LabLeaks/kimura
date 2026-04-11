@@ -188,6 +188,26 @@ fn run_jj_ok_in(cwd: &Path, args: &[&str]) -> String {
     combined_output(&output)
 }
 
+fn run_git(repo_root: &Path, args: &[&str]) -> Output {
+    Command::new("git")
+        .current_dir(repo_root)
+        .args(args)
+        .output()
+        .unwrap_or_else(|err| panic!("failed to run git {:?}: {err}", args))
+}
+
+fn run_git_ok(repo_root: &Path, args: &[&str]) -> String {
+    let output = run_git(repo_root, args);
+    if !output.status.success() {
+        panic!(
+            "command failed: git {:?}\n{}",
+            args,
+            combined_output(&output)
+        );
+    }
+    combined_output(&output)
+}
+
 fn task_file(repo_root: &Path, task_id: &str) -> Value {
     let path = repo_root.join(".tjj").join("tasks").join(format!("{task_id}.toml"));
     let raw = fs::read_to_string(&path).unwrap_or_else(|err| {
@@ -588,6 +608,52 @@ fn init_started_task(repo_root: &Path, task_id: &str) {
     run_ok(repo_root, &["init", "--vcs", "jj"]);
     run_ok(repo_root, &["task", "create", "spec", "task"]);
     run_ok(repo_root, &["task", "start", task_id]);
+}
+
+#[test]
+fn init_requires_explicit_vcs_in_empty_directory() {
+    let repo_root = unique_temp_dir("init-empty-needs-vcs");
+    let output = run_err(&repo_root, &["init"]);
+    assert!(output.contains("could not detect an existing jj or git repo"));
+    assert!(output.contains("tjj init --vcs=jj"));
+}
+
+#[test]
+fn init_bootstraps_new_jj_repo_when_requested() {
+    let repo_root = unique_temp_dir("init-new-jj");
+    let output = run_ok(&repo_root, &["init", "--vcs", "jj"]);
+    assert!(output.contains("Initialized tjj repo:"));
+    assert!(output.contains("VCS: created new colocated jj repo"));
+    assert!(repo_root.join(".tjj.toml").exists());
+    assert!(repo_root.join(".tjj").join("tasks").exists());
+    assert!(
+        run_jj(&repo_root, &["root"]).status.success(),
+        "jj root should succeed after init"
+    );
+}
+
+#[test]
+fn init_reuses_existing_jj_repo() {
+    let repo_root = unique_temp_dir("init-existing-jj");
+    run_jj_ok(&repo_root, &["git", "init", "."]);
+
+    let output = run_ok(&repo_root, &["init"]);
+    assert!(output.contains("VCS: using existing jj repo"));
+    assert!(repo_root.join(".tjj.toml").exists());
+}
+
+#[test]
+fn init_adopts_existing_git_repo_into_colocated_jj() {
+    let repo_root = unique_temp_dir("init-adopt-git");
+    run_git_ok(&repo_root, &["init", "."]);
+
+    let output = run_ok(&repo_root, &["init"]);
+    assert!(output.contains("VCS: adopted existing git repo into colocated jj"));
+    assert!(repo_root.join(".tjj.toml").exists());
+    assert!(
+        run_jj(&repo_root, &["root"]).status.success(),
+        "jj root should succeed after git adoption"
+    );
 }
 
 fn set_rollup_base(repo_root: &Path, base_revision: &str) {

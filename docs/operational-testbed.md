@@ -32,7 +32,7 @@ This is the low-risk operational sandbox.
 Use it to:
 - activate the watcher first
 - verify off-task edits are actually reverted
-- verify task create/start/close behavior end to end
+- verify task create/start/accept behavior end to end
 - verify review packet and signoff artifact handling
 - test rough edges in agent prompts, wrappers, and hook config
 
@@ -58,8 +58,8 @@ That includes at least:
 - active watcher start
 - stop-guard success path
 - stop-guard failure path
-- task create/start/close path
-- check/review/signoff close path when relevant
+- task create/start/accept path
+- check/review/signoff accept path when relevant
 - numeric task/try identity flow:
   - task file `.tjj/tasks/1.toml`
   - archived try metadata in task `1`'s `archived_tries` history
