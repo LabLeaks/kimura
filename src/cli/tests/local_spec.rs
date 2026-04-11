@@ -1343,6 +1343,45 @@ fn task_accept_runs_required_checks_and_marks_them_passed() {
 }
 
 #[test]
+fn task_accept_reports_failed_checks_without_accepting() {
+    let repo_root = unique_temp_dir("accept-failed-check");
+    init_started_task(&repo_root, "1");
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("check".to_string())),
+                ("type".to_string(), Value::String("check".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("failing check".to_string()),
+                ),
+                (
+                    "command".to_string(),
+                    Value::String("exit 7".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    let output = run_err(&repo_root, &["task", "accept", "1"]);
+    assert!(output.contains("Task accept result: 1"));
+    assert!(output.contains("Accepted: no"));
+    assert!(output.contains("Checks:"));
+    assert!(output.contains("- failed: check"));
+    assert_ne!(task_status(&repo_root, "1"), "accepted");
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(
+        task["acceptance"][0]["status"].as_str().unwrap_or_default(),
+        "failed"
+    );
+}
+
+#[test]
 fn task_check_runs_checks_without_closing_task() {
     let repo_root = unique_temp_dir("task-check");
     init_started_task(&repo_root, "1");
@@ -1487,6 +1526,35 @@ fn task_review_renders_packet_without_signing() {
     assert!(output.contains("Reviewed refs:"));
     assert!(output.contains("- README.md"));
     assert!(!audit_artifact_path(&repo_root, "1", "review").exists());
+}
+
+#[test]
+fn task_review_rejects_non_review_items() {
+    let repo_root = unique_temp_dir("task-review-non-review");
+    init_started_task(&repo_root, "1");
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("check".to_string())),
+                ("type".to_string(), Value::String("check".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("not a review".to_string()),
+                ),
+                (
+                    "command".to_string(),
+                    Value::String("printf ok".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    let output = run_err(&repo_root, &["task", "review", "1", "check"]);
+    assert!(output.contains("item is not a review: check"));
 }
 
 #[test]

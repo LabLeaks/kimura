@@ -5,6 +5,7 @@ Store research, audits, and exploratory notes here.
 Current supporting research still lives in `docs/` and should migrate here over time. Relevant current notes:
 - `_project/research/task-create-command-audit.md`
 - `_project/research/task-cancel-command-audit.md`
+- `_project/research/task-accept-command-audit.md`
 - `_project/research/task-review-signoff-command-audit.md`
 - `_project/research/task-graph-command-audit.md`
 - `_project/research/init-command-audit.md`

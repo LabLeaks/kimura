@@ -80,6 +80,7 @@ Locked product direction:
 
 - `task review` exists as a distinct command instead of hiding review inside accept
 - review acceptance items are typed and explicit
+- `task review` and `task signoff` both reject non-review acceptance items
 - signature verification is real, not cosmetic
 - artifacts include change-target information and reviewer-facing summary data
 - failed signoffs have a separate persisted archive path
