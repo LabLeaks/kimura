@@ -42,6 +42,7 @@ For every backlog item:
 
 4. Define and implement task rollup as the next task-first graph primitive.
    - Canonical design doc: `_project/prds/task-rollup-workflow.md`
+   - Canonical substrate audit: `_project/research/task-rollup-substrate-audit.md`
    - Add a dedicated substrate/spec audit before implementation hardens.
    - Lock the distinction:
      - `rollup` is local task integration
