@@ -42,6 +42,7 @@ For every backlog item:
 
 4. Define and implement task rollup as the next task-first graph primitive.
    - Canonical design doc: `_project/prds/task-rollup-workflow.md`
+   - Add a dedicated substrate/spec audit before implementation hardens.
    - Lock the distinction:
      - `rollup` is local task integration
      - `publish` is different and remains parked
@@ -56,7 +57,29 @@ For every backlog item:
    - Keep domain logic out of render/CLI plumbing.
    - Keep `println!` at the edge, not in orchestration logic.
 
-6. Extend the spec harness.
+6. Complete the command-surface audit, not just the product-boundary audit.
+   - Do not assume prior deep dives on `do` / `try` / `done` and bookmark/publication settle the rest of the CLI.
+   - Already audited deeply enough to guide implementation:
+     - `do` / `try` / `done`
+     - task-home / `task start` mapping
+     - bookmark/publication boundary
+     - watcher behavior invariants
+     - template stdout/stderr contract
+     - close/audit verification behavior
+   - Broadly understood but still needing follow-on audit with the updated task/dependency model:
+     - `init`
+     - `task create`
+     - `task show`
+     - `task status`
+     - `task cancel`
+     - `task close`
+   - After rollup, focus next on:
+     - parent/subtask behavior across `task create|close|show|status|cancel`
+     - `task audit`
+     - `init`
+     - the watch command family as a command surface
+
+7. Extend the spec harness.
    - Keep `scripts/smoke_cli.sh` green.
    - Keep expanding Rust-native integration coverage toward the full spec, not just the currently changing slice.
    - Remaining high-value areas:
@@ -64,16 +87,16 @@ For every backlog item:
      - rollup behavior
      - full task-home/workspace behavior after the task-first rewrite
 
-7. Harden audit flow.
+8. Harden audit flow.
    - Keep `tjj` verifying signed artifacts only.
    - Rehearse the privileged auditor path in realistic setups.
    - After the `jj`-native pass, add `task check` as a non-closing preflight surface for automated, auditor, or combined evaluation.
 
-8. Continue watcher hardening and operational rehearsal.
+9. Continue watcher hardening and operational rehearsal.
    - Keep restore-after-write behavior predictable.
    - Rehearse stricter flows in the dedicated testbed before self-hosting.
 
-9. Maintain repo-local version-control discipline.
+10. Maintain repo-local version-control discipline.
    - Use `jj` as the default local interface.
    - Keep Git compatibility.
    - Commit/checkpoint frequently at clean boundaries.
