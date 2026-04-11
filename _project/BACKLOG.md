@@ -91,6 +91,8 @@ For every backlog item:
 8. Harden audit flow.
    - Keep `tjj` verifying signed artifacts only.
    - Rehearse the privileged auditor path in realistic setups.
+   - Harden stale-pass rejection:
+     - a changed task state after audit must force re-audit before close
    - Settle the remaining product split explicitly:
      - what `task audit` means as the human/agent-facing audit entrypoint
      - whether `task close` ever invokes the privileged auditor path directly

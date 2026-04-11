@@ -124,6 +124,11 @@ pub fn verify_pass_artifact(
     let expected_signature = sign_artifact(&secret, &artifact)?;
     let signatures_match = artifact.signature.algorithm == "hmac-sha256"
         && artifact.signature.value == expected_signature;
+    let current_change_id = if task.jj.change_id.is_empty() {
+        current_jj_change_id()?
+    } else {
+        task.jj.change_id.clone()
+    };
     Ok(artifact.version == 1
         && !artifact.target.jj_change_id.is_empty()
         && !artifact.reviewed_refs.is_empty()
@@ -132,6 +137,7 @@ pub fn verify_pass_artifact(
         && artifact.task_id == task.id
         && artifact.acceptance_id == acceptance_id
         && artifact.auditor_profile == auditor_profile
+        && artifact.target.jj_change_id == current_change_id
         && artifact.verdict == "pass"
         && signatures_match)
 }

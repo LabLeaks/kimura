@@ -911,6 +911,66 @@ fn task_close_rejects_tampered_audit_artifact() {
 }
 
 #[test]
+fn task_close_rejects_stale_pass_artifact_after_task_state_changes() {
+    let repo_root = unique_temp_dir("close-stale-audit");
+    init_started_task(&repo_root, "1");
+    write_secret(&repo_root, "audit-secret\n");
+    set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("audit".to_string())),
+                ("type".to_string(), Value::String("audited".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("audited signoff".to_string()),
+                ),
+                (
+                    "auditor_profile".to_string(),
+                    Value::String("spark-auditor".to_string()),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    run_ok(
+        &repo_root,
+        &[
+            "task",
+            "audit",
+            "1",
+            "audit",
+            "--summary",
+            "looks good",
+            "--verdict",
+            "pass",
+        ],
+    );
+
+    let audited_change_id = task_change_id(&repo_root, "1");
+    run_jj_ok(&repo_root, &["describe", "-m", "post-audit change"]);
+    run_jj_ok(&repo_root, &["new"]);
+
+    let changed_change_id = current_jj_change_id(&repo_root);
+    assert_ne!(audited_change_id, changed_change_id);
+
+    let mut task = task_file(&repo_root, "1");
+    let jj = ensure_table(&mut task, "jj");
+    jj.insert("change_id".to_string(), Value::String(changed_change_id));
+    write_task_file(&repo_root, "1", &task);
+
+    let blocked = run_err(&repo_root, &["task", "close", "1"]);
+    assert!(blocked.contains("Closed: no"));
+    assert!(blocked.contains("Audited acceptance still required:"));
+    assert!(blocked.contains("- audit"));
+    assert_ne!(task_status(&repo_root, "1"), "closed");
+}
+
+#[test]
 fn task_audit_rejects_non_audited_acceptance_items() {
     let repo_root = unique_temp_dir("audit-non-audited");
     init_started_task(&repo_root, "1");
