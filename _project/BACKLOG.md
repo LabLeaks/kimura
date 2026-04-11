@@ -60,6 +60,8 @@ For every backlog item:
    - Keep the implementation thin over native `jj` graph operations.
    - Keep extending the contract around the landed slice:
      - keep refining rollup provenance in task status/show now that live subtasks and rolled-up descendants are surfaced separately
+     - subtree/rollup cross-surface audit now lives in `_project/research/task-subtree-rollup-audit.md`
+     - ancestor/descendant rollup-selection conflict handling may be dead defensive code under the current lifecycle and should be either justified or removed
    - Build full behavioral spec coverage around the rollup contract before calling it complete.
 
 5. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
