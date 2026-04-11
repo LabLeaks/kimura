@@ -41,12 +41,33 @@ fn run_cli(repo_root: &Path, args: &[&str]) -> Output {
         .unwrap_or_else(|err| panic!("failed to run tjj {:?}: {err}", args))
 }
 
+fn run_cli_in(cwd: &Path, args: &[&str]) -> Output {
+    Command::new(binary_path())
+        .current_dir(cwd)
+        .args(args)
+        .output()
+        .unwrap_or_else(|err| panic!("failed to run tjj {:?} in {}: {err}", args, cwd.display()))
+}
+
 fn run_ok(repo_root: &Path, args: &[&str]) -> String {
     let output = run_cli(repo_root, args);
     if !output.status.success() {
         panic!(
             "command failed: tjj {:?}\n{}",
             args,
+            combined_output(&output)
+        );
+    }
+    combined_output(&output)
+}
+
+fn run_ok_in(cwd: &Path, args: &[&str]) -> String {
+    let output = run_cli_in(cwd, args);
+    if !output.status.success() {
+        panic!(
+            "command failed: tjj {:?} in {}\n{}",
+            args,
+            cwd.display(),
             combined_output(&output)
         );
     }
@@ -277,4 +298,43 @@ fn do_emits_retrieval_packet_with_task_context_and_intent() {
     assert!(output.contains("Context guidance:"));
     assert!(output.contains("- Prefer thin jj wrappers"));
     assert!(output.contains("- Keep output machine-readable"));
+}
+
+#[test]
+fn workspace_binding_uses_real_current_jj_workspace() {
+    let repo_root = unique_temp_dir("workspace-binding");
+    init_started_task(&repo_root, "1");
+
+    let sibling = repo_root.join("sibling");
+    let add_output = Command::new("jj")
+        .current_dir(&repo_root)
+        .args(["workspace", "add", "sibling"])
+        .output()
+        .expect("failed to add jj workspace");
+    assert!(
+        add_output.status.success(),
+        "jj workspace add failed: {}",
+        combined_output(&add_output)
+    );
+
+    let create_output = run_ok_in(&sibling, &["task", "create", "workspace", "two", "--no-parent"]);
+    assert!(create_output.contains("Created task 2: workspace two"));
+
+    let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
+    assert!(start_output.contains("Started task 2 in workspace sibling"));
+    assert!(start_output.contains("Workspace: sibling"));
+
+    let sibling_status = run_ok_in(&sibling, &["task", "status"]);
+    assert!(sibling_status.contains("Workspace: sibling"));
+    assert!(sibling_status.contains("Active task: 2"));
+
+    let default_status = run_ok(&repo_root, &["task", "status"]);
+    assert!(default_status.contains("Workspace: default"));
+    assert!(default_status.contains("Active task: 1"));
+
+    let task_two = task_file(&repo_root, "2");
+    assert_eq!(
+        task_two["jj"]["workspace"].as_str().unwrap_or_default(),
+        "sibling"
+    );
 }

@@ -22,6 +22,7 @@ As of this handoff:
 - repeatable scripted smoke coverage now exists at `scripts/smoke_cli.sh`
 - Rust-native integration coverage now exists for the local change model in `src/cli/tests/local_spec.rs`
 - `do` now emits a local retrieval packet in addition to local-state status
+- multi-workspace task binding is now covered against real `jj workspace` behavior
 - a `jj`-native-first audit note now exists at `docs/jj-native-first.md`
 
 Verification command:

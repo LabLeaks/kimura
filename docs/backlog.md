@@ -91,6 +91,7 @@ This is the canonical `tjj` punchlist.
   - `watch add|remove|start|status|stop`
 - Rust-native integration coverage now exists for the local change model in `src/cli/tests/local_spec.rs`.
 - `do` now emits a typed local retrieval packet rendered at the command edge.
+- Rust-native integration coverage now exercises multi-workspace task binding against real `jj workspace` behavior.
 - The first post-`clap` command-boundary cleanup is underway in the `task` and `local` command paths.
 - A `jj`-native-first audit note now exists in `docs/jj-native-first.md`.
 

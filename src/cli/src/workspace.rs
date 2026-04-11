@@ -20,17 +20,18 @@ pub fn current_workspace_name() -> String {
         }
     }
 
-    let output = Command::new("jj").args(["workspace", "list"]).output();
-    if let Ok(output) = output {
-        if output.status.success() {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let lines: Vec<&str> = stdout
-                .lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty())
-                .collect();
-            if lines.len() == 1 {
-                if let Some((name, _rest)) = lines[0].split_once(':') {
+    let current_root = Command::new("jj").args(["workspace", "root"]).output();
+    let listed = Command::new("jj")
+        .args(["workspace", "list", "-T", "name ++ \"\\t\" ++ root ++ \"\\n\""])
+        .output();
+    if let (Ok(current_root), Ok(listed)) = (current_root, listed) {
+        if current_root.status.success() && listed.status.success() {
+            let current_root = String::from_utf8_lossy(&current_root.stdout).trim().to_string();
+            for line in String::from_utf8_lossy(&listed.stdout).lines() {
+                let Some((name, root)) = line.split_once('\t') else {
+                    continue;
+                };
+                if root.trim() == current_root {
                     return name.trim().to_string();
                 }
             }
