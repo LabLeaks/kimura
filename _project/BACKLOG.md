@@ -32,6 +32,7 @@ For every backlog item:
    - Decide what publish/land means relative to task closure.
    - Prefer native `jj bookmark` and `jj git push` substrate.
    - Current audit note: `_project/research/bookmark-publication-audit.md`
+   - Decision frame: `_project/prds/bookmark-publication-workflow.md`
    - Current concrete gap:
      - init writes `bookmark_prefix`
      - config loading now parses it

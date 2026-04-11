@@ -8,3 +8,6 @@ Use this folder when a single slice needs tighter framing than the global spec, 
 - task-home creation/reuse behavior
 
 PRDs should refine `_project/SPEC.md`, not replace it.
+
+Current PRDs:
+- `bookmark-publication-workflow.md`
