@@ -60,10 +60,11 @@ This is the canonical `tjj` punchlist.
    - Rehearse the privileged auditor flow in a realistic repo setup.
    - Current gap:
      - `task close` verifies existing signed artifacts but does not yet invoke the auditor path itself
-   - Add a non-closing `task check` surface for acceptance evaluation before adjudication.
-     - It should run acceptance checks without mutating task status to `closed`.
-     - It likely needs flags to scope evaluation to automated checks, auditor checks, or both.
-     - `task close` should remain the adjudication step; `task check` should be the dry-run / preflight surface.
+   - Deferred follow-on after the `jj`-native pass:
+     - add a non-closing `task check` surface for acceptance evaluation before adjudication
+     - it should run acceptance checks without mutating task status to `closed`
+     - it likely needs flags to scope evaluation to automated checks, auditor checks, or both
+     - `task close` should remain the adjudication step; `task check` should be the dry-run / preflight surface
 
 8. Polish watcher operations and deepen testbed rehearsal.
    - Spec gate: before implementation, enumerate the exact spec requirements this item touches; after implementation, explicitly verify full spec compliance and call out any remaining gaps.

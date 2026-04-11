@@ -123,6 +123,7 @@ mise exec rust@stable -- cargo check --manifest-path src/cli/Cargo.toml --target
 - Planned command surface addition:
   - add `task check` as a non-closing acceptance preflight
   - it should be able to run automated checks, auditor checks, or both without closing the task
+  - this is explicitly deferred until after the `jj`-native pass; it is not a current blocker
 
 ### Cancel / lifecycle behavior
 
