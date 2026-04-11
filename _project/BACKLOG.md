@@ -92,9 +92,12 @@ For every backlog item:
    - Keep `tjj` verifying signed artifacts only.
    - Rehearse the privileged auditor path in realistic setups.
    - Settle the remaining product split explicitly:
-     - what `task audit` means as a manual command
+     - what `task audit` means as the human/agent-facing audit entrypoint
      - whether `task close` ever invokes the privileged auditor path directly
      - what `task check` should own as a non-closing preflight surface for automated, auditor, or combined evaluation
+   - Keep the UX dual-mode:
+     - usable by a human reviewer
+     - usable by an auditing agent
 
 9. Continue watcher hardening and operational rehearsal.
    - Keep restore-after-write behavior predictable.

@@ -337,6 +337,13 @@ Split:
 - `tjj` owns artifact format, signing contract, and verification logic
 - `tjj-codex` owns the privileged auditor execution path
 
+Audit entrypoint rule:
+- `task audit` is the user-facing audit entrypoint
+- it must be usable by both humans and agents
+- it evaluates the task at a specific current state and, on pass, signs that exact state
+- a signed audit pass is not a bit flip; it is attestation over concrete task state
+- if the audited task state changes afterward, the pass artifact must no longer validate for close
+
 `tjj` must trust:
 - valid signed pass artifacts
 
