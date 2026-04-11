@@ -41,7 +41,13 @@ For every backlog item:
 4. Define and implement task rollup as the next task-first graph primitive.
    - Canonical design doc: `_project/prds/task-rollup-workflow.md`
    - Canonical substrate audit: `_project/research/task-rollup-substrate-audit.md`
-   - Add a dedicated substrate/spec audit before implementation hardens.
+   - First slice is landed:
+     - top-level `tjj rollup <task-id>...`
+     - closed-only eligibility
+     - descendant-before-parent rejection
+     - common-parent rollup into the parent's live task change
+     - configured-base rollup into a dedicated local rollup workspace
+     - durable provenance records under `.tjj/rollups/`
    - Lock the distinction:
      - `rollup` is local task integration
      - `publish` is different and remains parked
@@ -51,6 +57,10 @@ For every backlog item:
      - cancel cascades through descendant tasks
      - child tasks inherit parent context recursively by default
    - Keep the implementation thin over native `jj` graph operations.
+   - Keep extending the contract around the landed slice:
+     - surface rollup provenance better in task status/show
+     - decide whether parent close should require descendant rollup, not only descendant closure
+     - remove remaining workspace-binding test shims by fixing managed-home binding across workspaces
    - Build full behavioral spec coverage around the rollup contract before calling it complete.
 
 5. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
@@ -86,7 +96,7 @@ For every backlog item:
    - Keep expanding Rust-native integration coverage toward the full spec, not just the currently changing slice.
    - Remaining high-value areas:
      - richer retrieval packet anchors
-     - rollup behavior
+     - deeper rollup behavior and follow-on rollup UX
      - full task-home/workspace behavior after the task-first rewrite
 
 8. Harden close-contract, check, and review flow.

@@ -87,13 +87,19 @@ fn ensure_ignored_scope(values: &mut Vec<String>, scope: &str) {
     }
 }
 
+fn is_tjj_repo_root(path: &Path) -> bool {
+    path.join(".tjj.toml").exists()
+        && path.join(".tjj").join("tasks").is_dir()
+        && path.join(".tjj").join("workspaces").is_dir()
+}
+
 pub fn find_repo_root() -> Result<PathBuf> {
     let mut current = std::env::current_dir().map_err(|source| TjjError::Io {
         context: "reading current directory".to_string(),
         source,
     })?;
     loop {
-        if current.join(".tjj.toml").exists() {
+        if is_tjj_repo_root(&current) {
             return Ok(current);
         }
         if !current.pop() {
@@ -113,7 +119,7 @@ pub fn find_repo_root() -> Result<PathBuf> {
                     continue;
                 };
                 let candidate = PathBuf::from(root.trim());
-                if !candidate.join(".tjj.toml").exists() {
+                if !is_tjj_repo_root(&candidate) {
                     continue;
                 }
                 if name.trim() == "default" {

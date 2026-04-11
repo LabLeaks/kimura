@@ -65,6 +65,7 @@ Repo-local durable review artifacts live under:
 Repo-local task state lives under:
 - `.tjj/tasks/`
 - `.tjj/tasks/archive/`
+- `.tjj/rollups/`
 
 Local runtime state lives under:
 - `.tjj/workspaces/`
@@ -76,7 +77,7 @@ Current implementation work is focused on:
 - keeping the product task-first while leaning harder on native `jj` primitives
 - extending behavioral spec coverage as the implementation shifts
 - hardening the check/review/signoff flow
-- defining the next task-graph primitive: `rollup`
+- extending the first landed `rollup` slice and the remaining workspace-binding cleanup around it
 
 ## Supporting Docs
 

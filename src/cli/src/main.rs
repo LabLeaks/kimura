@@ -11,6 +11,7 @@ mod lease;
 mod local;
 mod model;
 mod render;
+mod rollup;
 mod shell;
 mod task;
 mod template;

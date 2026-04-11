@@ -27,6 +27,30 @@ pub enum TaskStateError {
     #[error("item is not a review: {review_id}")]
     ItemNotReview { review_id: String },
 
+    #[error("duplicate rollup task id: {task_id}")]
+    DuplicateRollupTask { task_id: String },
+
+    #[error("task {task_id} is not closed and cannot be rolled up (status: {status})")]
+    TaskNotClosedForRollup { task_id: String, status: String },
+
+    #[error("task {task_id} has no recorded jj change to roll up")]
+    TaskMissingJjChange { task_id: String },
+
+    #[error("task {task_id} still has live descendant tasks that must be rolled up first: {descendant_ids}")]
+    UnrolledDescendants {
+        task_id: String,
+        descendant_ids: String,
+    },
+
+    #[error("rollup selection cannot include ancestor task {ancestor_id} and descendant task {descendant_id} together")]
+    RollupSelectionAncestorConflict {
+        ancestor_id: String,
+        descendant_id: String,
+    },
+
+    #[error("cannot roll closed descendants into closed parent task {parent_task_id}")]
+    RollupIntoClosedParent { parent_task_id: String },
+
     #[error("task contract mutated after creation: {task_id}")]
     TaskContractMutated { task_id: String },
 

@@ -2,7 +2,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-use crate::commands::{init, local, task, template, watch};
+use crate::commands::{init, local, rollup, task, template, watch};
 use crate::error::Result;
 use crate::render::render_error;
 
@@ -19,6 +19,7 @@ enum Command {
     Do(local::DoArgs),
     Try(local::TryArgs),
     Done,
+    Rollup(rollup::RollupArgs),
     Task {
         #[command(subcommand)]
         command: task::TaskCommand,
@@ -58,6 +59,7 @@ pub fn run_from_env() -> ExitCode {
         Command::Do(args) => execute(local::run_do(args)),
         Command::Try(args) => execute(local::run_try(args)),
         Command::Done => execute(local::run_done()),
+        Command::Rollup(args) => execute(rollup::run(args)),
         Command::Task { command } => execute(task::run(command)),
         Command::Template { command } => execute(template::run(command)),
         Command::Watch { command } => execute(watch::run(command)),

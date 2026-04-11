@@ -4,9 +4,11 @@ This folder will hold the first `tjj` command implementations:
 - `task create`
 - `task start`
 - `task status`
-- `task checkpoint`
-- `task audit`
+- `task check`
+- `task review`
+- `task signoff`
 - `task close`
+- `rollup`
 
 Current first real files:
 - `tjj.py`
@@ -28,8 +30,9 @@ Run:
 This builds the Rust CLI through `mise`, creates a fresh temp repo, and smokes:
 - `init --vcs jj`
 - `template list|create|show`
-- `task create|start|status|cancel`
+- `task create|start|status|cancel|check|review|signoff|close`
 - `try`
 - `do --this`
 - `done`
+- `rollup`
 - `watch add|remove|start|status|stop`

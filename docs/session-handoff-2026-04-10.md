@@ -12,6 +12,7 @@ Canonical living project truth belongs in:
 Recent implementation slices have landed around:
 - task-first `jj` workspace-home handling
 - durable archived tries backed by native `jj` changes
+- first-slice `tjj rollup` with repo-local provenance records
 - immutable task contracts
 - `task check` / `task review` / `task signoff` / `task close` split
 - review-signoff verification bound to current task state

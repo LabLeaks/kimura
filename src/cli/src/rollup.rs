@@ -1,0 +1,281 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use chrono::Utc;
+
+use crate::config::load_repo_config;
+use crate::error::{Result, TaskStateError, TjjError};
+use crate::model::{RollupRecord, RollupResult, TaskFile, TjjConfig};
+use crate::task::{
+    archive_task_for_rollup, ensure_task_home_binding, load_descendant_tasks, load_task,
+};
+use crate::vcs::{
+    current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
+    jj_new_change, jj_squash_into, jj_workspace_add,
+};
+
+fn rollups_dir(repo_root: &Path) -> PathBuf {
+    repo_root.join(".tjj").join("rollups")
+}
+
+fn managed_rollup_workspace_root_dir(repo_root: &Path) -> PathBuf {
+    let repo_name = repo_root
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("repo");
+    repo_root
+        .parent()
+        .unwrap_or(repo_root)
+        .join(format!(".{repo_name}-tjj-workspaces"))
+}
+
+fn managed_rollup_workspace_path(repo_root: &Path, rollup_id: &str) -> PathBuf {
+    managed_rollup_workspace_root_dir(repo_root).join(format!("rollup-{rollup_id}"))
+}
+
+fn new_rollup_id(task_ids: &[String]) -> String {
+    let timestamp = Utc::now().format("%Y%m%dT%H%M%S%3fZ");
+    format!("{timestamp}-{}", task_ids.join("-"))
+}
+
+fn write_rollup_record(repo_root: &Path, record: &RollupRecord) -> Result<PathBuf> {
+    let dir = rollups_dir(repo_root);
+    fs::create_dir_all(&dir).map_err(|source| TjjError::Io {
+        context: format!("creating {}", dir.display()),
+        source,
+    })?;
+    let path = dir.join(format!("{}.toml", record.id));
+    let rendered = toml::to_string(record).map_err(|source| TjjError::TomlSerialize {
+        context: format!("rollup record {}", path.display()),
+        source,
+    })?;
+    fs::write(&path, rendered).map_err(|source| TjjError::Io {
+        context: format!("writing {}", path.display()),
+        source,
+    })?;
+    Ok(path)
+}
+
+fn load_selected_tasks(repo_root: &Path, task_ids: &[String]) -> Result<Vec<TaskFile>> {
+    let mut seen = BTreeSet::new();
+    let mut tasks = Vec::new();
+    for task_id in task_ids {
+        if !seen.insert(task_id.clone()) {
+            return Err(TaskStateError::DuplicateRollupTask {
+                task_id: task_id.clone(),
+            }
+            .into());
+        }
+        let task = load_task(repo_root, task_id)?;
+        if task.status != "closed" {
+            return Err(TaskStateError::TaskNotClosedForRollup {
+                task_id: task.id.clone(),
+                status: task.status.clone(),
+            }
+            .into());
+        }
+        if task.jj.change_id.trim().is_empty() {
+            return Err(TaskStateError::TaskMissingJjChange {
+                task_id: task.id.clone(),
+            }
+            .into());
+        }
+        tasks.push(task);
+    }
+    Ok(tasks)
+}
+
+fn validate_rollup_selection(repo_root: &Path, tasks: &[TaskFile]) -> Result<()> {
+    let selected_ids = tasks
+        .iter()
+        .map(|task| task.id.clone())
+        .collect::<BTreeSet<_>>();
+    for task in tasks {
+        let descendants = load_descendant_tasks(repo_root, &task.id)?;
+        if !descendants.is_empty() {
+            let ids = descendants
+                .iter()
+                .map(|child| child.id.clone())
+                .collect::<Vec<_>>();
+            return Err(TaskStateError::UnrolledDescendants {
+                task_id: task.id.clone(),
+                descendant_ids: ids.join(", "),
+            }
+            .into());
+        }
+
+        let mut ancestor_id = task.parent_task.clone();
+        while !ancestor_id.is_empty() {
+            if selected_ids.contains(&ancestor_id) {
+                return Err(TaskStateError::RollupSelectionAncestorConflict {
+                    ancestor_id,
+                    descendant_id: task.id.clone(),
+                }
+                .into());
+            }
+            ancestor_id = load_task(repo_root, &ancestor_id)
+                .map(|ancestor| ancestor.parent_task)
+                .unwrap_or_default();
+        }
+    }
+    Ok(())
+}
+
+fn common_parent_id(tasks: &[TaskFile]) -> Option<String> {
+    let mut parents = tasks.iter().map(|task| task.parent_task.clone());
+    let first = parents.next()?;
+    if first.trim().is_empty() {
+        return None;
+    }
+    if parents.all(|parent| parent == first) {
+        Some(first)
+    } else {
+        None
+    }
+}
+
+fn rollup_message(task_ids: &[String]) -> String {
+    format!("tjj rollup: {}", task_ids.join(", "))
+}
+
+fn roll_into_revision(workspace_root: &Path, target_revision: &str, tasks: &[TaskFile]) -> Result<()> {
+    jj_edit_change(workspace_root, target_revision)?;
+    for task in tasks {
+        let duplicate_id = jj_duplicate_change(workspace_root, &task.jj.change_id)?;
+        jj_squash_into(workspace_root, &duplicate_id, target_revision)?;
+    }
+    Ok(())
+}
+
+fn archive_selected_tasks(
+    repo_root: &Path,
+    tasks_dir: &Path,
+    task_ids: &[String],
+    rollup_id: &str,
+) -> Result<Vec<String>> {
+    let mut archived = Vec::new();
+    for task_id in task_ids {
+        archive_task_for_rollup(repo_root, tasks_dir, task_id, rollup_id)?;
+        archived.push(task_id.clone());
+    }
+    Ok(archived)
+}
+
+fn rollup_into_parent(
+    repo_root: &Path,
+    config: &TjjConfig,
+    parent_id: &str,
+    tasks: &[TaskFile],
+    task_ids: &[String],
+    rollup_id: &str,
+) -> Result<RollupResult> {
+    let tasks_dir = repo_root.join(&config.tasks_directory);
+    let parent = ensure_task_home_binding(repo_root, parent_id)?;
+    if parent.status == "closed" {
+        return Err(TaskStateError::RollupIntoClosedParent {
+            parent_task_id: parent.id,
+        }
+        .into());
+    }
+
+    let workspace_root = crate::workspace::list_workspaces()
+        .into_iter()
+        .find(|workspace| workspace.name == parent.jj.workspace)
+        .map(|workspace| workspace.root)
+        .ok_or_else(|| TjjError::ConfigShape(format!("missing workspace root for {}", parent.jj.workspace)))?;
+
+    roll_into_revision(&workspace_root, &parent.jj.change_id, tasks)?;
+    let result_change_id = current_jj_change_id_in(&workspace_root)?;
+    let result_commit_id = current_jj_commit_id_in(&workspace_root)?;
+    let record = RollupRecord {
+        id: rollup_id.to_string(),
+        task_ids: task_ids.to_vec(),
+        target_task_id: parent.id.clone(),
+        base_revision: parent.jj.change_id.clone(),
+        result_change_id: result_change_id.clone(),
+        result_commit_id: result_commit_id.clone(),
+        workspace: parent.jj.workspace.clone(),
+        workspace_root: workspace_root.display().to_string(),
+        created_at: Utc::now().to_rfc3339(),
+    };
+    let record_path = write_rollup_record(repo_root, &record)?;
+    let archived_task_ids = archive_selected_tasks(repo_root, &tasks_dir, task_ids, rollup_id)?;
+
+    Ok(RollupResult {
+        rollup_id: rollup_id.to_string(),
+        task_ids: task_ids.to_vec(),
+        target_task_id: Some(parent.id),
+        base_revision: record.base_revision,
+        result_change_id,
+        result_commit_id,
+        workspace: record.workspace,
+        workspace_root,
+        record_path,
+        archived_task_ids,
+    })
+}
+
+fn rollup_onto_base(
+    repo_root: &Path,
+    config: &TjjConfig,
+    tasks: &[TaskFile],
+    task_ids: &[String],
+    rollup_id: &str,
+    base_revision: &str,
+) -> Result<RollupResult> {
+    let tasks_dir = repo_root.join(&config.tasks_directory);
+    let workspace_name = format!("rollup-{rollup_id}");
+    let workspace_root = managed_rollup_workspace_path(repo_root, rollup_id);
+    jj_workspace_add(repo_root, &workspace_root, &workspace_name)?;
+    jj_new_change(&workspace_root, base_revision, Some(&rollup_message(task_ids)))?;
+    let target_revision = current_jj_change_id_in(&workspace_root)?;
+    roll_into_revision(&workspace_root, &target_revision, tasks)?;
+    let result_change_id = current_jj_change_id_in(&workspace_root)?;
+    let result_commit_id = current_jj_commit_id_in(&workspace_root)?;
+    let record = RollupRecord {
+        id: rollup_id.to_string(),
+        task_ids: task_ids.to_vec(),
+        target_task_id: String::new(),
+        base_revision: base_revision.to_string(),
+        result_change_id: result_change_id.clone(),
+        result_commit_id: result_commit_id.clone(),
+        workspace: workspace_name.clone(),
+        workspace_root: workspace_root.display().to_string(),
+        created_at: Utc::now().to_rfc3339(),
+    };
+    let record_path = write_rollup_record(repo_root, &record)?;
+    let archived_task_ids = archive_selected_tasks(repo_root, &tasks_dir, task_ids, rollup_id)?;
+
+    Ok(RollupResult {
+        rollup_id: rollup_id.to_string(),
+        task_ids: task_ids.to_vec(),
+        target_task_id: None,
+        base_revision: base_revision.to_string(),
+        result_change_id,
+        result_commit_id,
+        workspace: workspace_name,
+        workspace_root,
+        record_path,
+        archived_task_ids,
+    })
+}
+
+pub fn execute_rollup(
+    repo_root: &Path,
+    task_ids: &[String],
+    onto: Option<&str>,
+) -> Result<RollupResult> {
+    let config = load_repo_config(repo_root)?;
+    let tasks = load_selected_tasks(repo_root, task_ids)?;
+    validate_rollup_selection(repo_root, &tasks)?;
+    let ordered_task_ids = tasks.iter().map(|task| task.id.clone()).collect::<Vec<_>>();
+    let rollup_id = new_rollup_id(&ordered_task_ids);
+
+    if let Some(parent_id) = common_parent_id(&tasks) {
+        return rollup_into_parent(repo_root, &config, &parent_id, &tasks, &ordered_task_ids, &rollup_id);
+    }
+
+    let base_revision = onto.unwrap_or(&config.rollup_base);
+    rollup_onto_base(repo_root, &config, &tasks, &ordered_task_ids, &rollup_id, base_revision)
+}

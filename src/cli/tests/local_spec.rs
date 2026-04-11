@@ -74,6 +74,17 @@ fn run_cli_in(cwd: &Path, args: &[&str]) -> Output {
         .unwrap_or_else(|err| panic!("failed to run tjj {:?} in {}: {err}", args, cwd.display()))
 }
 
+fn run_cli_in_with_env(cwd: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
+    let mut command = Command::new(binary_path());
+    command.current_dir(cwd).args(args);
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command
+        .output()
+        .unwrap_or_else(|err| panic!("failed to run tjj {:?} in {} with env: {err}", args, cwd.display()))
+}
+
 fn run_ok(repo_root: &Path, args: &[&str]) -> String {
     let output = run_cli(repo_root, args);
     if !output.status.success() {
@@ -112,6 +123,19 @@ fn run_ok_with_owned_env(repo_root: &Path, args: &[&str], envs: &[(String, Strin
 
 fn run_ok_in(cwd: &Path, args: &[&str]) -> String {
     let output = run_cli_in(cwd, args);
+    if !output.status.success() {
+        panic!(
+            "command failed: tjj {:?} in {}\n{}",
+            args,
+            cwd.display(),
+            combined_output(&output)
+        );
+    }
+    combined_output(&output)
+}
+
+fn run_ok_in_with_env(cwd: &Path, args: &[&str], envs: &[(&str, &str)]) -> String {
+    let output = run_cli_in_with_env(cwd, args, envs);
     if !output.status.success() {
         panic!(
             "command failed: tjj {:?} in {}\n{}",
@@ -165,6 +189,23 @@ fn run_jj_ok(repo_root: &Path, args: &[&str]) -> String {
         panic!(
             "command failed: jj {:?}\n{}",
             args,
+            combined_output(&output)
+        );
+    }
+    combined_output(&output)
+}
+
+fn run_jj_ok_in(cwd: &Path, args: &[&str]) -> String {
+    let output = Command::new("jj")
+        .current_dir(cwd)
+        .args(args)
+        .output()
+        .unwrap_or_else(|err| panic!("failed to run jj {:?} in {}: {err}", args, cwd.display()));
+    if !output.status.success() {
+        panic!(
+            "command failed: jj {:?} in {}\n{}",
+            args,
+            cwd.display(),
             combined_output(&output)
         );
     }
@@ -348,6 +389,44 @@ fn audit_failure_dir(repo_root: &Path, task_id: &str, acceptance_id: &str) -> Pa
         .join(acceptance_id)
 }
 
+fn archived_task_path(repo_root: &Path, task_id: &str) -> PathBuf {
+    repo_root
+        .join(".tjj")
+        .join("tasks")
+        .join("archive")
+        .join(format!("{task_id}.toml"))
+}
+
+fn archived_task_file(repo_root: &Path, task_id: &str) -> Value {
+    let path = archived_task_path(repo_root, task_id);
+    let raw = fs::read_to_string(&path).unwrap_or_else(|err| {
+        panic!("failed to read archived task {}: {err}", path.display())
+    });
+    raw.parse::<Value>()
+        .unwrap_or_else(|err| panic!("failed to parse archived task {}: {err}", path.display()))
+}
+
+fn newest_rollup_record_path(repo_root: &Path) -> PathBuf {
+    let rollups_dir = repo_root.join(".tjj").join("rollups");
+    let mut entries = fs::read_dir(&rollups_dir)
+        .unwrap_or_else(|err| panic!("failed to read {}: {err}", rollups_dir.display()))
+        .flatten()
+        .map(|entry| entry.path())
+        .collect::<Vec<_>>();
+    entries.sort();
+    entries
+        .pop()
+        .unwrap_or_else(|| panic!("expected rollup record in {}", rollups_dir.display()))
+}
+
+fn rollup_record(repo_root: &Path) -> Value {
+    let path = newest_rollup_record_path(repo_root);
+    let raw = fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("failed to read rollup record {}: {err}", path.display()));
+    raw.parse::<Value>()
+        .unwrap_or_else(|err| panic!("failed to parse rollup record {}: {err}", path.display()))
+}
+
 fn read_audit_artifact(repo_root: &Path, task_id: &str, acceptance_id: &str) -> JsonValue {
     let path = audit_artifact_path(repo_root, task_id, acceptance_id);
     let raw = fs::read_to_string(&path).unwrap_or_else(|err| {
@@ -502,6 +581,20 @@ fn current_jj_change_id(repo_root: &Path) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
+fn current_jj_change_id_in(cwd: &Path) -> String {
+    let output = Command::new("jj")
+        .current_dir(cwd)
+        .args(["log", "-r", "@", "--no-graph", "-T", "change_id"])
+        .output()
+        .expect("failed to run jj log");
+    assert!(
+        output.status.success(),
+        "jj log failed: {}",
+        combined_output(&output)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
 fn task_change_id(repo_root: &Path, task_id: &str) -> String {
     task_file(repo_root, task_id)["jj"]["change_id"]
         .as_str()
@@ -520,6 +613,65 @@ fn init_started_task(repo_root: &Path, task_id: &str) {
     run_ok(repo_root, &["init", "--vcs", "jj"]);
     run_ok(repo_root, &["task", "create", "spec", "task"]);
     run_ok(repo_root, &["task", "start", task_id]);
+}
+
+fn set_rollup_base(repo_root: &Path, base_revision: &str) {
+    let path = repo_root.join(".tjj.toml");
+    let raw = fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("failed to read repo config {}: {err}", path.display()));
+    let updated = raw.replace("rollup_base = \"main\"", &format!("rollup_base = \"{base_revision}\""));
+    fs::write(&path, updated)
+        .unwrap_or_else(|err| panic!("failed to write repo config {}: {err}", path.display()));
+}
+
+fn revision_change_id(repo_root: &Path, revset: &str) -> String {
+    let output = run_jj(repo_root, &["log", "-r", revset, "--no-graph", "-T", "change_id"]);
+    assert!(output.status.success(), "jj log failed: {}", combined_output(&output));
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+fn bind_task_to_managed_home(repo_root: &Path, task_id: &str) -> PathBuf {
+    let workspace_name = format!("task-{task_id}");
+    let workspace_root = managed_workspace_path(repo_root, task_id);
+    if let Some(parent) = workspace_root.parent() {
+        fs::create_dir_all(parent)
+            .unwrap_or_else(|err| panic!("failed to create {}: {err}", parent.display()));
+    }
+    let workspace_root_str = workspace_root.display().to_string();
+    let output = run_jj(
+        repo_root,
+        &["workspace", "add", "--name", &workspace_name, &workspace_root_str],
+    );
+    assert!(
+        output.status.success(),
+        "jj workspace add failed: {}",
+        combined_output(&output)
+    );
+
+    write_workspace_task_id(repo_root, &workspace_name, task_id);
+    let mut task = task_file(repo_root, task_id);
+    let jj = ensure_table(&mut task, "jj");
+    jj.insert("workspace".to_string(), Value::String(workspace_name));
+    jj.insert(
+        "change_id".to_string(),
+        Value::String(current_jj_change_id_in(&workspace_root)),
+    );
+    write_task_file(repo_root, task_id, &task);
+    workspace_root
+}
+
+fn set_task_binding(repo_root: &Path, task_id: &str, workspace_name: &str, change_id: &str) {
+    let mut task = task_file(repo_root, task_id);
+    let jj = ensure_table(&mut task, "jj");
+    jj.insert(
+        "workspace".to_string(),
+        Value::String(workspace_name.to_string()),
+    );
+    jj.insert(
+        "change_id".to_string(),
+        Value::String(change_id.to_string()),
+    );
+    write_task_file(repo_root, task_id, &task);
 }
 
 fn establish_jj_baseline(repo_root: &Path, tracked_paths: &[&str]) {
@@ -1627,6 +1779,214 @@ fn task_cancel_cascades_regular_behavior_through_descendants() {
     assert!(
         !repo_root.join(".tjj").join("tasks").join("3.toml").exists(),
         "draft descendant should be deleted by regular cancel behavior"
+    );
+}
+
+#[test]
+fn rollup_rejects_open_tasks() {
+    let repo_root = unique_temp_dir("rollup-open-task");
+    init_started_task(&repo_root, "1");
+
+    let output = run_err(&repo_root, &["rollup", "1"]);
+    assert!(output.contains("task 1 is not closed and cannot be rolled up"));
+}
+
+#[test]
+fn rollup_rejects_parent_with_unrolled_descendants() {
+    let repo_root = unique_temp_dir("rollup-unrolled-descendants");
+    init_started_task(&repo_root, "1");
+    write_file(&repo_root, "child.txt", "base\n");
+    establish_jj_baseline(&repo_root, &["child.txt"]);
+
+    run_ok(&repo_root, &["task", "create", "child"]);
+    let child_home = bind_task_to_managed_home(&repo_root, "2");
+    let child_env = [("TJJ_WORKSPACE_NAME", "task-2")];
+    run_ok_in_with_env(&child_home, &["do", "child", "work"], &child_env);
+    fs::write(child_home.join("child.txt"), "child rolled content\n")
+        .expect("failed to write child task content");
+    run_jj_ok_in(&child_home, &["describe", "-m", "child work"]);
+    run_ok_in_with_env(&child_home, &["done"], &child_env);
+    set_task_binding(
+        &repo_root,
+        "2",
+        "task-2",
+        &current_jj_change_id_in(&child_home),
+    );
+    run_ok(&repo_root, &["task", "close", "2"]);
+    run_ok(&repo_root, &["task", "close", "1"]);
+
+    let output = run_err(&repo_root, &["rollup", "1"]);
+    assert!(output.contains("task 1 still has live descendant tasks that must be rolled up first: 2"));
+}
+
+#[test]
+fn rollup_folds_closed_siblings_into_open_parent_and_archives_sources() {
+    let repo_root = unique_temp_dir("rollup-into-parent");
+    init_started_task(&repo_root, "1");
+    write_file(&repo_root, "child2.txt", "base child2\n");
+    write_file(&repo_root, "child3.txt", "base child3\n");
+    establish_jj_baseline(&repo_root, &["child2.txt", "child3.txt"]);
+
+    run_ok(&repo_root, &["task", "create", "child", "two"]);
+    let child_two_home = bind_task_to_managed_home(&repo_root, "2");
+    let child_two_env = [("TJJ_WORKSPACE_NAME", "task-2")];
+    run_ok_in_with_env(&child_two_home, &["do", "child", "two"], &child_two_env);
+    fs::write(child_two_home.join("child2.txt"), "rolled child 2\n")
+        .expect("failed to write child two content");
+    run_jj_ok_in(&child_two_home, &["describe", "-m", "child two"]);
+    run_ok_in_with_env(&child_two_home, &["done"], &child_two_env);
+    set_task_binding(
+        &repo_root,
+        "2",
+        "task-2",
+        &current_jj_change_id_in(&child_two_home),
+    );
+    run_ok(&repo_root, &["task", "close", "2"]);
+
+    run_ok(&repo_root, &["task", "create", "child", "three"]);
+    let child_three_home = bind_task_to_managed_home(&repo_root, "3");
+    let child_three_env = [("TJJ_WORKSPACE_NAME", "task-3")];
+    run_ok_in_with_env(&child_three_home, &["do", "child", "three"], &child_three_env);
+    fs::write(child_three_home.join("child3.txt"), "rolled child 3\n")
+        .expect("failed to write child three content");
+    run_jj_ok_in(&child_three_home, &["describe", "-m", "child three"]);
+    run_ok_in_with_env(&child_three_home, &["done"], &child_three_env);
+    set_task_binding(
+        &repo_root,
+        "3",
+        "task-3",
+        &current_jj_change_id_in(&child_three_home),
+    );
+    run_ok(&repo_root, &["task", "close", "3"]);
+
+    let output = run_ok(&repo_root, &["rollup", "2", "3"]);
+    assert!(output.contains("Included tasks: 2, 3"));
+    assert!(output.contains("Target task: 1"));
+    assert!(output.contains("Archived tasks:"));
+    assert!(output.contains("- 2"));
+    assert!(output.contains("- 3"));
+
+    assert_eq!(
+        fs::read_to_string(repo_root.join("child2.txt")).expect("failed to read child2.txt"),
+        "rolled child 2\n"
+    );
+    assert_eq!(
+        fs::read_to_string(repo_root.join("child3.txt")).expect("failed to read child3.txt"),
+        "rolled child 3\n"
+    );
+
+    let archived_two = archived_task_file(&repo_root, "2");
+    let archived_three = archived_task_file(&repo_root, "3");
+    let rollup_id = archived_two["closeout"]["rollup_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert_eq!(archived_two["status"].as_str().unwrap_or_default(), "rolled_up");
+    assert_eq!(archived_three["status"].as_str().unwrap_or_default(), "rolled_up");
+    assert!(!rollup_id.is_empty());
+    assert_eq!(
+        archived_three["closeout"]["rollup_id"].as_str().unwrap_or_default(),
+        rollup_id
+    );
+
+    let record = rollup_record(&repo_root);
+    assert_eq!(
+        record["target_task_id"].as_str().unwrap_or_default(),
+        "1"
+    );
+    assert_eq!(
+        record["task_ids"]
+            .as_array()
+            .expect("task_ids should be an array")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>(),
+        vec!["2", "3"]
+    );
+}
+
+#[test]
+fn rollup_archives_closed_top_level_tasks_onto_configured_base() {
+    let repo_root = unique_temp_dir("rollup-onto-base");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+    write_file(&repo_root, "task1.txt", "base one\n");
+    write_file(&repo_root, "task2.txt", "base two\n");
+    establish_jj_baseline(&repo_root, &["task1.txt", "task2.txt"]);
+    let rollup_base = revision_change_id(&repo_root, "@-");
+    set_rollup_base(&repo_root, &rollup_base);
+
+    run_ok(&repo_root, &["task", "create", "--no-parent", "task", "one"]);
+    let task_one_home = bind_task_to_managed_home(&repo_root, "1");
+    let task_one_env = [("TJJ_WORKSPACE_NAME", "task-1")];
+    run_ok_in_with_env(&task_one_home, &["do", "task", "one"], &task_one_env);
+    fs::write(task_one_home.join("task1.txt"), "rolled top task one\n")
+        .expect("failed to write task one content");
+    run_jj_ok_in(&task_one_home, &["describe", "-m", "task one"]);
+    run_ok_in_with_env(&task_one_home, &["done"], &task_one_env);
+    set_task_binding(
+        &repo_root,
+        "1",
+        "task-1",
+        &current_jj_change_id_in(&task_one_home),
+    );
+    run_ok(&repo_root, &["task", "close", "1"]);
+
+    run_ok(&repo_root, &["task", "create", "--no-parent", "task", "two"]);
+    let task_two_home = bind_task_to_managed_home(&repo_root, "2");
+    let task_two_env = [("TJJ_WORKSPACE_NAME", "task-2")];
+    run_ok_in_with_env(&task_two_home, &["do", "task", "two"], &task_two_env);
+    fs::write(task_two_home.join("task2.txt"), "rolled top task two\n")
+        .expect("failed to write task two content");
+    run_jj_ok_in(&task_two_home, &["describe", "-m", "task two"]);
+    run_ok_in_with_env(&task_two_home, &["done"], &task_two_env);
+    set_task_binding(
+        &repo_root,
+        "2",
+        "task-2",
+        &current_jj_change_id_in(&task_two_home),
+    );
+    run_ok(&repo_root, &["task", "close", "2"]);
+
+    let output = run_ok(&repo_root, &["rollup", "1", "2"]);
+    assert!(output.contains(&format!("Base: {rollup_base}")));
+
+    let record = rollup_record(&repo_root);
+    assert_eq!(
+        record["base_revision"].as_str().unwrap_or_default(),
+        rollup_base
+    );
+    assert_eq!(
+        record
+            .get("target_task_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        ""
+    );
+    let workspace_root = PathBuf::from(
+        record["workspace_root"]
+            .as_str()
+            .expect("workspace_root should be recorded"),
+    );
+    assert_eq!(
+        fs::read_to_string(workspace_root.join("task1.txt")).expect("failed to read rolled task1"),
+        "rolled top task one\n"
+    );
+    assert_eq!(
+        fs::read_to_string(workspace_root.join("task2.txt")).expect("failed to read rolled task2"),
+        "rolled top task two\n"
+    );
+
+    assert_eq!(
+        archived_task_file(&repo_root, "1")["status"]
+            .as_str()
+            .unwrap_or_default(),
+        "rolled_up"
+    );
+    assert_eq!(
+        archived_task_file(&repo_root, "2")["status"]
+            .as_str()
+            .unwrap_or_default(),
+        "rolled_up"
     );
 }
 

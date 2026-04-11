@@ -281,6 +281,10 @@ Rollup rules:
 - rollup is distinct from publish
 - rollup is distinct from Git/JJ branch merge semantics
 - the default rollup base comes from required repo-level config
+- if all selected tasks share a common parent, rollup targets that parent's live task change instead of creating a synthetic task
+- a closed parent task cannot accept descendant rollup, because closed tasks must not silently take post-close code changes
+- otherwise rollup creates a dedicated local rollup workspace on the chosen base
+- rollup writes a durable repo-local provenance record under `.tjj/rollups/`
 - subtask rollup is fractal: descendants roll up into their parent before the parent rolls up further
 - rollup does not collapse multiple tasks into one new task identity
 - rollup should map onto native `jj` graph operations rather than inventing a parallel VCS layer

@@ -173,6 +173,51 @@ close_reviewed_output="$(run_cli task close 3 --note 'reviewed close' 2>&1)"
 assert_contains "${close_reviewed_output}" "Closed: yes"
 assert_contains "${close_reviewed_output}" "- passed: check"
 
+log "verifying rollup flow"
+printf 'base rollup one\n' > rollup-one.txt
+printf 'base rollup two\n' > rollup-two.txt
+jj file track rollup-one.txt rollup-two.txt >/dev/null
+jj describe -m "smoke rollup baseline" >/dev/null
+jj new >/dev/null
+rollup_base="$(jj log -r @- --no-graph -T change_id)"
+perl -0pi -e "s/rollup_base = \"main\"/rollup_base = \"${rollup_base}\"/" .tjj.toml
+
+fourth_task_output="$(run_cli task create fourth smoke task --no-parent 2>&1)"
+assert_contains "${fourth_task_output}" "Created task 4: fourth smoke task"
+fourth_start_output="$(run_cli task start 4 2>&1)"
+assert_contains "${fourth_start_output}" "Started task 4 in workspace"
+run_cli do rollup task four >/dev/null
+printf 'rolled rollup one\n' > rollup-one.txt
+jj describe -m "smoke rollup task four" >/dev/null
+run_cli done >/dev/null
+fourth_close_output="$(run_cli task close 4 2>&1)"
+assert_contains "${fourth_close_output}" "Closed: yes"
+
+fifth_task_output="$(run_cli task create fifth smoke task --no-parent 2>&1)"
+assert_contains "${fifth_task_output}" "Created task 5: fifth smoke task"
+fifth_start_output="$(run_cli task start 5 2>&1)"
+assert_contains "${fifth_start_output}" "Started task 5 in workspace"
+run_cli do rollup task five >/dev/null
+printf 'rolled rollup two\n' > rollup-two.txt
+jj describe -m "smoke rollup task five" >/dev/null
+run_cli done >/dev/null
+fifth_close_output="$(run_cli task close 5 2>&1)"
+assert_contains "${fifth_close_output}" "Closed: yes"
+
+rollup_output="$(run_cli rollup 4 5 2>&1)"
+assert_contains "${rollup_output}" "Included tasks: 4, 5"
+assert_contains "${rollup_output}" "Base: ${rollup_base}"
+assert_contains "${rollup_output}" "Archived tasks:"
+assert_contains "${rollup_output}" "- 4"
+assert_contains "${rollup_output}" "- 5"
+
+rollup_record="$(ls .tjj/rollups/*.toml | tail -n 1)"
+workspace_root="$(awk -F' = ' '/^workspace_root = / {gsub(/"/, "", $2); print $2}' "${rollup_record}")"
+assert_equals "$(cat "${workspace_root}/rollup-one.txt")" "rolled rollup one"
+assert_equals "$(cat "${workspace_root}/rollup-two.txt")" "rolled rollup two"
+[[ -f .tjj/tasks/archive/4.toml ]] || fail "expected archived rollup task 4"
+[[ -f .tjj/tasks/archive/5.toml ]] || fail "expected archived rollup task 5"
+
 log "verifying watch flows"
 printf 'base watched\n' > watched.txt
 jj file track watched.txt >/dev/null

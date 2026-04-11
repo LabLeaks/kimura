@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted, first implementation slice landed
 
 ## Why This Exists
 
@@ -118,8 +118,12 @@ The resulting contract is:
 - rollup operates on closed tasks only
 - rollup produces one clean local integrated line on a chosen base
 - the default base comes from required repo-level config
+- if all selected tasks share a common parent, rollup targets that parent's live task change
+- if not, rollup creates a dedicated local rollup workspace on the chosen base
+- a closed parent task cannot accept descendant rollup
 - rolled-up tasks are archived, not deleted
 - references/provenance for included tasks are preserved
+- rollup writes a durable repo-local provenance record under `.tjj/rollups/`
 - rollup has no remote side effects
 - rollup does not collapse multiple tasks into one new task identity
 - subtask rollup must happen before higher-level parent rollup
@@ -132,12 +136,12 @@ This slice should not:
 - hide push/fetch/remote side effects
 - erase source-task identity after integration
 
-## Open Design Details
+## Remaining Follow-On
 
-Still to define before implementation:
-- exact CLI shape beyond the base form `tjj rollup <task-id>...`
-- how provenance is recorded with the smallest durable state that still satisfies the spec
-- whether rollup artifacts need an explicit first-class record or can mostly rely on native `jj` history plus task archive metadata
+Still to tighten after the first slice:
+- how much rollup provenance should surface directly in `task show` / `task status`
+- whether parent close should eventually require descendant rollup rather than only descendant closure
+- whether later rollup UX needs explicit labels/notes in addition to task ids and base selection
 
 ## Recommended Next Work
 

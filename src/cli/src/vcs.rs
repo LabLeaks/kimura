@@ -148,6 +148,22 @@ pub fn jj_duplicate_change(repo_root: &Path, revision: &str) -> Result<String> {
     parse_duplicate_output(if rendered.is_empty() { &fallback } else { &rendered })
 }
 
+pub fn jj_squash_into(repo_root: &Path, from_revision: &str, into_revision: &str) -> Result<()> {
+    run_command_in_dir(
+        "jj",
+        &[
+            "squash",
+            "--from",
+            from_revision,
+            "--into",
+            into_revision,
+            "--use-destination-message",
+        ],
+        repo_root,
+    )
+    .map(|_| ())
+}
+
 pub fn current_git_commit() -> String {
     run_command("git", &["rev-parse", "--verify", "HEAD"]).unwrap_or_default()
 }

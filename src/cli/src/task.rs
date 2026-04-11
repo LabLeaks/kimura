@@ -318,6 +318,29 @@ fn ensure_task_workspace_home(
     Ok((workspace_name, workspace_path))
 }
 
+fn ensure_managed_task_workspace_home(repo_root: &Path, task: &TaskFile) -> Result<(String, PathBuf)> {
+    let workspaces = list_workspaces();
+    if !task.jj.workspace.trim().is_empty() {
+        if let Some(existing) = workspaces
+            .iter()
+            .find(|workspace| workspace.name == task.jj.workspace)
+        {
+            return Ok((existing.name.clone(), existing.root.clone()));
+        }
+    }
+
+    let workspace_name = if task.jj.workspace.trim().is_empty() {
+        default_task_workspace_name(&task.id)
+    } else {
+        task.jj.workspace.clone()
+    };
+    let workspace_path = managed_workspace_path(repo_root, &task.id);
+    if !workspaces.iter().any(|workspace| workspace.name == workspace_name) {
+        jj_workspace_add(repo_root, &workspace_path, &workspace_name)?;
+    }
+    Ok((workspace_name, workspace_path))
+}
+
 pub fn create_task(
     repo_root: &Path,
     config: &TjjConfig,
@@ -372,6 +395,25 @@ pub fn start_task(
     let mut task = parse_task_file(&task_path)?;
     let (target_workspace_name, target_workspace_root) =
         ensure_task_workspace_home(repo_root, &task, workspace_name)?;
+    clear_task_runtime_bindings_except(repo_root, &task.id, Some(&target_workspace_name))?;
+    task.jj.workspace = target_workspace_name.clone();
+    task.jj.change_id = current_jj_change_id_in(&target_workspace_root)?;
+    write_task_file(&task)?;
+    write_workspace_task_id(
+        &workspace_state_path(repo_root, &target_workspace_name),
+        task_id,
+    )?;
+    Ok(task)
+}
+
+pub fn ensure_task_home_binding(
+    repo_root: &Path,
+    task_id: &str,
+) -> Result<TaskFile> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    let (target_workspace_name, target_workspace_root) =
+        ensure_managed_task_workspace_home(repo_root, &task)?;
     clear_task_runtime_bindings_except(repo_root, &task.id, Some(&target_workspace_name))?;
     task.jj.workspace = target_workspace_name.clone();
     task.jj.change_id = current_jj_change_id_in(&target_workspace_root)?;
@@ -801,6 +843,36 @@ pub fn archive_task_file(tasks_dir: &Path, task: &mut TaskFile) -> Result<PathBu
     let archive_path = archive_dir.join(format!("{}.toml", task.id));
     task.path = archive_path.clone();
     write_task_file(task)?;
+    delete_task_file(&original_path)?;
+    Ok(archive_path)
+}
+
+pub fn archive_task_for_rollup(
+    repo_root: &Path,
+    tasks_dir: &Path,
+    task_id: &str,
+    rollup_id: &str,
+) -> Result<PathBuf> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    clear_task_runtime_bindings(repo_root, &task.id)?;
+
+    let archive_dir = archived_tasks_dir(tasks_dir);
+    fs::create_dir_all(&archive_dir).map_err(|source| TjjError::Io {
+        context: format!("creating {}", archive_dir.display()),
+        source,
+    })?;
+
+    let archived_at = Utc::now().to_rfc3339();
+    let original_path = task.path.clone();
+    task.status = "rolled_up".to_string();
+    task.closeout.archived_at = archived_at.clone();
+    task.closeout.rolled_up_at = archived_at;
+    task.closeout.rollup_id = rollup_id.to_string();
+
+    let archive_path = archive_dir.join(format!("{}.toml", task.id));
+    task.path = archive_path.clone();
+    write_task_file(&task)?;
     delete_task_file(&original_path)?;
     Ok(archive_path)
 }

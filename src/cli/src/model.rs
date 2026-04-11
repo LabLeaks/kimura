@@ -61,6 +61,12 @@ pub struct CloseoutState {
     pub archived_at: String,
     #[serde(default)]
     #[serde(skip_serializing_if = "String::is_empty")]
+    pub rolled_up_at: String,
+    #[serde(default)]
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub rollup_id: String,
+    #[serde(default)]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub canceled_at: String,
     #[serde(default)]
     pub landed: bool,
@@ -208,6 +214,37 @@ pub struct SignoffResult {
     pub summary: String,
     pub created_at: String,
     pub artifact_path: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct RollupRecord {
+    pub id: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub task_ids: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub target_task_id: String,
+    pub base_revision: String,
+    pub result_change_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub result_commit_id: String,
+    pub workspace: String,
+    pub workspace_root: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct RollupResult {
+    pub rollup_id: String,
+    pub task_ids: Vec<String>,
+    pub target_task_id: Option<String>,
+    pub base_revision: String,
+    pub result_change_id: String,
+    pub result_commit_id: String,
+    pub workspace: String,
+    pub workspace_root: PathBuf,
+    pub record_path: PathBuf,
+    pub archived_task_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
