@@ -17,7 +17,7 @@ use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
     jj_new_change, jj_restore_from_revision,
 };
-use crate::workspace::{read_workspace_task_id, workspace_state_path};
+use crate::workspace::{read_workspace_task_id, workspace_root_for, workspace_state_path};
 
 fn now_rfc3339() -> String {
     Utc::now().to_rfc3339()
@@ -216,8 +216,9 @@ fn capture_active_try(repo_root: &Path, state: &LocalRuntimeState) -> Result<Pen
         .into());
     }
 
-    let change_id = current_jj_change_id_in(repo_root)?;
-    let commit_id = current_jj_commit_id_in(repo_root)?;
+    let workspace_root = workspace_root_for(repo_root, &state.workspace)?;
+    let change_id = current_jj_change_id_in(&workspace_root)?;
+    let commit_id = current_jj_commit_id_in(&workspace_root)?;
     Ok(PendingArchivedTry {
         task_id: state.task_id.clone(),
         workspace: state.workspace.clone(),
@@ -244,16 +245,17 @@ pub fn load_archived_try(repo_root: &Path, task_id: &str, try_id: &str) -> Resul
     load_archived_try_for_task(repo_root, task_id, try_id)
 }
 
-pub fn promote_archived_try(repo_root: &Path, archived: &ArchivedTryState) -> Result<()> {
+pub fn promote_archived_try(repo_root: &Path, workspace_name: &str, archived: &ArchivedTryState) -> Result<()> {
     if archived.commit_id.trim().is_empty() {
         return Err(TjjError::ConfigShape(format!(
             "archived try {} is missing native jj commit metadata",
             archived.id
         )));
     }
-    let duplicated_change_id = jj_duplicate_change(repo_root, &archived.commit_id)?;
-    jj_edit_change(repo_root, &duplicated_change_id)?;
-    jj_restore_from_revision(repo_root, &duplicated_change_id)
+    let workspace_root = workspace_root_for(repo_root, workspace_name)?;
+    let duplicated_change_id = jj_duplicate_change(&workspace_root, &archived.commit_id)?;
+    jj_edit_change(&workspace_root, &duplicated_change_id)?;
+    jj_restore_from_revision(&workspace_root, &duplicated_change_id)
 }
 
 pub fn execute_do(
@@ -265,6 +267,7 @@ pub fn execute_do(
 ) -> Result<DoCommandResult> {
     let active_task_id = active_task_for_workspace(repo_root, workspace_name)?;
     ensure_task_open_for_local_execution(repo_root, &active_task_id)?;
+    let workspace_root = workspace_root_for(repo_root, workspace_name)?;
     let local = inspect_local_state(repo_root, workspace_name)?;
 
     match local.state {
@@ -287,7 +290,7 @@ pub fn execute_do(
                     .into());
                 }
                 ensure_task_lease(repo_root, workspace_name, &active_task_id, &archived.description)?;
-                promote_archived_try(repo_root, &archived)?;
+                promote_archived_try(repo_root, workspace_name, &archived)?;
                 write_task_file(&latest_task)?;
                 let local_status = start_do_state(
                     repo_root,
@@ -347,7 +350,7 @@ pub fn execute_do(
                     }
                     .into());
                 }
-                promote_archived_try(repo_root, &archived)?;
+                promote_archived_try(repo_root, workspace_name, &archived)?;
                 write_task_file(&latest_task)?;
                 let local_status = start_do_state(
                     repo_root,
@@ -368,7 +371,7 @@ pub fn execute_do(
 
             let description = description.unwrap_or_default();
             let latest_task = load_task(repo_root, &active_task_id)?;
-            jj_new_change(repo_root, &state.try_origin_commit_id, Some(description))?;
+            jj_new_change(&workspace_root, &state.try_origin_commit_id, Some(description))?;
             write_task_file(&latest_task)?;
             let local_status = start_do_state(repo_root, workspace_name, &active_task_id, description)?;
             let archived_current = persist_archived_try(repo_root, &archived_current)?;
@@ -391,13 +394,14 @@ pub fn execute_try(
 ) -> Result<TryCommandResult> {
     let active_task_id = active_task_for_workspace(repo_root, workspace_name)?;
     ensure_task_open_for_local_execution(repo_root, &active_task_id)?;
+    let workspace_root = workspace_root_for(repo_root, workspace_name)?;
     let local = inspect_local_state(repo_root, workspace_name)?;
 
     match local.state {
         None => {
             ensure_task_lease(repo_root, workspace_name, &active_task_id, description)?;
-            let origin_commit_id = current_jj_commit_id_in(repo_root)?;
-            jj_new_change(repo_root, &origin_commit_id, Some(description))?;
+            let origin_commit_id = current_jj_commit_id_in(&workspace_root)?;
+            jj_new_change(&workspace_root, &origin_commit_id, Some(description))?;
             let local_status = start_try_state(
                 repo_root,
                 workspace_name,
@@ -413,8 +417,8 @@ pub fn execute_try(
         }
         Some(state) if state.mode == LocalMode::Do => {
             let latest_task = load_task(repo_root, &active_task_id)?;
-            let origin_commit_id = current_jj_commit_id_in(repo_root)?;
-            jj_new_change(repo_root, &origin_commit_id, Some(description))?;
+            let origin_commit_id = current_jj_commit_id_in(&workspace_root)?;
+            jj_new_change(&workspace_root, &origin_commit_id, Some(description))?;
             write_task_file(&latest_task)?;
             let local_status = start_try_state(
                 repo_root,
@@ -432,7 +436,7 @@ pub fn execute_try(
         Some(state) => {
             let archived_try = capture_active_try(repo_root, &state)?;
             let latest_task = load_task(repo_root, &active_task_id)?;
-            jj_new_change(repo_root, &state.try_origin_commit_id, Some(description))?;
+            jj_new_change(&workspace_root, &state.try_origin_commit_id, Some(description))?;
             write_task_file(&latest_task)?;
             let local_status = start_try_state(
                 repo_root,

@@ -11,6 +11,7 @@ Canonical living project truth belongs in:
 
 Recent implementation slices have landed around:
 - task-first `jj` workspace-home handling
+- managed task-home local execution now resolves the correct underlying `jj` workspace
 - durable archived tries backed by native `jj` changes
 - first-slice `tjj rollup` with repo-local provenance records
 - immutable task contracts

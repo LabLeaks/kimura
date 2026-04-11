@@ -79,6 +79,21 @@ pub fn list_workspaces() -> Vec<WorkspaceInfo> {
         .collect()
 }
 
+pub fn workspace_root_for(repo_root: &Path, workspace_name: &str) -> Result<PathBuf> {
+    if workspace_name == "default" {
+        return Ok(repo_root.to_path_buf());
+    }
+    list_workspaces()
+        .into_iter()
+        .find(|workspace| workspace.name == workspace_name)
+        .map(|workspace| workspace.root)
+        .ok_or_else(|| {
+            TjjError::ConfigShape(format!(
+                "workspace `{workspace_name}` is not available in this jj repo"
+            ))
+        })
+}
+
 pub fn workspace_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
     repo_root
         .join(".tjj")

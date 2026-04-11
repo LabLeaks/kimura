@@ -18,8 +18,8 @@ use crate::model::{
 use crate::template::{default_template_path, resolve_template_ref};
 use crate::vcs::{current_jj_change_id_in, jj_workspace_add};
 use crate::workspace::{
-    current_workspace_root, list_workspaces, read_workspace_task_id, workspace_state_path,
-    write_workspace_task_id,
+    current_workspace_root, list_workspaces, read_workspace_task_id, workspace_root_for,
+    workspace_state_path, write_workspace_task_id,
 };
 
 #[derive(Debug, Clone)]
@@ -432,8 +432,9 @@ pub fn sync_task_jj_binding(
 ) -> Result<TaskFile> {
     let task_path = resolve_task_path(repo_root, task_id)?;
     let mut task = parse_task_file(&task_path)?;
+    let workspace_root = workspace_root_for(repo_root, workspace_name)?;
     task.jj.workspace = workspace_name.to_string();
-    task.jj.change_id = current_jj_change_id_in(repo_root)?;
+    task.jj.change_id = current_jj_change_id_in(&workspace_root)?;
     write_task_file(&task)?;
     Ok(task)
 }
@@ -446,8 +447,9 @@ pub fn append_do_checkpoint(
 ) -> Result<DoCheckpoint> {
     let task_path = resolve_task_path(repo_root, task_id)?;
     let mut task = parse_task_file(&task_path)?;
+    let workspace_root = workspace_root_for(repo_root, workspace_name)?;
     task.jj.workspace = workspace_name.to_string();
-    task.jj.change_id = current_jj_change_id_in(repo_root)?;
+    task.jj.change_id = current_jj_change_id_in(&workspace_root)?;
     let checkpoint = DoCheckpoint {
         description: description.trim().to_string(),
         workspace: workspace_name.to_string(),

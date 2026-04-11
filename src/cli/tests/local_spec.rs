@@ -74,17 +74,6 @@ fn run_cli_in(cwd: &Path, args: &[&str]) -> Output {
         .unwrap_or_else(|err| panic!("failed to run tjj {:?} in {}: {err}", args, cwd.display()))
 }
 
-fn run_cli_in_with_env(cwd: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
-    let mut command = Command::new(binary_path());
-    command.current_dir(cwd).args(args);
-    for (key, value) in envs {
-        command.env(key, value);
-    }
-    command
-        .output()
-        .unwrap_or_else(|err| panic!("failed to run tjj {:?} in {} with env: {err}", args, cwd.display()))
-}
-
 fn run_ok(repo_root: &Path, args: &[&str]) -> String {
     let output = run_cli(repo_root, args);
     if !output.status.success() {
@@ -123,19 +112,6 @@ fn run_ok_with_owned_env(repo_root: &Path, args: &[&str], envs: &[(String, Strin
 
 fn run_ok_in(cwd: &Path, args: &[&str]) -> String {
     let output = run_cli_in(cwd, args);
-    if !output.status.success() {
-        panic!(
-            "command failed: tjj {:?} in {}\n{}",
-            args,
-            cwd.display(),
-            combined_output(&output)
-        );
-    }
-    combined_output(&output)
-}
-
-fn run_ok_in_with_env(cwd: &Path, args: &[&str], envs: &[(&str, &str)]) -> String {
-    let output = run_cli_in_with_env(cwd, args, envs);
     if !output.status.success() {
         panic!(
             "command failed: tjj {:?} in {}\n{}",
@@ -660,19 +636,6 @@ fn bind_task_to_managed_home(repo_root: &Path, task_id: &str) -> PathBuf {
     workspace_root
 }
 
-fn set_task_binding(repo_root: &Path, task_id: &str, workspace_name: &str, change_id: &str) {
-    let mut task = task_file(repo_root, task_id);
-    let jj = ensure_table(&mut task, "jj");
-    jj.insert(
-        "workspace".to_string(),
-        Value::String(workspace_name.to_string()),
-    );
-    jj.insert(
-        "change_id".to_string(),
-        Value::String(change_id.to_string()),
-    );
-    write_task_file(repo_root, task_id, &task);
-}
 
 fn establish_jj_baseline(repo_root: &Path, tracked_paths: &[&str]) {
     for path in tracked_paths {
@@ -1800,18 +1763,11 @@ fn rollup_rejects_parent_with_unrolled_descendants() {
 
     run_ok(&repo_root, &["task", "create", "child"]);
     let child_home = bind_task_to_managed_home(&repo_root, "2");
-    let child_env = [("TJJ_WORKSPACE_NAME", "task-2")];
-    run_ok_in_with_env(&child_home, &["do", "child", "work"], &child_env);
+    run_ok_in(&child_home, &["do", "child", "work"]);
     fs::write(child_home.join("child.txt"), "child rolled content\n")
         .expect("failed to write child task content");
     run_jj_ok_in(&child_home, &["describe", "-m", "child work"]);
-    run_ok_in_with_env(&child_home, &["done"], &child_env);
-    set_task_binding(
-        &repo_root,
-        "2",
-        "task-2",
-        &current_jj_change_id_in(&child_home),
-    );
+    run_ok_in(&child_home, &["done"]);
     run_ok(&repo_root, &["task", "close", "2"]);
     run_ok(&repo_root, &["task", "close", "1"]);
 
@@ -1829,34 +1785,20 @@ fn rollup_folds_closed_siblings_into_open_parent_and_archives_sources() {
 
     run_ok(&repo_root, &["task", "create", "child", "two"]);
     let child_two_home = bind_task_to_managed_home(&repo_root, "2");
-    let child_two_env = [("TJJ_WORKSPACE_NAME", "task-2")];
-    run_ok_in_with_env(&child_two_home, &["do", "child", "two"], &child_two_env);
+    run_ok_in(&child_two_home, &["do", "child", "two"]);
     fs::write(child_two_home.join("child2.txt"), "rolled child 2\n")
         .expect("failed to write child two content");
     run_jj_ok_in(&child_two_home, &["describe", "-m", "child two"]);
-    run_ok_in_with_env(&child_two_home, &["done"], &child_two_env);
-    set_task_binding(
-        &repo_root,
-        "2",
-        "task-2",
-        &current_jj_change_id_in(&child_two_home),
-    );
+    run_ok_in(&child_two_home, &["done"]);
     run_ok(&repo_root, &["task", "close", "2"]);
 
     run_ok(&repo_root, &["task", "create", "child", "three"]);
     let child_three_home = bind_task_to_managed_home(&repo_root, "3");
-    let child_three_env = [("TJJ_WORKSPACE_NAME", "task-3")];
-    run_ok_in_with_env(&child_three_home, &["do", "child", "three"], &child_three_env);
+    run_ok_in(&child_three_home, &["do", "child", "three"]);
     fs::write(child_three_home.join("child3.txt"), "rolled child 3\n")
         .expect("failed to write child three content");
     run_jj_ok_in(&child_three_home, &["describe", "-m", "child three"]);
-    run_ok_in_with_env(&child_three_home, &["done"], &child_three_env);
-    set_task_binding(
-        &repo_root,
-        "3",
-        "task-3",
-        &current_jj_change_id_in(&child_three_home),
-    );
+    run_ok_in(&child_three_home, &["done"]);
     run_ok(&repo_root, &["task", "close", "3"]);
 
     let output = run_ok(&repo_root, &["rollup", "2", "3"]);
@@ -1917,34 +1859,20 @@ fn rollup_archives_closed_top_level_tasks_onto_configured_base() {
 
     run_ok(&repo_root, &["task", "create", "--no-parent", "task", "one"]);
     let task_one_home = bind_task_to_managed_home(&repo_root, "1");
-    let task_one_env = [("TJJ_WORKSPACE_NAME", "task-1")];
-    run_ok_in_with_env(&task_one_home, &["do", "task", "one"], &task_one_env);
+    run_ok_in(&task_one_home, &["do", "task", "one"]);
     fs::write(task_one_home.join("task1.txt"), "rolled top task one\n")
         .expect("failed to write task one content");
     run_jj_ok_in(&task_one_home, &["describe", "-m", "task one"]);
-    run_ok_in_with_env(&task_one_home, &["done"], &task_one_env);
-    set_task_binding(
-        &repo_root,
-        "1",
-        "task-1",
-        &current_jj_change_id_in(&task_one_home),
-    );
+    run_ok_in(&task_one_home, &["done"]);
     run_ok(&repo_root, &["task", "close", "1"]);
 
     run_ok(&repo_root, &["task", "create", "--no-parent", "task", "two"]);
     let task_two_home = bind_task_to_managed_home(&repo_root, "2");
-    let task_two_env = [("TJJ_WORKSPACE_NAME", "task-2")];
-    run_ok_in_with_env(&task_two_home, &["do", "task", "two"], &task_two_env);
+    run_ok_in(&task_two_home, &["do", "task", "two"]);
     fs::write(task_two_home.join("task2.txt"), "rolled top task two\n")
         .expect("failed to write task two content");
     run_jj_ok_in(&task_two_home, &["describe", "-m", "task two"]);
-    run_ok_in_with_env(&task_two_home, &["done"], &task_two_env);
-    set_task_binding(
-        &repo_root,
-        "2",
-        "task-2",
-        &current_jj_change_id_in(&task_two_home),
-    );
+    run_ok_in(&task_two_home, &["done"]);
     run_ok(&repo_root, &["task", "close", "2"]);
 
     let output = run_ok(&repo_root, &["rollup", "1", "2"]);

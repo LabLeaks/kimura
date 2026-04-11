@@ -22,6 +22,7 @@ For every backlog item:
    - Landed improvement:
      - existing task homes are now reused
      - starting an unbound task from a non-home raw workspace now creates a dedicated task home
+     - managed task-home `do` / `try` / `done` now resolve and update the correct underlying `jj` workspace instead of implicitly drifting back to the canonical root workspace
    - Remaining follow-on:
      - decide whether starting an unbound task from the canonical root/default workspace should remain a valid initial home or move to a dedicated managed-home model for every task
      - keep reworking `.tjj/workspaces/` so it reflects substrate/runtime state rather than driving the product model
@@ -60,7 +61,6 @@ For every backlog item:
    - Keep extending the contract around the landed slice:
      - surface rollup provenance better in task status/show
      - decide whether parent close should require descendant rollup, not only descendant closure
-     - remove remaining workspace-binding test shims by fixing managed-home binding across workspaces
    - Build full behavioral spec coverage around the rollup contract before calling it complete.
 
 5. Continue tightening command/domain boundaries only where the structure will survive the `jj`-native pass.
