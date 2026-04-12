@@ -42,6 +42,9 @@ The solution must work for both:
 The task-world mechanism cannot be only a shell convenience for humans.
 Agents must also be launched into the same transformed project world.
 
+One immediate concrete target is Codex itself.
+The Codex integration cannot assume that tool execution always happens inside one long-lived inherited shell.
+
 ### 2. Project-root substitution
 
 The project root must present the task-specific view.
@@ -84,6 +87,8 @@ That means:
 - task-local execution should happen in the task world, not repo root
 - humans and agents should not need to manually reason about random workspace directories
 - the task world should be the default execution reality once a task starts
+
+For agent integrations, this means task-world embodiment has to be enforced at the launcher/harness boundary, not just at a human shell boundary.
 
 ### 6. Compatibility with `jj`, tools, and editors
 
@@ -141,6 +146,7 @@ It only needs to prove or disprove the basic filesystem embodiment idea.
 
 1. Should the task world reuse the canonical project path inside a transformed session, or operate at a task-world sibling path?
 2. How does the runtime provide canonical-per-session embodiment for multiple parallel sessions at once?
-3. Should `jj` itself run inside the task world or directly against the underlying managed workspace?
-4. How should task-world lifecycle be orchestrated for humans versus agents?
-5. What fallback behavior exists when the task-world runtime is unavailable?
+3. How should Codex specifically route default per-call tool execution into the correct task world?
+4. Should `jj` itself run inside the task world or directly against the underlying managed workspace?
+5. How should task-world lifecycle be orchestrated for humans versus agents?
+6. What fallback behavior exists when the task-world runtime is unavailable?

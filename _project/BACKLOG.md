@@ -26,13 +26,15 @@ For every backlog item:
      - keep `tjj` as the authority for task/workspace state
      - use a task-world runtime to project the task tree as the session's project view
      - treat raw `jj workspace` directories as substrate only, not final UX
+     - treat Codex harness routing as a first-class design target, not an afterthought
    - Next work:
      - fix or suppress macOS `._*` sidecar pollution in the mounted task world
      - understand and suppress `.jj` lock/temp-file churn such as `._working_copy.lock` and `.fuse_hidden*`
-     - keep testing real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
-     - determine the viable parallel-session model on macOS
-     - determine whether canonical-path substitution is achievable or whether session launch must target a sibling mounted path
-     - define the split between `tjj` core state and task-world launcher/runtime responsibilities
+      - keep testing real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
+      - determine the viable parallel-session model on macOS
+      - determine whether canonical-path substitution is achievable or whether session launch must target a sibling mounted path
+      - define the Codex-specific task-world routing model for default per-call tool execution versus PTY sessions
+      - define the split between `tjj` core state and task-world launcher/runtime responsibilities
 
 2. Decide the final task-home model.
    - Current behavior is better but still not fully settled:
