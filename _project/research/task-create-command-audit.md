@@ -1,6 +1,6 @@
 # Task Create Command Audit
 
-This audit reviews `tjj task create` against the current spec contract:
+This audit reviews `kimura task create` against the current spec contract:
 - task creation writes the immutable task contract
 - active-task parent inference is task-first default behavior
 - `--parent` overrides the inferred parent
@@ -12,7 +12,7 @@ This audit reviews `tjj task create` against the current spec contract:
 ## Current Surface
 
 Current command shape:
-- `tjj task create [--parent <task-id> | --no-parent] [--template <ref>] <title...>`
+- `kimura task create [--parent <task-id> | --no-parent] [--template <ref>] <title...>`
 
 Current implementation does:
 - parse typed create args through `clap`
@@ -41,7 +41,7 @@ Stringiness is low here:
 
 ## Direct Rust Coverage
 
-`local_spec.rs` now covers:
+The split integration suite now covers:
 - `task_create_infers_active_parent_and_inherits_parent_context`
 - `task_create_no_parent_forces_root_even_with_active_task`
 - `task_create_explicit_parent_overrides_active_task_and_inherits_recursively`

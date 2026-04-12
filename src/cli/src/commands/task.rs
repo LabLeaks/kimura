@@ -7,19 +7,26 @@ use crate::error::Result;
 use crate::model::ReviewVerdict;
 use crate::render::{
     render_accept_result, render_active_task_status, render_cancel_result, render_check_result,
-    render_no_active_task_status, render_review_packet, render_signoff_result,
-    render_task_create_result, render_task_show, render_task_start_result,
+    render_no_active_task_status, render_paused_task_status, render_review_packet,
+    render_signoff_result, render_task_clone_result, render_task_create_result,
+    render_task_pause_result, render_task_resume_result, render_task_show,
+    render_task_start_result,
 };
 use crate::task::{
-    accept_existing_task, active_task, cancel_task, check_existing_task, create_task,
-    load_descendant_tasks, load_rolled_up_descendant_tasks, load_task, review_task, signoff_task,
-    start_task, CreateTaskRequest,
+    accept_existing_task, check_existing_task, clone_task, create_task, review_task, signoff_task,
+    CreateTaskRequest,
 };
+use crate::task_graph::{cancel_task, load_descendant_tasks, load_rolled_up_descendant_tasks};
+use crate::task_store::load_task;
+use crate::task_workspace::{active_task, pause_task, paused_task, resume_task, start_task};
 
 #[derive(Debug, Subcommand)]
 pub enum TaskCommand {
     Create(TaskCreateArgs),
+    Clone(TaskCloneArgs),
     Start(TaskStartArgs),
+    Pause(TaskPauseArgs),
+    Resume(TaskResumeArgs),
     Status,
     Show(TaskShowArgs),
     Check(TaskCheckArgs),
@@ -63,7 +70,28 @@ impl TaskCreateArgs {
 }
 
 #[derive(Debug, Args)]
+pub struct TaskCloneArgs {
+    #[arg(value_name = "task-id")]
+    pub task_id: String,
+}
+
+#[derive(Debug, Args)]
 pub struct TaskStartArgs {
+    #[arg(value_name = "task-id")]
+    pub task_id: String,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskPauseArgs {
+    #[arg(value_name = "task-id")]
+    pub task_id: String,
+
+    #[arg(long = "force")]
+    pub force: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskResumeArgs {
     #[arg(value_name = "task-id")]
     pub task_id: String,
 }
@@ -90,6 +118,9 @@ pub struct TaskCancelArgs {
 
     #[arg(long = "no-archive")]
     pub no_archive: bool,
+
+    #[arg(long = "force")]
+    pub force: bool,
 }
 
 #[derive(Debug, Args)]
@@ -161,9 +192,31 @@ fn run_start(args: TaskStartArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
     let workspace_name = crate::workspace::current_workspace_name();
-    let task = start_task(&repo_root, &config, &workspace_name, &args.task_id)?;
+    let result = start_task(&repo_root, &config, &workspace_name, &args.task_id)?;
 
-    println!("{}", render_task_start_result(&task));
+    println!("{}", render_task_start_result(&result));
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_clone(args: TaskCloneArgs) -> Result<ExitCode> {
+    let repo_root = find_repo_root()?;
+    let config = load_repo_config(&repo_root)?;
+    let result = clone_task(&repo_root, &config, &args.task_id)?;
+    println!("{}", render_task_clone_result(&result));
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_pause(args: TaskPauseArgs) -> Result<ExitCode> {
+    let repo_root = find_repo_root()?;
+    let result = pause_task(&repo_root, &args.task_id, args.force)?;
+    println!("{}", render_task_pause_result(&result));
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_resume(args: TaskResumeArgs) -> Result<ExitCode> {
+    let repo_root = find_repo_root()?;
+    let result = resume_task(&repo_root, &args.task_id)?;
+    println!("{}", render_task_resume_result(&result));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -171,6 +224,20 @@ fn run_status() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let workspace_name = crate::workspace::current_workspace_name();
     let Some(task) = active_task(&repo_root, &workspace_name)? else {
+        if let Some(task) = paused_task(&repo_root, &workspace_name)? {
+            let live_descendants = load_descendant_tasks(&repo_root, &task.id)?;
+            let rolled_up_descendants = load_rolled_up_descendant_tasks(&repo_root, &task.id)?;
+            println!(
+                "{}",
+                render_paused_task_status(
+                    &workspace_name,
+                    &task,
+                    &live_descendants,
+                    &rolled_up_descendants
+                )
+            );
+            return Ok(ExitCode::SUCCESS);
+        }
         println!("{}", render_no_active_task_status(&workspace_name));
         return Ok(ExitCode::SUCCESS);
     };
@@ -239,7 +306,13 @@ fn run_accept(args: TaskAcceptArgs) -> Result<ExitCode> {
 fn run_cancel(args: TaskCancelArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
-    let result = cancel_task(&repo_root, &config, &args.task_id, args.no_archive)?;
+    let result = cancel_task(
+        &repo_root,
+        &config,
+        &args.task_id,
+        args.no_archive,
+        args.force,
+    )?;
     println!("{}", render_cancel_result(&result));
     Ok(ExitCode::SUCCESS)
 }
@@ -263,7 +336,10 @@ fn run_signoff(args: TaskSignoffArgs) -> Result<ExitCode> {
 pub fn run(command: TaskCommand) -> Result<ExitCode> {
     match command {
         TaskCommand::Create(args) => run_create(args),
+        TaskCommand::Clone(args) => run_clone(args),
         TaskCommand::Start(args) => run_start(args),
+        TaskCommand::Pause(args) => run_pause(args),
+        TaskCommand::Resume(args) => run_resume(args),
         TaskCommand::Status => run_status(),
         TaskCommand::Show(args) => run_show(args),
         TaskCommand::Check(args) => run_check(args),

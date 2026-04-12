@@ -3,7 +3,7 @@ use std::process::ExitCode;
 
 use clap::Args;
 
-use crate::error::{Result, TjjError};
+use crate::error::{KimuraError, Result};
 use crate::init::{run_init, InitOptions, InitProfile, InitVcsMode};
 use crate::render::render_init_result;
 
@@ -29,7 +29,7 @@ pub fn run(args: InitArgs) -> Result<ExitCode> {
         repo_id: args.repo_id,
         vcs_mode: args.vcs_mode,
     };
-    let current_dir = env::current_dir().map_err(|source| TjjError::Io {
+    let current_dir = env::current_dir().map_err(|source| KimuraError::Io {
         context: "reading current directory".to_string(),
         source,
     })?;

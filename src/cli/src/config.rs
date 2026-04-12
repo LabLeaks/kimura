@@ -4,8 +4,8 @@ use std::process::Command;
 
 use serde::Deserialize;
 
-use crate::error::{Result, TjjError};
-use crate::model::TjjConfig;
+use crate::error::{KimuraError, Result};
+use crate::model::KimuraConfig;
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
@@ -87,19 +87,19 @@ fn ensure_ignored_scope(values: &mut Vec<String>, scope: &str) {
     }
 }
 
-fn is_tjj_repo_root(path: &Path) -> bool {
-    path.join(".tjj.toml").exists()
-        && path.join(".tjj").join("tasks").is_dir()
-        && path.join(".tjj").join("workspaces").is_dir()
+fn is_kimura_repo_root(path: &Path) -> bool {
+    path.join(".kimura.toml").exists()
+        && path.join(".kimura").join("tasks").is_dir()
+        && path.join(".kimura").join("workspaces").is_dir()
 }
 
 pub fn find_repo_root() -> Result<PathBuf> {
-    let mut current = std::env::current_dir().map_err(|source| TjjError::Io {
+    let mut current = std::env::current_dir().map_err(|source| KimuraError::Io {
         context: "reading current directory".to_string(),
         source,
     })?;
     loop {
-        if is_tjj_repo_root(&current) {
+        if is_kimura_repo_root(&current) {
             return Ok(current);
         }
         if !current.pop() {
@@ -108,7 +108,12 @@ pub fn find_repo_root() -> Result<PathBuf> {
     }
 
     let output = Command::new("jj")
-        .args(["workspace", "list", "-T", "name ++ \"\\t\" ++ root ++ \"\\n\""])
+        .args([
+            "workspace",
+            "list",
+            "-T",
+            "name ++ \"\\t\" ++ root ++ \"\\n\"",
+        ])
         .output();
     if let Ok(output) = output {
         if output.status.success() {
@@ -119,7 +124,7 @@ pub fn find_repo_root() -> Result<PathBuf> {
                     continue;
                 };
                 let candidate = PathBuf::from(root.trim());
-                if !is_tjj_repo_root(&candidate) {
+                if !is_kimura_repo_root(&candidate) {
                     continue;
                 }
                 if name.trim() == "default" {
@@ -135,22 +140,22 @@ pub fn find_repo_root() -> Result<PathBuf> {
         }
     }
 
-    Err(TjjError::RepoRootNotFound)
+    Err(KimuraError::RepoRootNotFound)
 }
 
-pub fn load_repo_config(repo_root: &Path) -> Result<TjjConfig> {
+pub fn load_repo_config(repo_root: &Path) -> Result<KimuraConfig> {
     let config_path = repo_config_path(repo_root);
-    let raw = fs::read_to_string(&config_path).map_err(|source| TjjError::Io {
+    let raw = fs::read_to_string(&config_path).map_err(|source| KimuraError::Io {
         context: format!("reading {}", config_path.display()),
         source,
     })?;
-    let parsed: RepoConfigFile = toml::from_str(&raw).map_err(|source| TjjError::TomlParse {
+    let parsed: RepoConfigFile = toml::from_str(&raw).map_err(|source| KimuraError::TomlParse {
         path: config_path.clone(),
         source,
     })?;
 
     let mut ignored_paths = normalize_scope_entries(&parsed.enforcement.ignored_paths);
-    ensure_ignored_scope(&mut ignored_paths, ".tjj/runtime/");
+    ensure_ignored_scope(&mut ignored_paths, ".kimura/runtime/");
     let reviewer_profile = if !parsed.reviewers.default_profile.is_empty() {
         parsed.reviewers.default_profile
     } else if parsed.auditors.default_profile.is_empty() {
@@ -161,24 +166,24 @@ pub fn load_repo_config(repo_root: &Path) -> Result<TjjConfig> {
     let artifact_directory = if !parsed.reviewers.artifact_directory.is_empty() {
         parsed.reviewers.artifact_directory
     } else if parsed.auditors.artifact_directory.is_empty() {
-        ".tjj/reviews".to_string()
+        ".kimura/reviews".to_string()
     } else {
         parsed.auditors.artifact_directory
     };
 
-    Ok(TjjConfig {
+    Ok(KimuraConfig {
         tasks_directory: if parsed.tasks.directory.is_empty() {
-            ".tjj/tasks".to_string()
+            ".kimura/tasks".to_string()
         } else {
             parsed.tasks.directory
         },
         template_directory: if parsed.tasks.template_directory.is_empty() {
-            ".tjj/templates".to_string()
+            ".kimura/templates".to_string()
         } else {
             parsed.tasks.template_directory
         },
         default_template: if parsed.tasks.default_template.is_empty() {
-            ".tjj/templates/default.toml".to_string()
+            ".kimura/templates/default.toml".to_string()
         } else {
             parsed.tasks.default_template
         },
@@ -205,16 +210,16 @@ pub fn load_repo_config(repo_root: &Path) -> Result<TjjConfig> {
 }
 
 fn repo_config_path(repo_root: &Path) -> PathBuf {
-    repo_root.join(".tjj.toml")
+    repo_root.join(".kimura.toml")
 }
 
 fn load_repo_config_value(repo_root: &Path) -> Result<toml::Value> {
     let config_path = repo_config_path(repo_root);
-    let raw = fs::read_to_string(&config_path).map_err(|source| TjjError::Io {
+    let raw = fs::read_to_string(&config_path).map_err(|source| KimuraError::Io {
         context: format!("reading {}", config_path.display()),
         source,
     })?;
-    toml::from_str::<toml::Value>(&raw).map_err(|source| TjjError::TomlParse {
+    toml::from_str::<toml::Value>(&raw).map_err(|source| KimuraError::TomlParse {
         path: config_path,
         source,
     })
@@ -222,11 +227,11 @@ fn load_repo_config_value(repo_root: &Path) -> Result<toml::Value> {
 
 fn write_repo_config_value(repo_root: &Path, value: &toml::Value) -> Result<()> {
     let config_path = repo_config_path(repo_root);
-    let rendered = toml::to_string(value).map_err(|source| TjjError::TomlSerialize {
+    let rendered = toml::to_string(value).map_err(|source| KimuraError::TomlSerialize {
         context: format!("repo config {}", config_path.display()),
         source,
     })?;
-    fs::write(&config_path, rendered).map_err(|source| TjjError::Io {
+    fs::write(&config_path, rendered).map_err(|source| KimuraError::Io {
         context: format!("writing {}", config_path.display()),
         source,
     })
@@ -249,18 +254,18 @@ where
     let mut root = load_repo_config_value(repo_root)?;
     let root_table = root
         .as_table_mut()
-        .ok_or_else(|| TjjError::ConfigShape("root config is not a table".to_string()))?;
+        .ok_or_else(|| KimuraError::ConfigShape("root config is not a table".to_string()))?;
     let enforcement_value = root_table
         .entry("enforcement")
         .or_insert_with(|| toml::Value::Table(toml::map::Map::new()));
     let enforcement_table = enforcement_value
         .as_table_mut()
-        .ok_or_else(|| TjjError::ConfigShape("[enforcement] is not a table".to_string()))?;
+        .ok_or_else(|| KimuraError::ConfigShape("[enforcement] is not a table".to_string()))?;
     let protected_value = enforcement_table
         .entry("protected_paths")
         .or_insert_with(|| toml::Value::Array(Vec::new()));
     let protected_array = protected_value.as_array_mut().ok_or_else(|| {
-        TjjError::ConfigShape("[enforcement].protected_paths is not an array".to_string())
+        KimuraError::ConfigShape("[enforcement].protected_paths is not an array".to_string())
     })?;
 
     let existing = protected_array
@@ -298,7 +303,7 @@ mod tests {
             .expect("system time should be after unix epoch")
             .as_nanos();
         let counter = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        path.push(format!("tjj-config-{name}-{nanos}-{counter}"));
+        path.push(format!("kimura-config-{name}-{nanos}-{counter}"));
         fs::create_dir_all(&path).expect("failed to create temp config directory");
         path
     }
@@ -307,7 +312,7 @@ mod tests {
     fn load_repo_config_parses_rollup_base() {
         let repo_root = unique_temp_dir("rollup-base");
         fs::write(
-            repo_root.join(".tjj.toml"),
+            repo_root.join(".kimura.toml"),
             r#"
 version = 1
 
@@ -316,13 +321,13 @@ trunk = "main"
 rollup_base = "release/train"
 
 [tasks]
-directory = ".tjj/tasks"
-template_directory = ".tjj/templates"
-default_template = ".tjj/templates/default.toml"
+directory = ".kimura/tasks"
+template_directory = ".kimura/templates"
+default_template = ".kimura/templates/default.toml"
 
 [reviewers]
 default_profile = "spark-reviewer"
-artifact_directory = ".tjj/reviews"
+artifact_directory = ".kimura/reviews"
 
 [defaults]
 canonical_refs = []

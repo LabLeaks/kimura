@@ -59,19 +59,33 @@ impl From<&WatchRuntimeState> for WatchRuntimeStateDto {
 #[serde(default)]
 pub struct LeaseRuntimeStateDto {
     pub workspace: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub workspace_root: String,
     pub task_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
+    pub session_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub delegated_from_session_id: String,
+    pub mode: LocalMode,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
-    pub acquired_at: String,
+    pub authorized_at: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub signature: String,
 }
 
 impl From<LeaseRuntimeStateDto> for LeaseRuntimeState {
     fn from(value: LeaseRuntimeStateDto) -> Self {
         Self {
             workspace: value.workspace,
+            workspace_root: value.workspace_root,
             task_id: value.task_id,
+            session_id: value.session_id,
+            delegated_from_session_id: value.delegated_from_session_id,
+            mode: value.mode,
             description: value.description,
-            acquired_at: value.acquired_at,
+            authorized_at: value.authorized_at,
+            signature: value.signature,
         }
     }
 }
@@ -80,9 +94,14 @@ impl From<&LeaseRuntimeState> for LeaseRuntimeStateDto {
     fn from(value: &LeaseRuntimeState) -> Self {
         Self {
             workspace: value.workspace.clone(),
+            workspace_root: value.workspace_root.clone(),
             task_id: value.task_id.clone(),
+            session_id: value.session_id.clone(),
+            delegated_from_session_id: value.delegated_from_session_id.clone(),
+            mode: value.mode.clone(),
             description: value.description.clone(),
-            acquired_at: value.acquired_at.clone(),
+            authorized_at: value.authorized_at.clone(),
+            signature: value.signature.clone(),
         }
     }
 }

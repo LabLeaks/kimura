@@ -5,8 +5,9 @@ use clap::{value_parser, Args, Subcommand};
 use crate::config::{find_repo_root, load_repo_config};
 use crate::error::Result;
 use crate::render::{
-    render_watch_scope_add_result, render_watch_scope_list_result, render_watch_scope_remove_result,
-    render_watch_start_result, render_watch_status, render_watch_stop_result,
+    render_watch_scope_add_result, render_watch_scope_list_result,
+    render_watch_scope_remove_result, render_watch_start_result, render_watch_status,
+    render_watch_stop_result,
 };
 use crate::watch::{
     add_watch_scopes, remove_watch_scopes, run_watch_loop, start_watch, stop_watch, watch_status,
@@ -65,7 +66,9 @@ pub fn run(command: WatchCommand) -> Result<ExitCode> {
     match command {
         WatchCommand::Start(args) => {
             let options = WatchStartOptions {
-                poll_interval_ms: args.poll_interval_ms.unwrap_or(config.default_watch_poll_ms),
+                poll_interval_ms: args
+                    .poll_interval_ms
+                    .unwrap_or(config.default_watch_poll_ms),
                 session_additions: args.session_additions,
                 session_ignores: args.session_ignores,
             };
@@ -84,7 +87,10 @@ pub fn run(command: WatchCommand) -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         WatchCommand::List => {
-            println!("{}", render_watch_scope_list_result(&config.protected_paths));
+            println!(
+                "{}",
+                render_watch_scope_list_result(&config.protected_paths)
+            );
             Ok(ExitCode::SUCCESS)
         }
         WatchCommand::Status => {
@@ -108,7 +114,9 @@ pub fn run(command: WatchCommand) -> Result<ExitCode> {
         WatchCommand::Run(args) => {
             let options = WatchRunOptions {
                 workspace_name: args.workspace_name,
-                poll_interval_ms: args.poll_interval_ms.unwrap_or(config.default_watch_poll_ms),
+                poll_interval_ms: args
+                    .poll_interval_ms
+                    .unwrap_or(config.default_watch_poll_ms),
                 session_additions: args.session_additions,
                 session_ignores: args.session_ignores,
             };

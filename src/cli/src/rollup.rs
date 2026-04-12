@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 
 use crate::config::load_repo_config;
-use crate::error::{Result, TaskStateError, TjjError};
-use crate::model::{RollupRecord, RollupResult, TaskFile, TaskStatus, TjjConfig};
-use crate::task::{
-    archive_task_for_rollup, ensure_task_home_binding, load_descendant_tasks, load_task,
-};
+use crate::error::{KimuraError, Result, TaskStateError};
+use crate::model::{KimuraConfig, RollupRecord, RollupResult, TaskFile, TaskStatus};
+use crate::task_graph::{clone_family_root_id, load_descendant_tasks};
+use crate::task_store::{archive_task_for_rollup, load_task};
+use crate::task_workspace::ensure_task_home_binding;
 use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
     jj_new_change, jj_squash_into, jj_workspace_add,
@@ -17,7 +17,7 @@ use crate::vcs::{
 use crate::wire::RollupRecordDto;
 
 fn rollups_dir(repo_root: &Path) -> PathBuf {
-    repo_root.join(".tjj").join("rollups")
+    repo_root.join(".kimura").join("rollups")
 }
 
 fn managed_rollup_workspace_root_dir(repo_root: &Path) -> PathBuf {
@@ -28,7 +28,7 @@ fn managed_rollup_workspace_root_dir(repo_root: &Path) -> PathBuf {
     repo_root
         .parent()
         .unwrap_or(repo_root)
-        .join(format!(".{repo_name}-tjj-workspaces"))
+        .join(format!(".{repo_name}-kimura-workspaces"))
 }
 
 fn managed_rollup_workspace_path(repo_root: &Path, rollup_id: &str) -> PathBuf {
@@ -42,17 +42,18 @@ fn new_rollup_id(task_ids: &[String]) -> String {
 
 fn write_rollup_record(repo_root: &Path, record: &RollupRecord) -> Result<PathBuf> {
     let dir = rollups_dir(repo_root);
-    fs::create_dir_all(&dir).map_err(|source| TjjError::Io {
+    fs::create_dir_all(&dir).map_err(|source| KimuraError::Io {
         context: format!("creating {}", dir.display()),
         source,
     })?;
     let path = dir.join(format!("{}.toml", record.id));
-    let rendered =
-        toml::to_string(&RollupRecordDto::from(record)).map_err(|source| TjjError::TomlSerialize {
-        context: format!("rollup record {}", path.display()),
-        source,
+    let rendered = toml::to_string(&RollupRecordDto::from(record)).map_err(|source| {
+        KimuraError::TomlSerialize {
+            context: format!("rollup record {}", path.display()),
+            source,
+        }
     })?;
-    fs::write(&path, rendered).map_err(|source| TjjError::Io {
+    fs::write(&path, rendered).map_err(|source| KimuraError::Io {
         context: format!("writing {}", path.display()),
         source,
     })?;
@@ -93,7 +94,27 @@ fn validate_rollup_selection(repo_root: &Path, tasks: &[TaskFile]) -> Result<()>
         .iter()
         .map(|task| task.id.clone())
         .collect::<BTreeSet<_>>();
+    let mut selected_by_lineage: BTreeSet<String> = BTreeSet::new();
     for task in tasks {
+        let lineage_id = clone_family_root_id(repo_root, &task.id)?;
+        let selected_in_lineage = tasks
+            .iter()
+            .filter(|candidate| {
+                selected_ids.contains(&candidate.id)
+                    && clone_family_root_id(repo_root, &candidate.id)
+                        .map(|candidate_lineage| candidate_lineage == lineage_id)
+                        .unwrap_or(false)
+            })
+            .map(|candidate| candidate.id.clone())
+            .collect::<Vec<_>>();
+        if selected_in_lineage.len() > 1 && selected_by_lineage.insert(lineage_id.clone()) {
+            return Err(TaskStateError::RollupSelectionCloneLineageConflict {
+                lineage_id,
+                task_ids: selected_in_lineage.join(", "),
+            }
+            .into());
+        }
+
         let descendants = load_descendant_tasks(repo_root, &task.id)?;
         if !descendants.is_empty() {
             let ids = descendants
@@ -109,7 +130,7 @@ fn validate_rollup_selection(repo_root: &Path, tasks: &[TaskFile]) -> Result<()>
 
         let mut ancestor_id = task.parent_task.clone();
         while !ancestor_id.is_empty() {
-            // This should be unreachable under normal tjj lifecycle rules because
+            // This should be unreachable under normal kimura lifecycle rules because
             // parents cannot be accepted while descendants remain live. Keep the
             // guard anyway so out-of-band task-file mutation or other unwatched
             // state corruption fails explicitly instead of producing a nonsense
@@ -143,10 +164,14 @@ fn common_parent_id(tasks: &[TaskFile]) -> Option<String> {
 }
 
 fn rollup_message(task_ids: &[String]) -> String {
-    format!("tjj rollup: {}", task_ids.join(", "))
+    format!("kimura rollup: {}", task_ids.join(", "))
 }
 
-fn roll_into_revision(workspace_root: &Path, target_revision: &str, tasks: &[TaskFile]) -> Result<()> {
+fn roll_into_revision(
+    workspace_root: &Path,
+    target_revision: &str,
+    tasks: &[TaskFile],
+) -> Result<()> {
     jj_edit_change(workspace_root, target_revision)?;
     for task in tasks {
         let duplicate_id = jj_duplicate_change(workspace_root, &task.jj.change_id)?;
@@ -171,7 +196,7 @@ fn archive_selected_tasks(
 
 fn rollup_into_parent(
     repo_root: &Path,
-    config: &TjjConfig,
+    config: &KimuraConfig,
     parent_id: &str,
     tasks: &[TaskFile],
     task_ids: &[String],
@@ -190,7 +215,12 @@ fn rollup_into_parent(
         .into_iter()
         .find(|workspace| workspace.name == parent.jj.workspace)
         .map(|workspace| workspace.root)
-        .ok_or_else(|| TjjError::ConfigShape(format!("missing workspace root for {}", parent.jj.workspace)))?;
+        .ok_or_else(|| {
+            KimuraError::ConfigShape(format!(
+                "missing workspace root for {}",
+                parent.jj.workspace
+            ))
+        })?;
 
     roll_into_revision(&workspace_root, &parent.jj.change_id, tasks)?;
     let result_change_id = current_jj_change_id_in(&workspace_root)?;
@@ -225,7 +255,7 @@ fn rollup_into_parent(
 
 fn rollup_onto_base(
     repo_root: &Path,
-    config: &TjjConfig,
+    config: &KimuraConfig,
     tasks: &[TaskFile],
     task_ids: &[String],
     rollup_id: &str,
@@ -235,7 +265,11 @@ fn rollup_onto_base(
     let workspace_name = format!("rollup-{rollup_id}");
     let workspace_root = managed_rollup_workspace_path(repo_root, rollup_id);
     jj_workspace_add(repo_root, &workspace_root, &workspace_name)?;
-    jj_new_change(&workspace_root, base_revision, Some(&rollup_message(task_ids)))?;
+    jj_new_change(
+        &workspace_root,
+        base_revision,
+        Some(&rollup_message(task_ids)),
+    )?;
     let target_revision = current_jj_change_id_in(&workspace_root)?;
     roll_into_revision(&workspace_root, &target_revision, tasks)?;
     let result_change_id = current_jj_change_id_in(&workspace_root)?;
@@ -280,9 +314,23 @@ pub fn execute_rollup(
     let rollup_id = new_rollup_id(&ordered_task_ids);
 
     if let Some(parent_id) = common_parent_id(&tasks) {
-        return rollup_into_parent(repo_root, &config, &parent_id, &tasks, &ordered_task_ids, &rollup_id);
+        return rollup_into_parent(
+            repo_root,
+            &config,
+            &parent_id,
+            &tasks,
+            &ordered_task_ids,
+            &rollup_id,
+        );
     }
 
     let base_revision = onto.unwrap_or(&config.rollup_base);
-    rollup_onto_base(repo_root, &config, &tasks, &ordered_task_ids, &rollup_id, base_revision)
+    rollup_onto_base(
+        repo_root,
+        &config,
+        &tasks,
+        &ordered_task_ids,
+        &rollup_id,
+        base_revision,
+    )
 }

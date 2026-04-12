@@ -1,14 +1,17 @@
-# tjj Architecture
+# kimura Architecture
 
 This is supporting design/reference material.
 
-Canonical living product truth lives in:
-- [`../_project/PRODUCT.md`](../_project/PRODUCT.md)
-- [`../_project/SPEC.md`](../_project/SPEC.md)
+It is not the canonical product contract.
+
+Canonical product behavior lives in:
+- [`../specs/`](../specs/)
+
+If anything here disagrees with `specs/`, `specs/` wins.
 
 ## System Split
 
-`tjj` owns:
+`kimura` owns:
 - repo config parsing
 - task files and task graph
 - local workflow semantics
@@ -17,7 +20,7 @@ Canonical living product truth lives in:
 - review packet construction
 - signoff verification
 
-`tjj-codex` owns:
+`kimura-codex` owns:
 - Codex-specific bootstrap/reminder behavior
 - the privileged reviewer/signer execution path
 
@@ -31,13 +34,14 @@ Users should think in tasks, not raw `jj` workspaces.
 - operation-log recovery
 - bookmarks and remote workflows
 
-`tjj` owns workflow semantics:
+`kimura` owns workflow semantics:
 - immutable task contracts
 - acceptance contracts
 - `do` / `try` / `done`
-- watcher and lease policy
+- watcher and task-workspace capability policy
 - review/signoff verification
 - rollup semantics
+- distributed clone provenance on task files
 
 ## Task Model
 
@@ -52,6 +56,13 @@ It owns:
 
 Child tasks are dependency edges, not cosmetic grouping.
 Children inherit parent context by default and must be accepted and rolled up before the parent is accepted.
+
+Exact task fork/copy is the preferred product primitive for:
+- lost-key recovery
+- parallel solutioning
+
+Fork/copy preserves the immutable task contract exactly.
+If task metadata needs to change, create a new task derived from the old one instead.
 
 ## Acceptance Model
 
@@ -70,14 +81,18 @@ Command split:
 ## Storage Boundary
 
 Versioned repo artifacts:
-- `.tjj/tasks/`
-- `.tjj/tasks/archive/`
-- `.tjj/reviews/`
+- `.kimura/tasks/`
+- `.kimura/tasks/archive/`
+- `.kimura/reviews/`
 
 Repo-local runtime state:
-- `.tjj/workspaces/`
-- `.tjj/runtime/`
+- `.kimura/workspaces/`
+- `.kimura/runtime/`
 
 User-local sensitive state:
-- XDG `tjj` state root
+- XDG `kimura` state root
+  - task-workspace session credentials or verifier material
   - signoff secret
+
+Harness policy:
+- `.kimura/` protection for ordinary agents belongs in native harness/plugin sandboxing, not in a second ad hoc `kimura` sandbox

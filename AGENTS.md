@@ -2,7 +2,7 @@
 
 ## Repo Scope
 
-- Treat this repository as the only source of truth for `tjj`.
+- Treat this repository as the only source of truth for `kimura`.
 - Do not work through adopter-repo symlinks or plugin mounts.
 
 ## Tooling
@@ -15,14 +15,22 @@
 
 ## Documentation Workflow
 
+- Treat `specs/` as the canonical home for the live product contract.
+- Treat `specs/` as the only canonical home for exact product behavior, including both live and `@planned` claims.
 - Treat `_project/` as the canonical home for living project docs:
   - `_project/PRODUCT.md`
-  - `_project/SPEC.md`
   - `_project/BACKLOG.md`
   - `_project/adrs/`
   - `_project/prds/`
   - `_project/sprints/`
   - `_project/research/`
+- Treat `_project/` primarily as the home for product rationale, research, ADRs, PRD material, and other supporting project context rather than the canonical task/spec store.
+- Keep a hard line between product framing docs and product contract:
+  - `specs/` owns the exact solution contract.
+  - PRDs own the product problem, why it matters, what "solved" looks like in user/business terms, and other pre-contract framing.
+  - ADRs own code/infrastructure decision records, tradeoffs, and architectural rationale behind the chosen implementation.
+- Do not let PRDs or ADRs act as shadow specs.
+- If a PRD or ADR contains a concrete behavioral claim that matters, port that claim into `specs/` as a live or `@planned` claim and then demote the doc back to framing or rationale.
 - Keep permanent product truth out of session handoff docs.
 - Use session handoff docs only for temporary session context, open loops, and transfer notes that have not yet been digested into `_project/`.
 - When product direction, architecture, or process changes, update the relevant `_project/` docs in the same slice.
@@ -31,12 +39,21 @@
 ## Engineering Workflow
 
 - Before implementing, identify the exact spec surface being changed.
+- Assign or reuse explicit spec IDs under `specs/` for any touched product surface.
+- Put canonical claims in `specs/` using `@group`, `@spec`, and local `@planned` markers only where needed.
+- Attach executable proof to honest command-boundary tests and scripts using `@verifies` or `@attests`.
+- Materialize and inspect the live contract with `mise exec -- special spec`.
+- Use `mise exec -- special spec --all` for planned work and `mise exec -- special lint` for structural checks.
+- Put concrete groomed future product behavior in `specs/` as `@planned` claims rather than leaving it in `_project/BACKLOG.md`.
+- Treat `_project/BACKLOG.md` as an underspecified queue for work that is not yet ready to become a precise `@planned` product claim.
 - After implementing, explicitly verify the touched behavior against the spec and call out any remaining gaps.
 - Build toward full behavioral spec coverage in automated tests, not just spot coverage for recent changes.
 - Add or extend automated coverage for the touched contract; do not rely only on happy-path manual smoke checks.
 - Prefer tests written against the behavioral contract and externally visible outcomes rather than implementation details.
 - Only couple tests to implementation details in rare cases where an implementation quirk is itself the behavior that must be locked down.
-- Before treating work as accepted, run at least `cargo check`, update docs if needed, and checkpoint in VCS.
+- It is valid to keep implementation-detail or invariant tests without `@verifies` when they do not prove a product contract directly.
+- New or materially changed normative behavior should not land without corresponding claim updates and honest proof attachments.
+- Before treating work as accepted, run at least `mise exec -- special lint` plus the relevant Rust verification command (`mise exec rust@stable -- cargo check`, targeted tests, or stronger when warranted), update docs if needed, and checkpoint in VCS.
 - When checkpointing locally, prefer `jj` operations unless the work specifically needs a Git commit or Git-only integration step.
 
 ## Code Style And Rules

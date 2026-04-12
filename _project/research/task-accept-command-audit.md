@@ -1,6 +1,6 @@
 # Task Accept Command Audit
 
-This audit reviews `tjj task accept` against the current acceptance contract:
+This audit reviews `kimura task accept` against the current acceptance contract:
 - accept is adjudication, not a blind status flip
 - it may run checks directly
 - it must verify required review signoffs
@@ -11,7 +11,7 @@ This audit reviews `tjj task accept` against the current acceptance contract:
 ## Current Surface
 
 Current command shape:
-- `tjj task accept <task-id> [--note <text>]`
+- `kimura task accept <task-id> [--note <text>]`
 
 Current implementation does:
 - reject acceptance when live descendants still need rollup
@@ -40,7 +40,7 @@ Stringiness is low here:
 
 ## Direct Rust Coverage
 
-`local_spec.rs` now covers:
+The split integration suite now covers:
 - `task_accept_with_no_contract_accepts_task_and_records_note`
 - `task_accept_requires_descendants_to_be_rolled_up_first`
 - `task_accept_runs_required_checks_and_marks_them_passed`

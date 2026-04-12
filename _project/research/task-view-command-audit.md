@@ -1,6 +1,6 @@
 # Task View Command Audit
 
-This audit reviews `tjj task status` and `tjj task show` against the current task-first visibility contract:
+This audit reviews `kimura task status` and `kimura task show` against the current task-first visibility contract:
 - `task status` reports the active task for the current workspace
 - `task status` reports cleanly when no task is active
 - both surfaces use acceptance language, not the old close language
@@ -10,8 +10,8 @@ This audit reviews `tjj task status` and `tjj task show` against the current tas
 ## Current Surface
 
 Current command shape:
-- `tjj task status`
-- `tjj task show <task-id>`
+- `kimura task status`
+- `kimura task show <task-id>`
 
 Current implementation does:
 - render a dedicated no-active-workspace message for `task status`
@@ -35,7 +35,7 @@ Stringiness is low here:
 
 ## Direct Rust Coverage
 
-`local_spec.rs` now covers:
+The split integration suite now covers:
 - `task_status_reports_no_active_workspace_cleanly`
 - `task_status_and_show_use_acceptance_language_and_surface_live_subtasks`
 - `task_status_and_show_surface_rolled_up_descendants_separately`

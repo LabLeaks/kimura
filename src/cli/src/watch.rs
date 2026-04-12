@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 
 use crate::config::{normalize_scope, update_protected_scopes};
-use crate::error::{CommandError, Result, TjjError, UsageError};
+use crate::error::{CommandError, KimuraError, Result, UsageError};
 use crate::lease::{inspect_lease, load_lease_state, writes_are_authorized};
 use crate::model::{
-    TjjConfig, WatchRuntimeState, WatchStartResult, WatchStatusResult, WatchStopResult,
+    KimuraConfig, WatchRuntimeState, WatchStartResult, WatchStatusResult, WatchStopResult,
 };
 use crate::wire::WatchRuntimeStateDto;
 use crate::workspace::{current_workspace_name, read_workspace_task_id, workspace_state_path};
@@ -41,7 +41,7 @@ pub struct WatchRunOptions {
 }
 
 fn watch_runtime_dir(repo_root: &Path) -> PathBuf {
-    repo_root.join(".tjj").join("runtime").join("watch")
+    repo_root.join(".kimura").join("runtime").join("watch")
 }
 
 fn watch_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
@@ -54,7 +54,7 @@ fn watch_stop_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
 
 fn ensure_watch_runtime_dir(repo_root: &Path) -> Result<()> {
     let path = watch_runtime_dir(repo_root);
-    fs::create_dir_all(&path).map_err(|source| TjjError::Io {
+    fs::create_dir_all(&path).map_err(|source| KimuraError::Io {
         context: format!("creating {}", path.display()),
         source,
     })
@@ -68,30 +68,31 @@ fn load_runtime_state(path: &Path) -> Result<Option<WatchRuntimeState>> {
     if !path.exists() {
         return Ok(None);
     }
-    let raw = fs::read_to_string(path).map_err(|source| TjjError::Io {
+    let raw = fs::read_to_string(path).map_err(|source| KimuraError::Io {
         context: format!("reading {}", path.display()),
         source,
     })?;
-    let state = toml::from_str::<WatchRuntimeStateDto>(&raw).map_err(|source| TjjError::TomlParse {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let state =
+        toml::from_str::<WatchRuntimeStateDto>(&raw).map_err(|source| KimuraError::TomlParse {
+            path: path.to_path_buf(),
+            source,
+        })?;
     Ok(Some(state.into()))
 }
 
 fn write_runtime_state(path: &Path, state: &WatchRuntimeState) -> Result<()> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|source| TjjError::Io {
+        fs::create_dir_all(parent).map_err(|source| KimuraError::Io {
             context: format!("creating {}", parent.display()),
             source,
         })?;
     }
     let dto = WatchRuntimeStateDto::from(state);
-    let rendered = toml::to_string(&dto).map_err(|source| TjjError::TomlSerialize {
+    let rendered = toml::to_string(&dto).map_err(|source| KimuraError::TomlSerialize {
         context: format!("watch state {}", path.display()),
         source,
     })?;
-    fs::write(path, rendered).map_err(|source| TjjError::Io {
+    fs::write(path, rendered).map_err(|source| KimuraError::Io {
         context: format!("writing {}", path.display()),
         source,
     })
@@ -99,7 +100,7 @@ fn write_runtime_state(path: &Path, state: &WatchRuntimeState) -> Result<()> {
 
 fn remove_file_if_exists(path: &Path) -> Result<()> {
     if path.exists() {
-        fs::remove_file(path).map_err(|source| TjjError::Io {
+        fs::remove_file(path).map_err(|source| KimuraError::Io {
             context: format!("removing {}", path.display()),
             source,
         })?;
@@ -162,7 +163,7 @@ fn path_matches_scope(path: &str, scope: &str) -> bool {
     path == scope || path.starts_with(&format!("{scope}/"))
 }
 
-fn effective_protected_paths(config: &TjjConfig, state: &WatchRuntimeState) -> Vec<String> {
+fn effective_protected_paths(config: &KimuraConfig, state: &WatchRuntimeState) -> Vec<String> {
     let mut effective = config.protected_paths.clone();
     for scope in &state.session_additions {
         if !effective.iter().any(|existing| existing == scope) {
@@ -172,7 +173,7 @@ fn effective_protected_paths(config: &TjjConfig, state: &WatchRuntimeState) -> V
     effective
 }
 
-fn effective_ignored_paths(config: &TjjConfig, state: &WatchRuntimeState) -> Vec<String> {
+fn effective_ignored_paths(config: &KimuraConfig, state: &WatchRuntimeState) -> Vec<String> {
     let mut effective = config.ignored_paths.clone();
     for scope in &state.session_ignores {
         if !effective.iter().any(|existing| existing == scope) {
@@ -212,7 +213,7 @@ fn parse_changed_paths(repo_root: &Path) -> Result<Vec<String>> {
 
 fn protected_changed_paths(
     repo_root: &Path,
-    config: &TjjConfig,
+    config: &KimuraConfig,
     state: &WatchRuntimeState,
 ) -> Result<Vec<String>> {
     let changed_paths = parse_changed_paths(repo_root)?;
@@ -262,7 +263,7 @@ fn cleanup_stale_watch(repo_root: &Path, workspace_name: &str) -> Result<()> {
 
 pub fn start_watch(
     repo_root: &Path,
-    _config: &TjjConfig,
+    _config: &KimuraConfig,
     options: &WatchStartOptions,
 ) -> Result<WatchStartResult> {
     let workspace_name = current_workspace_name();
@@ -290,7 +291,7 @@ pub fn start_watch(
     }
     cleanup_stale_watch(repo_root, &workspace_name)?;
 
-    let exe = env::current_exe().map_err(|source| TjjError::Io {
+    let exe = env::current_exe().map_err(|source| KimuraError::Io {
         context: "resolving current executable".to_string(),
         source,
     })?;
@@ -324,7 +325,7 @@ pub fn start_watch(
         });
     }
     command.spawn().map_err(|source| CommandError::Spawn {
-        program: "tjj watch run".to_string(),
+        program: "kimura watch run".to_string(),
         source,
     })?;
 
@@ -339,7 +340,7 @@ pub fn start_watch(
         }
         if Instant::now() >= deadline {
             return Err(CommandError::Failed {
-                program: "tjj watch start".to_string(),
+                program: "kimura watch start".to_string(),
                 stderr: ": watcher did not become ready".to_string(),
             }
             .into());
@@ -370,7 +371,7 @@ pub fn stop_watch(repo_root: &Path) -> Result<WatchStopResult> {
         &status.stop_path,
         format!("requested_at = \"{}\"\n", now_rfc3339()),
     )
-    .map_err(|source| TjjError::Io {
+    .map_err(|source| KimuraError::Io {
         context: format!("writing {}", status.stop_path.display()),
         source,
     })?;
@@ -396,7 +397,7 @@ pub fn stop_watch(repo_root: &Path) -> Result<WatchStopResult> {
 
 pub fn run_watch_loop(
     repo_root: &Path,
-    config: &TjjConfig,
+    config: &KimuraConfig,
     options: &WatchRunOptions,
 ) -> Result<()> {
     ensure_watch_runtime_dir(repo_root)?;
@@ -429,7 +430,12 @@ pub fn run_watch_loop(
             repo_root,
             &options.workspace_name,
         ))?;
-        if !writes_are_authorized(lease.as_ref(), &active_task_id) {
+        if !writes_are_authorized(
+            repo_root,
+            &options.workspace_name,
+            lease.as_ref(),
+            &active_task_id,
+        ) {
             let paths = protected_changed_paths(repo_root, config, &state)?;
             if !paths.is_empty() {
                 restore_paths(repo_root, &paths)?;

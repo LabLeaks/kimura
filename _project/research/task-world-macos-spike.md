@@ -1,6 +1,6 @@
 # Task World macOS Spike
 
-This note spikes the macOS-specific path for the required `tjj` task UX:
+This note spikes the macOS-specific path for the required `kimura` task UX:
 
 - the user or agent should be "in the task"
 - the project root should present the task's isolated working tree
@@ -91,7 +91,7 @@ Sources:
 
 For macOS, the most promising path is:
 
-- keep `tjj` as the authority for task/workspace state
+- keep `kimura` as the authority for task/workspace state
 - treat explicit task-world paths plus capability enforcement as the mainline model
 - keep macOS mounted-path research as optional supporting work
 - use Fuse-T only as an exploratory substrate candidate, not as the current core plan

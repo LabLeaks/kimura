@@ -235,6 +235,10 @@ impl From<JjBinding> for JjBindingDto {
 pub struct TaskFileDto {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub contract_digest: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cloned_from_task: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_clones: bool,
     pub id: String,
     pub title: String,
     pub status: TaskStatus,
@@ -263,6 +267,8 @@ impl TaskFileDto {
             path,
             id: self.id,
             contract_digest: self.contract_digest,
+            cloned_from_task: self.cloned_from_task,
+            has_clones: self.has_clones,
             title: self.title,
             status: self.status,
             parent_task: self.parent_task,
@@ -283,6 +289,8 @@ impl From<&TaskFile> for TaskFileDto {
     fn from(value: &TaskFile) -> Self {
         Self {
             contract_digest: value.contract_digest.clone(),
+            cloned_from_task: value.cloned_from_task.clone(),
+            has_clones: value.has_clones,
             id: value.id.clone(),
             title: value.title.clone(),
             status: value.status,
@@ -292,10 +300,25 @@ impl From<&TaskFile> for TaskFileDto {
             planned_work: value.planned_work.clone(),
             context: value.context.clone().into(),
             jj: value.jj.clone().into(),
-            do_history: value.do_history.clone().into_iter().map(Into::into).collect(),
-            archived_tries: value.archived_tries.clone().into_iter().map(Into::into).collect(),
+            do_history: value
+                .do_history
+                .clone()
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            archived_tries: value
+                .archived_tries
+                .clone()
+                .into_iter()
+                .map(Into::into)
+                .collect(),
             closeout: value.closeout.clone().into(),
-            acceptance: value.acceptance.clone().into_iter().map(Into::into).collect(),
+            acceptance: value
+                .acceptance
+                .clone()
+                .into_iter()
+                .map(Into::into)
+                .collect(),
         }
     }
 }

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This audit reviews `tjj init` against the current bootstrap contract:
+This audit reviews `kimura init` against the current bootstrap contract:
 - reuse an existing `jj` repo when present
 - adopt an existing Git repo into colocated `jj`
 - create a new repo only when `--vcs` is explicit
@@ -13,8 +13,8 @@ This audit reviews `tjj init` against the current bootstrap contract:
 ### Empty directory without `--vcs`
 
 Current behavior:
-- `tjj init` fails
-- the error points the user at `tjj init --vcs=jj`
+- `kimura init` fails
+- the error points the user at `kimura init --vcs=jj`
 
 Assessment:
 - aligned with the current product contract
@@ -23,18 +23,18 @@ Assessment:
 ### Existing `jj` repo
 
 Current behavior:
-- `tjj init` reuses the existing `jj` repo
-- it bootstraps `tjj` files on top
+- `kimura init` reuses the existing `jj` repo
+- it bootstraps `kimura` files on top
 
 Assessment:
 - aligned with the task-first wrapper model
-- `tjj` is not trying to redefine the underlying VCS substrate
+- `kimura` is not trying to redefine the underlying VCS substrate
 
 ### Existing Git repo
 
 Current behavior:
-- `tjj init` adopts the existing Git repo into colocated `jj`
-- then bootstraps `tjj`
+- `kimura init` adopts the existing Git repo into colocated `jj`
+- then bootstraps `kimura`
 
 Assessment:
 - aligned with the current spec
@@ -43,15 +43,15 @@ Assessment:
 ### Empty directory with `--vcs jj`
 
 Current behavior:
-- `tjj init --vcs jj` creates a new colocated `jj` repo
-- then bootstraps `tjj`
+- `kimura init --vcs jj` creates a new colocated `jj` repo
+- then bootstraps `kimura`
 
 Assessment:
 - aligned with the current product contract
 
 ## Bottom Line
 
-`tjj init` is now in reasonable shape on both behavior and output.
+`kimura init` is now in reasonable shape on both behavior and output.
 
 What is covered explicitly:
 - empty-dir failure without explicit `--vcs`

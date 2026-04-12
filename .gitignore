@@ -1,8 +1,11 @@
 .DS_Store
 .jj/
-.tjj/runtime/
-.tjj/workspaces/
-.tjj-secret
+.kimura/runtime/
+.kimura/workspaces/
+.kimura-secret
 target/
 src/cli/target/
 .tmp/
+node_modules/
+playwright-report/
+test-results/

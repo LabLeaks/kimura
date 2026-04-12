@@ -1,18 +1,21 @@
 # `do` / `try` / `done`: Spec vs Native `jj`
 
-This audit treats the `tjj` spec as fixed and current `jj` behavior as the substrate to compare
+This is supporting substrate analysis, not canonical product truth.
+Use [`../specs/`](../specs/) and [`../_project/PRODUCT.md`](../_project/PRODUCT.md) for the living contract.
+
+This audit treats the `kimura` spec as fixed and current `jj` behavior as the substrate to compare
 against.
 
 The question is not:
 - "Can `jj` do something vaguely similar?"
 
 The question is:
-- "Can we preserve the documented `tjj` contract with thinner wrappers on native `jj` primitives?"
+- "Can we preserve the documented `kimura` contract with thinner wrappers on native `jj` primitives?"
 
 ## Spec Sources
 
 Primary local spec sources:
-- `_project/SPEC.md`
+- `specs/`
 - `_project/PRODUCT.md`
 - `docs/change-model.md`
 - `docs/architecture.md`
@@ -35,9 +38,9 @@ Relevant current native commands:
 - `native jj`
   `jj` already has a matching first-class concept or operation.
 - `thin wrapper`
-  `jj` has the substrate, but `tjj` still needs workflow-specific policy, naming, or UX around it.
-- `must remain tjj state`
-  this is part of the `tjj` product contract and is not a native `jj` concept.
+  `jj` has the substrate, but `kimura` still needs workflow-specific policy, naming, or UX around it.
+- `must remain kimura state`
+  this is part of the `kimura` product contract and is not a native `jj` concept.
 
 ## Requirement Audit
 
@@ -49,18 +52,18 @@ Spec:
 
 Classification:
 - active linear change substrate: `native jj`
-- task-scoped interpretation and one-active-`do` rule: `must remain tjj state`
+- task-scoped interpretation and one-active-`do` rule: `must remain kimura state`
 
 Why:
 - `jj` already has an active working-copy change
-- `jj` does not know what a `tjj` task is, nor that a particular working-copy change is the active
+- `jj` does not know what a `kimura` task is, nor that a particular working-copy change is the active
   "do" for that task
 
 Implication:
 - do not build a parallel VCS representation of the active change
-- do keep task/mode policy in `tjj`
+- do keep task/mode policy in `kimura`
 
-### 2. `tjj do "description"` starts a fresh active linear `do` from the current live task state
+### 2. `kimura do "description"` starts a fresh active linear `do` from the current live task state
 
 Spec:
 - declare intended local change
@@ -69,16 +72,16 @@ Spec:
 
 Classification:
 - fresh editable change: `native jj`
-- local intent description and retrieval packet: `must remain tjj state`
+- local intent description and retrieval packet: `must remain kimura state`
 - command UX and policy: `thin wrapper`
 
 Why:
 - `jj new` is the natural substrate for "start a fresh local lane"
-- retrieval/context injection is a `tjj` product behavior, not a VCS primitive
+- retrieval/context injection is a `kimura` product behavior, not a VCS primitive
 
 Implication:
 - the current `do` flow should likely wrap `jj new` or current-working-copy semantics
-- retrieval output should stay in `tjj`
+- retrieval output should stay in `kimura`
 
 ### 3. `try` is an optional speculative branch set from one shared local origin
 
@@ -90,16 +93,16 @@ Spec:
 Classification:
 - speculative alternate changes: `native jj`
 - shared-origin try-set policy: `thin wrapper`
-- explicit "try set" as a product object: `must remain tjj state`
+- explicit "try set" as a product object: `must remain kimura state`
 
 Why:
 - `jj` can represent alternate changes and parallel lines of work
 - but "these speculative alternatives belong to one try set with one immutable origin" is a
-  `tjj` rule, not a native `jj` concept
+  `kimura` rule, not a native `jj` concept
 
 Implication:
 - native `jj` changes can likely replace patch artifacts
-- but the try-set grouping and origin contract probably still need small `tjj` metadata
+- but the try-set grouping and origin contract probably still need small `kimura` metadata
 
 ### 4. Archived tries are stored speculative diffs tied to the task
 
@@ -111,7 +114,7 @@ Spec:
 
 Classification:
 - inspectable historical alternate change: `native jj`
-- task-scoped archived try identity and catalog: `must remain tjj state`
+- task-scoped archived try identity and catalog: `must remain kimura state`
 - promotion UX by try id: `thin wrapper`
 
 Why:
@@ -126,9 +129,9 @@ This is the key non-obvious constraint.
 Implication:
 - native `jj` changes can likely be the archived payload
 - patch files should be treated as scaffolding
-- but a small `tjj` index from `<task_id>:<try_id>` to native `jj` change ids likely remains necessary
+- but a small `kimura` index from `<task_id>:<try_id>` to native `jj` change ids likely remains necessary
 
-### 5. `tjj try "description"` starts or continues a try set from the current live task state
+### 5. `kimura try "description"` starts or continues a try set from the current live task state
 
 Spec:
 - first try records shared origin and opens speculative branch
@@ -147,7 +150,7 @@ Implication:
 - this is the highest-overlap area and the best first candidate for simplification
 - but the archived-try contract means we cannot just say "a try is whatever commit happens to exist"
 
-### 6. `tjj do --try <id>` promotes a stored try into the active linear path
+### 6. `kimura do --try <id>` promotes a stored try into the active linear path
 
 Spec:
 - take the selected try diff up to its current point
@@ -161,7 +164,7 @@ Classification:
 
 Why:
 - `jj squash` is the strongest native candidate for promotion-style change movement
-- but "promote archived try `1:2`" depends on the `tjj` archived-try catalog
+- but "promote archived try `1:2`" depends on the `kimura` archived-try catalog
 
 Implication:
 - promotion should become native `jj` change movement, not patch replay
@@ -176,7 +179,7 @@ Spec:
 
 Classification:
 - VCS mutation may be optional or minimal: `thin wrapper`
-- closing the `do` mode and enforcing that `done` is the only close verb: `must remain tjj state`
+- closing the `do` mode and enforcing that `done` is the only close verb: `must remain kimura state`
 
 Why:
 - `jj` does not have a native concept named "done" tied to task policy
@@ -184,7 +187,7 @@ Why:
   "open a fresh empty working-copy change"
 
 Implication:
-- `done` likely remains a real `tjj` command
+- `done` likely remains a real `kimura` command
 - but it should operate over native `jj` change state, not custom patch/archive machinery
 
 ### 8. Archived tries are not guaranteed to reapply cleanly against later task state
@@ -194,7 +197,7 @@ Spec:
 
 Classification:
 - divergence/conflict reality: `native jj`
-- user-facing promise about non-guaranteed promotion/replay: `must remain tjj state`
+- user-facing promise about non-guaranteed promotion/replay: `must remain kimura state`
 
 Why:
 - this is a product contract about honesty of behavior, not a VCS primitive
@@ -209,14 +212,14 @@ Spec:
 
 Classification:
 - protected-path restoration substrate: `thin wrapper`
-- policy that ties edits to active task/`do`/try state: `must remain tjj state`
+- policy that ties edits to active task/`do`/try state: `must remain kimura state`
 
 Why:
 - `jj restore` gives the restoration primitive
-- but the authorization model is `tjj` workflow policy
+- but the authorization model is `kimura` workflow policy
 
 Implication:
-- watcher logic stays a `tjj` concern even if local change representation becomes more `jj`-native
+- watcher logic stays a `kimura` concern even if local change representation becomes more `jj`-native
 
 ## Bottom Line
 
@@ -232,7 +235,7 @@ Implication:
 - binding task-local try ids to native `jj` changes
 - enforcing shared-origin try-set semantics
 
-### What must remain `tjj` product state
+### What must remain `kimura` product state
 
 - task identity and task acceptance
 - active task binding
@@ -248,7 +251,7 @@ The right target is probably not:
 
 The right target is more likely:
 - use native `jj` changes as the archived try payload
-- keep a small `tjj` metadata layer that maps `<task_id>:<try_id>` to native `jj` change ids and
+- keep a small `kimura` metadata layer that maps `<task_id>:<try_id>` to native `jj` change ids and
   preserves try-set/origin semantics
 
 That preserves the spec while deleting the most VCS-like custom scaffolding.
@@ -258,6 +261,6 @@ That preserves the spec while deleting the most VCS-like custom scaffolding.
 Prototype one narrowed redesign:
 
 1. represent archived tries by native `jj` change ids instead of `.patch` files
-2. keep task-scoped try ids in `tjj` metadata
+2. keep task-scoped try ids in `kimura` metadata
 3. model promotion as native `jj` change movement
 4. verify the result against the requirements above before deleting the old path

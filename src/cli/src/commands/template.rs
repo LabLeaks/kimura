@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use clap::{Args, Subcommand};
 
 use crate::config::{find_repo_root, load_repo_config};
-use crate::error::{Result, TjjError};
+use crate::error::{KimuraError, Result};
 use crate::render::{
     render_template_created_message, render_template_list, render_template_opening_message,
     render_template_resolved_message,
@@ -59,7 +59,7 @@ fn run_show(args: TemplateShowArgs) -> Result<ExitCode> {
     let path = require_template_path(&repo_root, &config, &args.name)?;
 
     if args.verbose {
-        let contents = fs::read_to_string(&path).map_err(|source| TjjError::Io {
+        let contents = fs::read_to_string(&path).map_err(|source| KimuraError::Io {
             context: format!("reading {}", path.display()),
             source,
         })?;

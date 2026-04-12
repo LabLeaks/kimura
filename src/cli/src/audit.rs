@@ -6,8 +6,10 @@ use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::error::{Result, TjjError};
-use crate::model::{AcceptanceItem, ReviewPacket, ReviewVerdict, SignoffResult, TaskFile, TjjConfig};
+use crate::error::{KimuraError, Result};
+use crate::model::{
+    AcceptanceItem, KimuraConfig, ReviewPacket, ReviewVerdict, SignoffResult, TaskFile,
+};
 use crate::vcs::{current_git_commit, current_jj_change_id};
 
 type HmacSha256 = Hmac<Sha256>;
@@ -48,7 +50,7 @@ impl ReviewSignatureAlgorithm {
     fn from_wire(value: &str) -> Result<Self> {
         match value {
             "hmac-sha256" => Ok(Self::HmacSha256),
-            other => Err(TjjError::ConfigShape(format!(
+            other => Err(KimuraError::ConfigShape(format!(
                 "unsupported review signature algorithm: {other}"
             ))),
         }
@@ -168,7 +170,7 @@ struct ReviewContractItem<'a> {
 
 fn artifact_path(
     repo_root: &Path,
-    config: &TjjConfig,
+    config: &KimuraConfig,
     task_id: &str,
     review_id: &str,
 ) -> PathBuf {
@@ -199,7 +201,7 @@ fn review_artifact_from_dto(value: ReviewArtifactDto) -> Result<ReviewArtifact> 
 
 fn fail_artifact_path(
     repo_root: &Path,
-    config: &TjjConfig,
+    config: &KimuraConfig,
     task_id: &str,
     review_id: &str,
     created_at: &str,
@@ -212,23 +214,25 @@ fn fail_artifact_path(
         .join(format!("{created_at}.json"))
 }
 
-fn tjj_state_root() -> Result<PathBuf> {
+fn kimura_state_root() -> Result<PathBuf> {
     if let Some(path) = std::env::var_os("XDG_STATE_HOME") {
         let path = PathBuf::from(path);
         if !path.as_os_str().is_empty() {
-            return Ok(path.join("tjj"));
+            return Ok(path.join("kimura"));
         }
     }
 
     let home = std::env::var_os("HOME")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| TjjError::ConfigShape("unable to resolve HOME or XDG_STATE_HOME".to_string()))?;
-    Ok(home.join(".local").join("state").join("tjj"))
+        .ok_or_else(|| {
+            KimuraError::ConfigShape("unable to resolve HOME or XDG_STATE_HOME".to_string())
+        })?;
+    Ok(home.join(".local").join("state").join("kimura"))
 }
 
 fn signing_secret_path() -> Result<PathBuf> {
-    Ok(tjj_state_root()?.join("signoff-secret"))
+    Ok(kimura_state_root()?.join("signoff-secret"))
 }
 
 fn created_at_slug(created_at: &str) -> String {
@@ -260,7 +264,7 @@ fn review_contract_digest(task: &TaskFile, review: &AcceptanceItem) -> Result<St
             reviewer_profile: &review.reviewer_profile,
         },
     })
-    .map_err(|source| TjjError::JsonSerialize {
+    .map_err(|source| KimuraError::JsonSerialize {
         context: "review contract payload".to_string(),
         source,
     })?;
@@ -280,7 +284,7 @@ fn signable_payload(artifact: &ReviewArtifact) -> Result<Vec<u8>> {
         summary: &artifact.summary,
         created_at: &artifact.created_at,
     })
-    .map_err(|source| TjjError::JsonSerialize {
+    .map_err(|source| KimuraError::JsonSerialize {
         context: "review payload".to_string(),
         source,
     })
@@ -289,7 +293,7 @@ fn signable_payload(artifact: &ReviewArtifact) -> Result<Vec<u8>> {
 fn sign_artifact(secret: &[u8], artifact: &ReviewArtifact) -> Result<String> {
     let payload = signable_payload(artifact)?;
     let mut mac = HmacSha256::new_from_slice(secret)
-        .map_err(|err| TjjError::InvalidSigningKey(err.to_string()))?;
+        .map_err(|err| KimuraError::InvalidSigningKey(err.to_string()))?;
     mac.update(&payload);
     Ok(hex::encode(mac.finalize().into_bytes()))
 }
@@ -306,13 +310,15 @@ fn artifact_target(task: &TaskFile) -> Result<ReviewArtifactTarget> {
 }
 
 pub fn read_review_artifact(path: &Path) -> Result<ReviewArtifact> {
-    let raw = fs::read_to_string(path).map_err(|source| TjjError::Io {
+    let raw = fs::read_to_string(path).map_err(|source| KimuraError::Io {
         context: format!("reading {}", path.display()),
         source,
     })?;
-    let dto = serde_json::from_str::<ReviewArtifactDto>(&raw).map_err(|source| TjjError::JsonParse {
-        path: path.to_path_buf(),
-        source,
+    let dto = serde_json::from_str::<ReviewArtifactDto>(&raw).map_err(|source| {
+        KimuraError::JsonParse {
+            path: path.to_path_buf(),
+            source,
+        }
     })?;
     review_artifact_from_dto(dto)
 }
@@ -326,7 +332,7 @@ pub fn build_review_packet(
     Ok(ReviewPacket {
         task_id: task.id.clone(),
         task_title: task.title.clone(),
-        task_status: task.status.clone(),
+        task_status: task.status,
         review_id: review.id.clone(),
         review_description: review.description.clone(),
         reviewer_profile: review.reviewer_profile.clone(),
@@ -340,7 +346,7 @@ pub fn build_review_packet(
 
 pub fn verify_review_signoff(
     repo_root: &Path,
-    config: &TjjConfig,
+    config: &KimuraConfig,
     task: &TaskFile,
     review_id: &str,
     reviewer_profile: &str,
@@ -358,7 +364,7 @@ pub fn verify_review_signoff(
     }
     let contract_digest = review_contract_digest(task, review)?;
     let secret_path = signing_secret_path()?;
-    let secret = fs::read(&secret_path).map_err(|source| TjjError::Io {
+    let secret = fs::read(&secret_path).map_err(|source| KimuraError::Io {
         context: format!("reading {}", secret_path.display()),
         source,
     })?;
@@ -387,7 +393,7 @@ pub fn verify_review_signoff(
 
 pub fn create_signoff_artifact(
     repo_root: &Path,
-    config: &TjjConfig,
+    config: &KimuraConfig,
     task: &TaskFile,
     review: &AcceptanceItem,
     verdict: ReviewVerdict,
@@ -425,7 +431,7 @@ pub fn create_signoff_artifact(
         },
     };
     let secret_path = signing_secret_path()?;
-    let secret = fs::read(&secret_path).map_err(|source| TjjError::Io {
+    let secret = fs::read(&secret_path).map_err(|source| KimuraError::Io {
         context: format!("reading {}", secret_path.display()),
         source,
     })?;
@@ -443,18 +449,18 @@ pub fn create_signoff_artifact(
         )
     };
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|source| TjjError::Io {
+        fs::create_dir_all(parent).map_err(|source| KimuraError::Io {
             context: format!("creating {}", parent.display()),
             source,
         })?;
     }
     let dto = ReviewArtifactDto::from(&artifact);
     let rendered =
-        serde_json::to_string_pretty(&dto).map_err(|source| TjjError::JsonSerialize {
+        serde_json::to_string_pretty(&dto).map_err(|source| KimuraError::JsonSerialize {
             context: format!("review artifact {}", path.display()),
             source,
         })?;
-    fs::write(&path, rendered).map_err(|source| TjjError::Io {
+    fs::write(&path, rendered).map_err(|source| KimuraError::Io {
         context: format!("writing {}", path.display()),
         source,
     })?;
@@ -462,7 +468,7 @@ pub fn create_signoff_artifact(
     Ok(SignoffResult {
         task_id: task.id.clone(),
         task_title: task.title.clone(),
-        task_status: task.status.clone(),
+        task_status: task.status,
         review_id: review.id.clone(),
         review_description: review.description.clone(),
         verdict,

@@ -6,14 +6,14 @@ This audit checks the newly accepted `rollup` primitive against native `jj` capa
 
 The goal is not to ask whether `jj` can do something vaguely similar. The goal is to decide:
 - what native `jj` graph operations should carry rollup
-- what thin `tjj` coordination still has to exist
-- what task-level provenance must remain durable `tjj` state
+- what thin `kimura` coordination still has to exist
+- what task-level provenance must remain durable `kimura` state
 
 ## Inputs
 
 Canonical product docs:
 - `_project/PRODUCT.md`
-- `_project/SPEC.md`
+- `specs/`
 - `_project/prds/task-rollup-workflow.md`
 
 Current official `jj` references reviewed:
@@ -55,7 +55,7 @@ Native `jj` already provides the needed graph-editing building blocks:
 
 Bottom line:
 - native `jj` is sufficient substrate for local graph surgery
-- `rollup` does not need a parallel patch/archive VCS inside `tjj`
+- `rollup` does not need a parallel patch/archive VCS inside `kimura`
 
 ## Classification
 
@@ -65,7 +65,7 @@ Bottom line:
 - workspace-local change creation and rewriting
 - revision movement and cleanup after integration
 
-### Thin `tjj` wrapper
+### Thin `kimura` wrapper
 
 - selecting tasks rather than raw revisions
 - mapping selected tasks to the corresponding live `jj` changes
@@ -73,7 +73,7 @@ Bottom line:
 - sequencing descendant-before-parent integration rules
 - rendering a task-first result instead of a raw revision-only result
 
-### Must remain durable `tjj` state
+### Must remain durable `kimura` state
 
 - which tasks were rolled up
 - whether a task has already been rolled up into its parent or a higher-level unit
@@ -86,14 +86,14 @@ The main risk is not lack of native graph power. The main risk is over-inventing
 
 So the default design rule should be:
 - let native `jj` carry the integration graph
-- add the smallest durable `tjj` metadata needed for task provenance and archive semantics
+- add the smallest durable `kimura` metadata needed for task provenance and archive semantics
 
 That argues against:
 - patch-file-based rollup payloads
 - parallel “integration objects” that duplicate the `jj` graph without adding task-level value
 - task-merge bookkeeping that can be derived directly from durable task provenance records
 
-## Likely Minimal `tjj` Additions
+## Likely Minimal `kimura` Additions
 
 The product contract appears to require at least:
 - task archive metadata indicating that a task was rolled up rather than canceled
@@ -111,7 +111,7 @@ The current evidence favors starting with the smallest thing that can work:
 ## Implications For Existing Commands
 
 Rollup changes the surrounding task command audit:
-- `task close` must enforce descendant closure before a parent is eligible for rollup
+- `task accept` must enforce descendant acceptance and descendant rollup before a parent is eligible for higher-level rollup
 - `task show` and `task status` will likely need to surface rollup/archive provenance later
 - `task cancel` will need edge-case review once rolled-up archive semantics exist
 

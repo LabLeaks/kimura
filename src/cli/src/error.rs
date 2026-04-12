@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
-pub type Result<T> = std::result::Result<T, TjjError>;
+pub type Result<T> = std::result::Result<T, KimuraError>;
 
 #[derive(Debug, Error)]
 pub enum UsageError {
@@ -36,6 +36,9 @@ pub enum TaskStateError {
     #[error("task {task_id} has no recorded jj change to roll up")]
     TaskMissingJjChange { task_id: String },
 
+    #[error("task {task_id} has no task workspace home to clone from")]
+    TaskMissingWorkspaceForClone { task_id: String },
+
     #[error("task {task_id} still has live descendant tasks that must be rolled up first: {descendant_ids}")]
     UnrolledDescendants {
         task_id: String,
@@ -48,13 +51,24 @@ pub enum TaskStateError {
         descendant_id: String,
     },
 
+    #[error("rollup selection cannot include multiple tasks from clone lineage {lineage_id}: {task_ids}")]
+    RollupSelectionCloneLineageConflict {
+        lineage_id: String,
+        task_ids: String,
+    },
+
+    #[error("task {task_id} is a clone source; deleting it with --no-archive requires --force while clone provenance still points to it")]
+    CloneSourceNoArchiveRequiresForce { task_id: String },
+
     #[error("cannot roll accepted descendants into already-accepted parent task {parent_task_id}")]
     RollupIntoAcceptedParent { parent_task_id: String },
 
     #[error("task contract mutated after creation: {task_id}")]
     TaskContractMutated { task_id: String },
 
-    #[error("task {task_id} has live descendant tasks that must be rolled up first: {descendant_ids}")]
+    #[error(
+        "task {task_id} has live descendant tasks that must be rolled up first: {descendant_ids}"
+    )]
     LiveDescendants {
         task_id: String,
         descendant_ids: String,
@@ -62,6 +76,17 @@ pub enum TaskStateError {
 
     #[error("workspace has no active task: {workspace}")]
     WorkspaceHasNoActiveTask { workspace: String },
+
+    #[error(
+        "task {task_id} is paused in workspace {workspace}; resume it instead of starting it again"
+    )]
+    TaskPausedRequiresResume { task_id: String, workspace: String },
+
+    #[error("workspace {workspace} is paused for task {task_id}; resume that task or switch workspaces before starting another one there")]
+    WorkspacePausedForAnotherTask { workspace: String, task_id: String },
+
+    #[error("task is not paused: {task_id}")]
+    TaskNotPaused { task_id: String },
 
     #[error("task {task_id} is accepted and cannot accept new local execution")]
     TaskAcceptedForExecution { task_id: String },
@@ -72,16 +97,43 @@ pub enum TaskStateError {
     #[error("workspace has no active do lease: {workspace}")]
     NoActiveLease { workspace: String },
 
+    #[error("workspace requires an active task-workspace session credential: {workspace}")]
+    MissingSessionCredential { workspace: String },
+
+    #[error(
+        "task-workspace session credential does not match workspace/task context: {workspace}"
+    )]
+    SessionCredentialMismatch { workspace: String },
+
+    #[error("active task-workspace authorization state is invalid: {workspace}")]
+    InvalidLeaseSignature { workspace: String },
+
+    #[error(
+        "forced task operation requires the kimura recovery key on stdin.\nHint: {command} < \"{path}\""
+    )]
+    ForceRequiresRecoveryKey { command: String, path: PathBuf },
+
+    #[error(
+        "forced task operation received an invalid kimura recovery key on stdin.\nHint: {command} < \"{path}\""
+    )]
+    InvalidRecoveryKey { command: String, path: PathBuf },
+
     #[error("workspace already has an active do: {workspace}")]
     ActiveLocalDo { workspace: String },
 
     #[error("workspace has no active local state: {workspace}")]
     NoActiveLocalState { workspace: String },
 
+    #[error("workspace has active local execution; close the current do/try before pausing: {workspace}")]
+    PauseWhileLocalExecutionActive { workspace: String },
+
+    #[error("cannot switch away from task {task_id} in workspace {workspace} while local execution is active; close the current do/try first")]
+    SwitchTaskWhileLocalExecutionActive { workspace: String, task_id: String },
+
     #[error("workspace has no active try set: {workspace}")]
     NoActiveTry { workspace: String },
 
-    #[error("workspace is in try mode; use `tjj do`, `tjj do --this`, or `tjj do --try <id>` instead of `tjj done`: {workspace}")]
+    #[error("workspace is in try mode; use `kimura do`, `kimura do --this`, or `kimura do --try <id>` instead of `kimura done`: {workspace}")]
     DoneWhileTryActive { workspace: String },
 
     #[error("archived try not found: {try_id}")]
@@ -112,17 +164,17 @@ pub enum CommandError {
 }
 
 #[derive(Debug, Error)]
-pub enum TjjError {
+pub enum KimuraError {
     #[error(transparent)]
     Usage(#[from] UsageError),
 
-    #[error("could not find repo root containing .tjj.toml")]
+    #[error("could not find repo root containing .kimura.toml")]
     RepoRootNotFound,
 
-    #[error("repo already initialized for tjj at {path}")]
+    #[error("repo already initialized for kimura at {path}")]
     RepoAlreadyInitialized { path: PathBuf },
 
-    #[error("could not detect an existing jj or git repo from {path}\nHint: run `tjj init --vcs=jj` here to create a new jj repo first.")]
+    #[error("could not detect an existing jj or git repo from {path}\nHint: run `kimura init --vcs=jj` here to create a new jj repo first.")]
     InitRepoNotDetected { path: PathBuf },
 
     #[error(transparent)]

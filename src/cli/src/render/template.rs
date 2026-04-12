@@ -18,14 +18,14 @@ pub fn render_template_list(templates: &[(String, PathBuf)], default_path: &Path
 
 pub fn render_template_resolved_message(name: &str, path: &Path) -> String {
     format!(
-        "Resolved template `{name}` at {}. Edit it with `tjj template show {name} --open`.",
+        "Resolved template `{name}` at {}. Edit it with `kimura template show {name} --open`.",
         path.display()
     )
 }
 
 pub fn render_template_created_message(name: &str, path: &Path) -> String {
     format!(
-        "Created template `{name}` at {}. Edit it with `tjj template show {name} --open`, or next time run `tjj template create {name} --open` to open it immediately.",
+        "Created template `{name}` at {}. Edit it with `kimura template show {name} --open`, or next time run `kimura template create {name} --open` to open it immediately.",
         path.display()
     )
 }

@@ -3,22 +3,21 @@ use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 
-use crate::error::{Result, TaskStateError, TjjError};
+use crate::error::{KimuraError, Result, TaskStateError};
+use crate::lease::{acquire_task_lease, clear_execution_authorization, inspect_lease};
 use crate::model::{
     ArchivedTryState, DoCommandResult, DoneCommandResult, LocalMode, LocalRetrievalPacket,
     LocalRuntimeState, LocalStatusResult, TaskStatus, TryArchiveResult, TryCommandResult,
 };
-use crate::lease::{acquire_task_lease, inspect_lease, release_lease};
-use crate::task::{
-    append_archived_try, append_do_checkpoint, load_archived_try_for_task, load_task,
-    sync_task_jj_binding, write_task_file,
-};
+use crate::task::{append_archived_try, append_do_checkpoint, load_archived_try_for_task};
+use crate::task_store::{load_task, write_task_file};
+use crate::task_workspace::sync_task_jj_binding;
 use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
     jj_new_change, jj_restore_from_revision,
 };
 use crate::wire::LocalRuntimeStateDto;
-use crate::workspace::{read_workspace_task_id, workspace_root_for, workspace_state_path};
+use crate::workspace::{read_workspace_state, workspace_root_for, workspace_state_path};
 
 fn now_rfc3339() -> String {
     Utc::now().to_rfc3339()
@@ -35,7 +34,7 @@ struct PendingArchivedTry {
 }
 
 fn local_runtime_dir(repo_root: &Path) -> PathBuf {
-    repo_root.join(".tjj").join("runtime").join("local")
+    repo_root.join(".kimura").join("runtime").join("local")
 }
 
 pub fn local_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
@@ -44,7 +43,7 @@ pub fn local_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
 
 fn ensure_local_runtime_dir(repo_root: &Path) -> Result<()> {
     let path = local_runtime_dir(repo_root);
-    fs::create_dir_all(&path).map_err(|source| TjjError::Io {
+    fs::create_dir_all(&path).map_err(|source| KimuraError::Io {
         context: format!("creating {}", path.display()),
         source,
     })
@@ -54,24 +53,25 @@ pub fn load_local_state(path: &Path) -> Result<Option<LocalRuntimeState>> {
     if !path.exists() {
         return Ok(None);
     }
-    let raw = fs::read_to_string(path).map_err(|source| TjjError::Io {
+    let raw = fs::read_to_string(path).map_err(|source| KimuraError::Io {
         context: format!("reading {}", path.display()),
         source,
     })?;
-    let state = toml::from_str::<LocalRuntimeStateDto>(&raw).map_err(|source| TjjError::TomlParse {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let state =
+        toml::from_str::<LocalRuntimeStateDto>(&raw).map_err(|source| KimuraError::TomlParse {
+            path: path.to_path_buf(),
+            source,
+        })?;
     Ok(Some(state.into()))
 }
 
 pub fn write_local_state(path: &Path, state: &LocalRuntimeState) -> Result<()> {
     let dto = LocalRuntimeStateDto::from(state);
-    let rendered = toml::to_string(&dto).map_err(|source| TjjError::TomlSerialize {
+    let rendered = toml::to_string(&dto).map_err(|source| KimuraError::TomlSerialize {
         context: format!("local state {}", path.display()),
         source,
     })?;
-    fs::write(path, rendered).map_err(|source| TjjError::Io {
+    fs::write(path, rendered).map_err(|source| KimuraError::Io {
         context: format!("writing {}", path.display()),
         source,
     })
@@ -79,7 +79,7 @@ pub fn write_local_state(path: &Path, state: &LocalRuntimeState) -> Result<()> {
 
 pub fn clear_local_state(path: &Path) -> Result<()> {
     if path.exists() {
-        fs::remove_file(path).map_err(|source| TjjError::Io {
+        fs::remove_file(path).map_err(|source| KimuraError::Io {
             context: format!("removing {}", path.display()),
             source,
         })?;
@@ -90,32 +90,34 @@ pub fn clear_local_state(path: &Path) -> Result<()> {
 pub fn inspect_local_state(repo_root: &Path, workspace_name: &str) -> Result<LocalStatusResult> {
     ensure_local_runtime_dir(repo_root)?;
     let state_path = local_state_path(repo_root, workspace_name);
+    let workspace_state = read_workspace_state(&workspace_state_path(repo_root, workspace_name));
     Ok(LocalStatusResult {
         workspace: workspace_name.to_string(),
         state_path: state_path.clone(),
-        active_task_id: read_workspace_task_id(&workspace_state_path(repo_root, workspace_name)),
+        active_task_id: if workspace_state.paused {
+            String::new()
+        } else {
+            workspace_state.task_id
+        },
         state: load_local_state(&state_path)?,
     })
 }
 
 fn active_task_for_workspace(repo_root: &Path, workspace_name: &str) -> Result<String> {
-    let active_task_id = read_workspace_task_id(&workspace_state_path(repo_root, workspace_name));
-    if active_task_id.is_empty() {
+    let workspace_state = read_workspace_state(&workspace_state_path(repo_root, workspace_name));
+    if workspace_state.paused || workspace_state.task_id.is_empty() {
         return Err(TaskStateError::WorkspaceHasNoActiveTask {
             workspace: workspace_name.to_string(),
         }
         .into());
     }
-    Ok(active_task_id)
+    Ok(workspace_state.task_id)
 }
 
 fn ensure_task_open_for_local_execution(repo_root: &Path, task_id: &str) -> Result<()> {
     let task = load_task(repo_root, task_id)?;
     if task.status == TaskStatus::Accepted {
-        return Err(TaskStateError::TaskAcceptedForExecution {
-            task_id: task.id,
-        }
-        .into());
+        return Err(TaskStateError::TaskAcceptedForExecution { task_id: task.id }.into());
     }
     Ok(())
 }
@@ -123,18 +125,39 @@ fn ensure_task_open_for_local_execution(repo_root: &Path, task_id: &str) -> Resu
 fn ensure_task_lease(
     repo_root: &Path,
     workspace_name: &str,
+    workspace_root: &Path,
     active_task_id: &str,
     description: &str,
+    mode: LocalMode,
 ) -> Result<()> {
     let existing = inspect_lease(repo_root, workspace_name)?;
     match existing.lease {
-        Some(lease) if lease.task_id == active_task_id => Ok(()),
+        Some(lease)
+            if lease.task_id == active_task_id
+                && existing.signature_valid
+                && existing.writes_authorized =>
+        {
+            Ok(())
+        }
+        Some(lease) if lease.task_id == active_task_id => {
+            Err(TaskStateError::InvalidLeaseSignature {
+                workspace: workspace_name.to_string(),
+            }
+            .into())
+        }
         Some(_) => Err(TaskStateError::LeaseAlreadyActive {
             workspace: workspace_name.to_string(),
         }
         .into()),
         None => {
-            acquire_task_lease(repo_root, workspace_name, active_task_id, description)?;
+            acquire_task_lease(
+                repo_root,
+                workspace_name,
+                workspace_root,
+                active_task_id,
+                description,
+                mode,
+            )?;
             Ok(())
         }
     }
@@ -231,7 +254,10 @@ fn capture_active_try(repo_root: &Path, state: &LocalRuntimeState) -> Result<Pen
     })
 }
 
-fn persist_archived_try(repo_root: &Path, archived: &PendingArchivedTry) -> Result<TryArchiveResult> {
+fn persist_archived_try(
+    repo_root: &Path,
+    archived: &PendingArchivedTry,
+) -> Result<TryArchiveResult> {
     append_archived_try(
         repo_root,
         &archived.task_id,
@@ -243,13 +269,21 @@ fn persist_archived_try(repo_root: &Path, archived: &PendingArchivedTry) -> Resu
     )
 }
 
-pub fn load_archived_try(repo_root: &Path, task_id: &str, try_id: &str) -> Result<ArchivedTryState> {
+pub fn load_archived_try(
+    repo_root: &Path,
+    task_id: &str,
+    try_id: &str,
+) -> Result<ArchivedTryState> {
     load_archived_try_for_task(repo_root, task_id, try_id)
 }
 
-pub fn promote_archived_try(repo_root: &Path, workspace_name: &str, archived: &ArchivedTryState) -> Result<()> {
+pub fn promote_archived_try(
+    repo_root: &Path,
+    workspace_name: &str,
+    archived: &ArchivedTryState,
+) -> Result<()> {
     if archived.commit_id.trim().is_empty() {
-        return Err(TjjError::ConfigShape(format!(
+        return Err(KimuraError::ConfigShape(format!(
             "archived try {} is missing native jj commit metadata",
             archived.id
         )));
@@ -291,7 +325,14 @@ pub fn execute_do(
                     }
                     .into());
                 }
-                ensure_task_lease(repo_root, workspace_name, &active_task_id, &archived.description)?;
+                ensure_task_lease(
+                    repo_root,
+                    workspace_name,
+                    &workspace_root,
+                    &active_task_id,
+                    &archived.description,
+                    LocalMode::Do,
+                )?;
                 promote_archived_try(repo_root, workspace_name, &archived)?;
                 write_task_file(&latest_task)?;
                 let local_status = start_do_state(
@@ -300,8 +341,11 @@ pub fn execute_do(
                     &active_task_id,
                     &archived.description,
                 )?;
-                let retrieval_packet =
-                    build_local_retrieval_packet(repo_root, &active_task_id, &archived.description)?;
+                let retrieval_packet = build_local_retrieval_packet(
+                    repo_root,
+                    &active_task_id,
+                    &archived.description,
+                )?;
                 return Ok(DoCommandResult {
                     message: "Promoted archived try into active do".to_string(),
                     archived_try: None,
@@ -311,8 +355,16 @@ pub fn execute_do(
             }
 
             let description = description.unwrap_or_default();
-            ensure_task_lease(repo_root, workspace_name, &active_task_id, description)?;
-            let local_status = start_do_state(repo_root, workspace_name, &active_task_id, description)?;
+            ensure_task_lease(
+                repo_root,
+                workspace_name,
+                &workspace_root,
+                &active_task_id,
+                description,
+                LocalMode::Do,
+            )?;
+            let local_status =
+                start_do_state(repo_root, workspace_name, &active_task_id, description)?;
             let retrieval_packet =
                 build_local_retrieval_packet(repo_root, &active_task_id, description)?;
             Ok(DoCommandResult {
@@ -328,8 +380,12 @@ pub fn execute_do(
         .into()),
         Some(state) => {
             if use_current_try {
-                let local_status =
-                    start_do_state(repo_root, workspace_name, &active_task_id, &state.description)?;
+                let local_status = start_do_state(
+                    repo_root,
+                    workspace_name,
+                    &active_task_id,
+                    &state.description,
+                )?;
                 let retrieval_packet =
                     build_local_retrieval_packet(repo_root, &active_task_id, &state.description)?;
                 return Ok(DoCommandResult {
@@ -361,8 +417,11 @@ pub fn execute_do(
                     &archived.description,
                 )?;
                 let archived_current = persist_archived_try(repo_root, &archived_current)?;
-                let retrieval_packet =
-                    build_local_retrieval_packet(repo_root, &active_task_id, &archived.description)?;
+                let retrieval_packet = build_local_retrieval_packet(
+                    repo_root,
+                    &active_task_id,
+                    &archived.description,
+                )?;
                 return Ok(DoCommandResult {
                     message: "Promoted archived try into active do".to_string(),
                     archived_try: Some(archived_current),
@@ -373,9 +432,14 @@ pub fn execute_do(
 
             let description = description.unwrap_or_default();
             let latest_task = load_task(repo_root, &active_task_id)?;
-            jj_new_change(&workspace_root, &state.try_origin_commit_id, Some(description))?;
+            jj_new_change(
+                &workspace_root,
+                &state.try_origin_commit_id,
+                Some(description),
+            )?;
             write_task_file(&latest_task)?;
-            let local_status = start_do_state(repo_root, workspace_name, &active_task_id, description)?;
+            let local_status =
+                start_do_state(repo_root, workspace_name, &active_task_id, description)?;
             let archived_current = persist_archived_try(repo_root, &archived_current)?;
             let retrieval_packet =
                 build_local_retrieval_packet(repo_root, &active_task_id, description)?;
@@ -401,7 +465,14 @@ pub fn execute_try(
 
     match local.state {
         None => {
-            ensure_task_lease(repo_root, workspace_name, &active_task_id, description)?;
+            ensure_task_lease(
+                repo_root,
+                workspace_name,
+                &workspace_root,
+                &active_task_id,
+                description,
+                LocalMode::Try,
+            )?;
             let origin_commit_id = current_jj_commit_id_in(&workspace_root)?;
             jj_new_change(&workspace_root, &origin_commit_id, Some(description))?;
             let local_status = start_try_state(
@@ -438,7 +509,11 @@ pub fn execute_try(
         Some(state) => {
             let archived_try = capture_active_try(repo_root, &state)?;
             let latest_task = load_task(repo_root, &active_task_id)?;
-            jj_new_change(&workspace_root, &state.try_origin_commit_id, Some(description))?;
+            jj_new_change(
+                &workspace_root,
+                &state.try_origin_commit_id,
+                Some(description),
+            )?;
             write_task_file(&latest_task)?;
             let local_status = start_try_state(
                 repo_root,
@@ -479,10 +554,21 @@ pub fn execute_done(repo_root: &Path, workspace_name: &str) -> Result<DoneComman
         }
         .into());
     };
+    if !lease.signature_valid || !lease.writes_authorized {
+        return Err(TaskStateError::InvalidLeaseSignature {
+            workspace: workspace_name.to_string(),
+        }
+        .into());
+    }
 
-    let checkpoint = append_do_checkpoint(repo_root, workspace_name, &state.task_id, &state.description)?;
+    let checkpoint = append_do_checkpoint(
+        repo_root,
+        workspace_name,
+        &state.task_id,
+        &state.description,
+    )?;
     let local_status = clear_local_runtime(repo_root, workspace_name)?;
-    let lease_status = release_lease(repo_root, workspace_name)?;
+    let lease_status = clear_execution_authorization(repo_root, workspace_name)?;
     Ok(DoneCommandResult {
         checkpoint,
         local_status,

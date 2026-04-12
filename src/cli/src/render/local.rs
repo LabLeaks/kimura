@@ -6,7 +6,7 @@ use crate::model::{
 pub fn render_lease_status(result: &LeaseStatusResult) -> String {
     let mut lines = vec![
         format!("Workspace: {}", result.workspace),
-        format!("Lease file: {}", result.lease_path.display()),
+        format!("Authorization file: {}", result.lease_path.display()),
         format!(
             "Active task: {}",
             if result.active_task_id.is_empty() {
@@ -17,23 +17,44 @@ pub fn render_lease_status(result: &LeaseStatusResult) -> String {
         ),
         format!(
             "Protected writes authorized: {}",
-            if result.writes_authorized { "yes" } else { "no" }
+            if result.writes_authorized {
+                "yes"
+            } else {
+                "no"
+            }
+        ),
+        format!(
+            "Authorization signature valid: {}",
+            if result.signature_valid { "yes" } else { "no" }
         ),
     ];
 
     if let Some(lease) = &result.lease {
-        lines.push("Active do lease: yes".to_string());
+        lines.push("Active task-workspace authorization: yes".to_string());
         if !lease.task_id.is_empty() {
-            lines.push(format!("Lease task: {}", lease.task_id));
+            lines.push(format!("Authorized task: {}", lease.task_id));
         }
+        if !lease.session_id.is_empty() {
+            lines.push(format!("Session id: {}", lease.session_id));
+        }
+        if !lease.workspace_root.is_empty() {
+            lines.push(format!("Workspace root: {}", lease.workspace_root));
+        }
+        lines.push(format!(
+            "Authorized mode: {}",
+            match lease.mode {
+                LocalMode::Do => "do",
+                LocalMode::Try => "try",
+            }
+        ));
         if !lease.description.is_empty() {
-            lines.push(format!("Lease description: {}", lease.description));
+            lines.push(format!("Authorization description: {}", lease.description));
         }
-        if !lease.acquired_at.is_empty() {
-            lines.push(format!("Lease acquired at: {}", lease.acquired_at));
+        if !lease.authorized_at.is_empty() {
+            lines.push(format!("Authorized at: {}", lease.authorized_at));
         }
     } else {
-        lines.push("Active do lease: no".to_string());
+        lines.push("Active task-workspace authorization: no".to_string());
     }
 
     lines.join("\n")

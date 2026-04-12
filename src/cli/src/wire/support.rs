@@ -55,6 +55,7 @@ impl From<&RollupRecord> for RollupRecordDto {
 #[serde(default)]
 pub struct WorkspaceStateDto {
     pub task_id: String,
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

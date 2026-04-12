@@ -4,7 +4,9 @@ use chrono::Utc;
 
 use crate::audit::{build_review_packet, verify_review_signoff};
 use crate::error::{CommandError, Result};
-use crate::model::{AcceptanceStatus, AcceptResult, CheckResult, TaskFile, TaskStatus, TjjConfig};
+use crate::model::{
+    AcceptResult, AcceptanceStatus, CheckResult, KimuraConfig, TaskFile, TaskStatus,
+};
 use crate::shell::program_shell;
 
 fn run_check(command: &str) -> Result<()> {
@@ -62,7 +64,7 @@ pub fn check_task(task: &mut TaskFile) -> Result<CheckResult> {
 
 pub fn accept_task(
     repo_root: &std::path::Path,
-    config: &TjjConfig,
+    config: &KimuraConfig,
     task: &mut TaskFile,
     note: String,
 ) -> Result<AcceptResult> {

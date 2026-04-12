@@ -1,4 +1,4 @@
-# tjj Interactive Remote Harness
+# kimura Interactive Remote Harness
 
 ## Purpose
 
@@ -12,7 +12,7 @@ It exists because:
   - run the interactive client through `codex --remote ...`
   - add websocket proxy capture only when we need durable turn/session evidence
 
-So the first honest `tjj` rehearsal path is:
+So the first honest `kimura` rehearsal path is:
 - real remote app-server
 - real interactive Codex client
 - repo-local plugin/hook wiring in the target testbed repo
@@ -21,7 +21,7 @@ So the first honest `tjj` rehearsal path is:
 
 Phase 1 provides:
 - a launcher for `codex app-server --listen ...`
-- durable local session records under `.tmp/tjj-remote-harness/`
+- durable local session records under `.tmp/kimura-remote-harness/`
 - an exact `codex --enable codex_hooks --remote ... -C <repo>` command to run
 - status and stop commands for the harness session
 
@@ -38,7 +38,7 @@ Start a harness session from the target repo:
 
 ```bash
 mise exec -- python3 ./scripts/interactive_remote_harness.py \
-  --repo /path/to/tjj-testbed \
+  --repo /path/to/kimura-testbed \
   start
 ```
 
@@ -53,7 +53,7 @@ Check session status:
 
 ```bash
 mise exec -- python3 ./scripts/interactive_remote_harness.py \
-  --repo /path/to/tjj-testbed \
+  --repo /path/to/kimura-testbed \
   status
 ```
 
@@ -61,13 +61,13 @@ Stop one session:
 
 ```bash
 mise exec -- python3 ./scripts/interactive_remote_harness.py \
-  --repo /path/to/tjj-testbed \
+  --repo /path/to/kimura-testbed \
   stop --session <session-id>
 ```
 
 ## Rehearsal flow
 
-1. Start the harness in the `tjj` operational testbed repo.
+1. Start the harness in the `kimura` operational testbed repo.
 2. Copy the printed remote client command into a second terminal.
 3. In that interactive remote Codex session, attempt a protected off-task edit and let the turn end naturally.
 4. After the turn completes:
@@ -97,4 +97,4 @@ If repo diff plus terminal output is not enough evidence, the next extension sho
 - relay traffic unchanged
 - record session/thread/turn events to runtime state
 
-That proxy path is intentionally deferred until we actually need turn-level capture inside `tjj`.
+That proxy path is intentionally deferred until we actually need turn-level capture inside `kimura`.

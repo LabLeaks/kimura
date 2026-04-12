@@ -2,11 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::error::{Result, TaskStateError, TjjError};
-use crate::model::TjjConfig;
+use crate::error::{KimuraError, Result, TaskStateError};
+use crate::model::KimuraConfig;
 use crate::shell::program_shell;
 
-const EMPTY_TEMPLATE: &str = "# tjj task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, and jj binding are set at task creation time.\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
+const EMPTY_TEMPLATE: &str = "# kimura task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, and jj binding are set at task creation time.\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
 
 fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\"'\"'"))
@@ -16,24 +16,24 @@ fn template_name_path(template_directory: &Path, name: &str) -> PathBuf {
     template_directory.join(format!("{name}.toml"))
 }
 
-pub fn template_directory_path(repo_root: &Path, config: &TjjConfig) -> PathBuf {
+pub fn template_directory_path(repo_root: &Path, config: &KimuraConfig) -> PathBuf {
     repo_root.join(&config.template_directory)
 }
 
-pub fn default_template_path(repo_root: &Path, config: &TjjConfig) -> PathBuf {
+pub fn default_template_path(repo_root: &Path, config: &KimuraConfig) -> PathBuf {
     repo_root.join(&config.default_template)
 }
 
-pub fn ensure_template_directory(repo_root: &Path, config: &TjjConfig) -> Result<PathBuf> {
+pub fn ensure_template_directory(repo_root: &Path, config: &KimuraConfig) -> Result<PathBuf> {
     let path = template_directory_path(repo_root, config);
-    fs::create_dir_all(&path).map_err(|source| TjjError::Io {
+    fs::create_dir_all(&path).map_err(|source| KimuraError::Io {
         context: format!("creating {}", path.display()),
         source,
     })?;
     Ok(path)
 }
 
-pub fn resolve_template_ref(repo_root: &Path, config: &TjjConfig, raw: &str) -> PathBuf {
+pub fn resolve_template_ref(repo_root: &Path, config: &KimuraConfig, raw: &str) -> PathBuf {
     let candidate = PathBuf::from(raw);
     if candidate.is_absolute() {
         return candidate;
@@ -44,7 +44,11 @@ pub fn resolve_template_ref(repo_root: &Path, config: &TjjConfig, raw: &str) -> 
     template_name_path(&template_directory_path(repo_root, config), raw)
 }
 
-pub fn require_template_path(repo_root: &Path, config: &TjjConfig, raw: &str) -> Result<PathBuf> {
+pub fn require_template_path(
+    repo_root: &Path,
+    config: &KimuraConfig,
+    raw: &str,
+) -> Result<PathBuf> {
     let path = resolve_template_ref(repo_root, config, raw);
     if path.exists() {
         Ok(path)
@@ -56,10 +60,10 @@ pub fn require_template_path(repo_root: &Path, config: &TjjConfig, raw: &str) ->
     }
 }
 
-pub fn list_templates(repo_root: &Path, config: &TjjConfig) -> Result<Vec<(String, PathBuf)>> {
+pub fn list_templates(repo_root: &Path, config: &KimuraConfig) -> Result<Vec<(String, PathBuf)>> {
     let directory = ensure_template_directory(repo_root, config)?;
     let mut templates = Vec::new();
-    let entries = fs::read_dir(&directory).map_err(|source| TjjError::Io {
+    let entries = fs::read_dir(&directory).map_err(|source| KimuraError::Io {
         context: format!("reading {}", directory.display()),
         source,
     })?;
@@ -79,14 +83,14 @@ pub fn list_templates(repo_root: &Path, config: &TjjConfig) -> Result<Vec<(Strin
 
 pub fn create_template(
     repo_root: &Path,
-    config: &TjjConfig,
+    config: &KimuraConfig,
     name: &str,
     from: Option<&str>,
 ) -> Result<PathBuf> {
     let directory = ensure_template_directory(repo_root, config)?;
     let path = template_name_path(&directory, name);
     if path.exists() {
-        return Err(TjjError::TemplateAlreadyExists { path });
+        return Err(KimuraError::TemplateAlreadyExists { path });
     }
 
     let source_path = match from {
@@ -102,7 +106,7 @@ pub fn create_template(
     };
 
     let contents = if let Some(source_path) = source_path {
-        fs::read_to_string(&source_path).map_err(|source| TjjError::Io {
+        fs::read_to_string(&source_path).map_err(|source| KimuraError::Io {
             context: format!("reading {}", source_path.display()),
             source,
         })?
@@ -110,7 +114,7 @@ pub fn create_template(
         EMPTY_TEMPLATE.to_string()
     };
 
-    fs::write(&path, contents).map_err(|source| TjjError::Io {
+    fs::write(&path, contents).map_err(|source| KimuraError::Io {
         context: format!("writing {}", path.display()),
         source,
     })?;
@@ -126,7 +130,7 @@ pub fn open_in_editor(path: &Path) -> Result<()> {
                 .ok()
                 .filter(|value| !value.trim().is_empty())
         })
-        .ok_or(TjjError::EditorNotConfigured)?;
+        .ok_or(KimuraError::EditorNotConfigured)?;
     let shell = program_shell();
     let command = format!("{editor} {}", shell_quote(&path.display().to_string()));
     let status = Command::new(&shell)

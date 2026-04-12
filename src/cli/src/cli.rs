@@ -8,8 +8,8 @@ use crate::render::render_error;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "tjj",
-    bin_name = "tjj",
+    name = "kimura",
+    bin_name = "kimura",
     about = "Task-first workflow engine on top of jj",
     disable_help_subcommand = true
 )]

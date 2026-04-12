@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch and manage an interactive remote Codex rehearsal harness for tjj.
+"""Launch and manage an interactive remote Codex rehearsal harness for kimura.
 
 Phase 1 scope:
 - start a real `codex app-server --listen ...` process
@@ -33,7 +33,7 @@ def now_iso() -> str:
 
 
 def runtime_root(repo_root: Path) -> Path:
-    return repo_root / ".tmp" / "tjj-remote-harness"
+    return repo_root / ".tmp" / "kimura-remote-harness"
 
 
 def sessions_root(repo_root: Path) -> Path:
@@ -51,13 +51,13 @@ def logs_root(repo_root: Path) -> Path:
 def infer_repo_root(start: Path) -> Path:
     current = start.resolve()
     for candidate in (current, *current.parents):
-        if (candidate / ".tjj.toml").exists():
+        if (candidate / ".kimura.toml").exists():
             return candidate
     return current
 
 
 def infer_session_id() -> str:
-    return f"tjj-remote-{uuid4().hex[:10]}"
+    return f"kimura-remote-{uuid4().hex[:10]}"
 
 
 def parse_listen_url(url: str) -> tuple[str, int]:
@@ -234,12 +234,12 @@ def stop_session(repo_root: Path, args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Manage the interactive remote Codex harness used for tjj stop-hook rehearsal.",
+        description="Manage the interactive remote Codex harness used for kimura stop-hook rehearsal.",
     )
     parser.add_argument(
         "--repo",
         default=".",
-        help="repo root or any path inside the target tjj repo",
+        help="repo root or any path inside the target kimura repo",
     )
 
     subparsers = parser.add_subparsers(dest="command", required=True)

@@ -16,6 +16,6 @@
   "created_at": "2026-04-09T17:00:00Z",
   "signature": {
     "algorithm": "hmac-sha256",
-    "value": "[signed-with-.tjj-secret]"
+    "value": "[signed-with-.kimura-secret]"
   }
 }

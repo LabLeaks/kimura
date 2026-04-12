@@ -34,10 +34,20 @@ run_cli() {
   mise exec rust@stable -- cargo run --manifest-path "${CLI_MANIFEST}" -- "$@"
 }
 
+activate_session_from_start_output() {
+  local start_output="$1"
+  local credential_path
+  credential_path="$(printf '%s\n' "${start_output}" | sed -n 's/^Session credential path: //p')"
+  if [[ -z "${credential_path}" ]]; then
+    fail "missing session credential path in task start output"
+  fi
+  export KIMURA_SESSION_CREDENTIAL_PATH="${credential_path}"
+}
+
 log "building rust CLI"
 mise exec rust@stable -- cargo build --manifest-path "${CLI_MANIFEST}"
 
-TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/tjj-smoke.XXXXXX")"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/kimura-smoke.XXXXXX")"
 cleanup() {
   rm -rf "${TMP_ROOT}"
 }
@@ -46,15 +56,15 @@ trap cleanup EXIT
 log "using temp repo ${TMP_ROOT}"
 cd "${TMP_ROOT}"
 export XDG_STATE_HOME="${TMP_ROOT}/.tmp/xdg-state"
-mkdir -p "${XDG_STATE_HOME}/tjj"
-printf 'smoke-signoff-secret\n' > "${XDG_STATE_HOME}/tjj/signoff-secret"
+mkdir -p "${XDG_STATE_HOME}/kimura"
+printf 'smoke-signoff-secret\n' > "${XDG_STATE_HOME}/kimura/signoff-secret"
 
 help_output="$(run_cli --help 2>&1)"
-assert_contains "${help_output}" "Usage: tjj <COMMAND>"
+assert_contains "${help_output}" "Usage: kimura <COMMAND>"
 
 log "initializing jj repo"
 init_output="$(run_cli init --vcs jj 2>&1)"
-assert_contains "${init_output}" "Initialized tjj repo:"
+assert_contains "${init_output}" "Initialized kimura repo:"
 assert_contains "${init_output}" "VCS: created new colocated jj repo"
 
 log "verifying template flows"
@@ -62,10 +72,10 @@ template_list_output="$(run_cli template list 2>&1)"
 assert_contains "${template_list_output}" "default (default)"
 
 template_create_output="$(run_cli template create review 2>&1)"
-assert_contains "${template_create_output}" ".tjj/templates/review.toml"
+assert_contains "${template_create_output}" ".kimura/templates/review.toml"
 
 template_show_output="$(run_cli template show review 2>&1)"
-assert_contains "${template_show_output}" ".tjj/templates/review.toml"
+assert_contains "${template_show_output}" ".kimura/templates/review.toml"
 
 log "verifying task lifecycle"
 task_create_output="$(run_cli task create first smoke task 2>&1)"
@@ -74,6 +84,7 @@ assert_contains "${task_create_output}" "Created task 1: first smoke task"
 task_start_output="$(run_cli task start 1 2>&1)"
 assert_contains "${task_start_output}" "Started task 1 in workspace"
 assert_contains "${task_start_output}" "Execution brief"
+activate_session_from_start_output "${task_start_output}"
 
 task_status_output="$(run_cli task status 2>&1)"
 assert_contains "${task_status_output}" "Active task: 1"
@@ -91,7 +102,7 @@ assert_equals "$(cat trial.txt)" "current try"
 done_output="$(run_cli done 2>&1)"
 assert_contains "${done_output}" "Closed active do"
 assert_contains "${done_output}" "Recorded do checkpoint"
-assert_contains "${done_output}" "Active do lease: no"
+assert_contains "${done_output}" "Active task-workspace authorization: no"
 
 log "verifying archived try promotion"
 first_archived_try_output="$(run_cli try archived alpha 2>&1)"
@@ -122,7 +133,7 @@ assert_contains "${cancel_output}" "Task cancel result: 2"
 assert_contains "${cancel_output}" "Deleted: yes"
 
 log "verifying check review and signoff flows"
-cat > .tjj/templates/review-contract.toml <<'EOF'
+cat > .kimura/templates/review-contract.toml <<'EOF'
 description = "reviewed smoke contract"
 planned_work = ["ship a reviewed change"]
 
@@ -148,6 +159,7 @@ assert_contains "${third_task_output}" "Created task 3: reviewed smoke task"
 
 third_start_output="$(run_cli task start 3 2>&1)"
 assert_contains "${third_start_output}" "Started task 3 in workspace"
+activate_session_from_start_output "${third_start_output}"
 
 check_output="$(run_cli task check 3 2>&1)"
 assert_contains "${check_output}" "Task check result: 3"
@@ -180,12 +192,13 @@ jj file track rollup-one.txt rollup-two.txt >/dev/null
 jj describe -m "smoke rollup baseline" >/dev/null
 jj new >/dev/null
 rollup_base="$(jj log -r @- --no-graph -T change_id)"
-perl -0pi -e "s/rollup_base = \"main\"/rollup_base = \"${rollup_base}\"/" .tjj.toml
+perl -0pi -e "s/rollup_base = \"main\"/rollup_base = \"${rollup_base}\"/" .kimura.toml
 
 fourth_task_output="$(run_cli task create fourth smoke task --no-parent 2>&1)"
 assert_contains "${fourth_task_output}" "Created task 4: fourth smoke task"
 fourth_start_output="$(run_cli task start 4 2>&1)"
 assert_contains "${fourth_start_output}" "Started task 4 in workspace"
+activate_session_from_start_output "${fourth_start_output}"
 run_cli do rollup task four >/dev/null
 printf 'rolled rollup one\n' > rollup-one.txt
 jj describe -m "smoke rollup task four" >/dev/null
@@ -197,6 +210,7 @@ fifth_task_output="$(run_cli task create fifth smoke task --no-parent 2>&1)"
 assert_contains "${fifth_task_output}" "Created task 5: fifth smoke task"
 fifth_start_output="$(run_cli task start 5 2>&1)"
 assert_contains "${fifth_start_output}" "Started task 5 in workspace"
+activate_session_from_start_output "${fifth_start_output}"
 run_cli do rollup task five >/dev/null
 printf 'rolled rollup two\n' > rollup-two.txt
 jj describe -m "smoke rollup task five" >/dev/null
@@ -211,12 +225,12 @@ assert_contains "${rollup_output}" "Archived tasks:"
 assert_contains "${rollup_output}" "- 4"
 assert_contains "${rollup_output}" "- 5"
 
-rollup_record="$(ls .tjj/rollups/*.toml | tail -n 1)"
+rollup_record="$(ls .kimura/rollups/*.toml | tail -n 1)"
 workspace_root="$(awk -F' = ' '/^workspace_root = / {gsub(/"/, "", $2); print $2}' "${rollup_record}")"
 assert_equals "$(cat "${workspace_root}/rollup-one.txt")" "rolled rollup one"
 assert_equals "$(cat "${workspace_root}/rollup-two.txt")" "rolled rollup two"
-[[ -f .tjj/tasks/archive/4.toml ]] || fail "expected archived rollup task 4"
-[[ -f .tjj/tasks/archive/5.toml ]] || fail "expected archived rollup task 5"
+[[ -f .kimura/tasks/archive/4.toml ]] || fail "expected archived rollup task 4"
+[[ -f .kimura/tasks/archive/5.toml ]] || fail "expected archived rollup task 5"
 
 log "verifying watch flows"
 printf 'base watched\n' > watched.txt

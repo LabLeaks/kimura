@@ -1,8 +1,25 @@
 # Product
 
-## What `tjj` Is
+This document captures product framing for `kimura`.
 
-`tjj` is a task-scoped workflow engine for disciplined software execution on top of `jj`.
+It is not the canonical product contract.
+
+Concrete current and future product behavior lives under:
+- `../specs/` as live `@spec` and `@planned` claims
+
+Use this file for:
+- problem framing
+- product principles
+- ownership boundaries
+- adoption strategy
+
+`kimura` is the settled product identity for this repo. Any remaining `tjj`
+references should be treated as legacy migration residue unless a section
+explicitly discusses compatibility or on-disk state.
+
+## What `kimura` Is
+
+`kimura` is a task-scoped workflow engine for disciplined software execution on top of `jj`.
 
 It is:
 - VCS-first rather than ticket-system-first
@@ -30,40 +47,24 @@ Normal agentic repo work fails in repeatable ways:
 
 Make task-scoped execution explicit, auditable, enforceable, and acceptable.
 
-That means:
-- every meaningful change starts from a task
-- the task contract is immutable once created
-- task context is injected at start, not reconstructed later
-- child tasks inherit parent context unless deliberately isolated in a future explicit escape hatch
-- task execution happens in an explicit task-world path, not by pretending the host repo root means different things to different sessions
-- local edit intent is explicit through `do` / `try` / `done`
-- protected repo edits are watcher-enforced
-- acceptance follows the declared acceptance contract, not memory
-- required checks and reviews are enforceable when declared
-- review flow must be usable by both human reviewers and privileged reviewer agents
-- failed reviews should produce reusable refinement feedback, not dead-end rejection
-- review signing secrets should live in user-local XDG state, not in repo-local files
-- review packet preparation and privileged signing are separate actions
-- ordinary coding agents should be denied privileged signing by agent policy/sandboxing, not by overstating what the local CLI can guarantee
-- if the task contract is wrong, replace it with a new task and cancel the old one instead of rewriting history
-- correctness should come from launcher routing and capability enforcement, not from relying on humans or agents to remember the right path
+Concrete behavior implied by this goal must be represented under `specs/`.
 
 ## Core Product Principles
 
 ### Task-first model
 
-Users should think in tasks, not raw `jj` workspaces or bookmarks.
+The product is organized around tasks rather than raw `jj` workspaces or bookmarks.
 
 An active task maps onto:
 - one underlying workspace home
 - one primary live `jj` change
-- one explicit task-world execution path
+- one explicit task-workspace execution path
 
 But those are substrate, not the product object.
 
 ### `jj`-native substrate
 
-Where `jj` already has a primitive, `tjj` should wrap, constrain, and explain it rather than building a parallel VCS.
+`kimura` should prefer wrapping and constraining native `jj` primitives rather than inventing a parallel VCS layer.
 
 Primary substrate areas:
 - changes
@@ -73,12 +74,12 @@ Primary substrate areas:
 
 ### Durable workflow state
 
-Some concepts must remain `tjj`-native product state:
+Some concepts remain `kimura`-native product state:
 - task files and task graph
 - immutable task contracts
 - review artifacts
 - retrieval packets
-- watcher policy and task-world capability authorization
+- watcher policy and task-workspace capability authorization
 - archived try catalog and task-scoped try ids
 - task rollup provenance
 
@@ -86,16 +87,11 @@ Some concepts must remain `tjj`-native product state:
 
 Tasks are not only execution units. They are also the unit of local integration discipline.
 
-That means:
-- subtasks are dependent work, not loose tags
-- descendant tasks are accepted before their parent can be accepted
-- descendant tasks inherit parent execution context by default
-- descendant work rolls up into the parent before the parent rolls up further
-- higher-level integration should still be expressible in tasks rather than only raw `jj` revisions
+Concrete rules for acceptance, inheritance, and rollup belong in `specs/`.
 
 ## Product Split
 
-### `tjj`
+### `kimura`
 
 Owns:
 - repo config parsing
@@ -107,7 +103,7 @@ Owns:
 - review artifact verification
 - human- and agent-usable review entrypoints
 
-### `tjj-codex`
+### `kimura-codex`
 
 Owns:
 - Codex-native bootstrap/reminder behavior
@@ -124,13 +120,22 @@ That includes:
 - check/review/signoff accept behavior
 - self-hosting and agent-flow experiments
 
+## Self-Hosting Rollout
+
+The current self-hosting rollout order is:
+- first clean and stabilize the current foundation
+- then finish the remaining dogfood-critical features
+- then perform the broader architectural overhaul
+- only then rely on `kimura` as the serious default dogfood workflow
+
+That sequencing is recorded in more detail in:
+- `prds/self-hosting-rollout.md`
+
 ## Current Product Focus
 
-Current priority is to align the implementation with the task-first, `jj`-native model without changing the product contract.
+Current priority is to align the implementation with the task-first, `jj`-native model while keeping the contract explicit in `specs/`.
 
-That means:
-- clarify the full `jj` / `tjj` boundary
-- preserve the spec
-- remove redundant custom VCS-like scaffolding
-- center the execution model on explicit task-world paths plus capability-based enforcement
-- deepen spec-level test coverage as implementation shifts
+The immediate goal is:
+- maintain canonical product claims under `specs/`
+- attach honest proof to live claims through `@verifies` and `@attests`
+- represent future-facing behavior as planned claims without pretending they are live

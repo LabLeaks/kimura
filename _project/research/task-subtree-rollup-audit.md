@@ -37,7 +37,7 @@ Under the current lifecycle, that state appears unreachable:
 - once a descendant rolls up, it is archived and no longer part of the active selectable task set
 
 The right interpretation is:
-- unreachable under intended `tjj` lifecycle rules
+- unreachable under intended `kimura` lifecycle rules
 - still useful as a defensive corruption guard for out-of-band task-file mutation or other unwatched state drift
 
 It should therefore remain defensive code, but it should not be treated as a normal product path or a required first-class behavioral contract.

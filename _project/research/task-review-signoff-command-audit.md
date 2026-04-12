@@ -9,8 +9,8 @@ This audit compares the current review/signoff implementation against the locked
 ## Current Surface
 
 Current command shape:
-- `tjj task review <task-id> <review-id>`
-- `tjj task signoff <task-id> <review-id> --summary ... --verdict pass|fail [--reviewer-profile ...]`
+- `kimura task review <task-id> <review-id>`
+- `kimura task signoff <task-id> <review-id> --summary ... --verdict pass|fail [--reviewer-profile ...]`
 
 Current implementation does:
 - require that the target acceptance item is of type `review`
@@ -89,7 +89,7 @@ Locked product direction:
 
 1. Keep review packet rendering equally usable for humans and agents.
 2. Keep accept-time verification strict on state drift and contract drift.
-3. Keep the signing secret out of repo-local state and inside the per-user XDG `tjj` state root.
+3. Keep the signing secret out of repo-local state and inside the per-user XDG `kimura` state root.
 4. Keep signer separation as an external agent-policy/sandbox guarantee, not a fake CLI identity check.
 
 ## Bottom Line

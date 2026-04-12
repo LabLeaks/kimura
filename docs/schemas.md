@@ -1,14 +1,14 @@
-# tjj Schemas
+# kimura Schemas
 
 This is supporting schema/reference material.
 
 Canonical living product truth lives in:
-- [`../_project/SPEC.md`](../_project/SPEC.md)
+- [`../specs/`](../specs/)
 
 ## Repo Config
 
 Repo-local config lives in:
-- `.tjj.toml`
+- `.kimura.toml`
 
 Fresh scaffolding currently includes:
 - `[repo]`
@@ -21,7 +21,7 @@ Fresh scaffolding currently includes:
 ## Task File
 
 Task files live in:
-- `.tjj/tasks/<task-id>.toml`
+- `.kimura/tasks/<task-id>.toml`
 
 Important task-file sections:
 - identity and status
@@ -41,21 +41,25 @@ Current implementation still stores the acceptance contract under `[[acceptance]
 ## Review Artifacts
 
 Durable review artifacts live in:
-- `.tjj/reviews/<task-id>/<review-id>.json`
+- `.kimura/reviews/<task-id>/<review-id>.json`
 
 Failed review feedback archives live in:
-- `.tjj/reviews/<task-id>/failures/<review-id>/`
+- `.kimura/reviews/<task-id>/failures/<review-id>/`
 
 These artifacts are machine-produced and signed by the privileged signoff path.
 
 ## Local Runtime State
 
 Operational runtime state lives in:
-- `.tjj/workspaces/`
-- `.tjj/runtime/ids/`
-- `.tjj/runtime/leases/`
-- `.tjj/runtime/local/`
-- `.tjj/runtime/watch/`
+- `.kimura/workspaces/`
+- `.kimura/runtime/ids/`
+- `.kimura/runtime/leases/`
+- `.kimura/runtime/local/`
+- `.kimura/runtime/watch/`
 
 Sensitive signing material does not live in the repo.
-It lives under the user-local XDG `tjj` state root.
+It lives under the user-local XDG `kimura` state root.
+
+That user-local state now includes:
+- task-workspace session credentials or verifier material for normal `do` / `try` / `done` lifecycle control
+- the separate privileged review-signing secret

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::error::{CommandError, Result, TjjError};
+use crate::error::{CommandError, KimuraError, Result};
 
 fn run_command(program: &str, args: &[&str]) -> Result<String> {
     let rendered_command = std::iter::once(program)
@@ -61,7 +61,7 @@ fn run_command_in_dir(program: &str, args: &[&str], cwd: &Path) -> Result<String
 fn path_to_string(path: &Path) -> Result<String> {
     path.to_str()
         .map(ToOwned::to_owned)
-        .ok_or_else(|| TjjError::InvalidSigningKey(format!("non-utf8 path: {}", path.display())))
+        .ok_or_else(|| KimuraError::InvalidSigningKey(format!("non-utf8 path: {}", path.display())))
 }
 
 pub fn current_jj_change_id() -> Result<String> {
@@ -69,14 +69,26 @@ pub fn current_jj_change_id() -> Result<String> {
 }
 
 pub fn current_jj_change_id_in(repo_root: &Path) -> Result<String> {
-    run_command_in_dir("jj", &["log", "-r", "@", "--no-graph", "-T", "change_id"], repo_root)
+    run_command_in_dir(
+        "jj",
+        &["log", "-r", "@", "--no-graph", "-T", "change_id"],
+        repo_root,
+    )
 }
 
 pub fn current_jj_commit_id_in(repo_root: &Path) -> Result<String> {
-    run_command_in_dir("jj", &["log", "-r", "@", "--no-graph", "-T", "commit_id"], repo_root)
+    run_command_in_dir(
+        "jj",
+        &["log", "-r", "@", "--no-graph", "-T", "commit_id"],
+        repo_root,
+    )
 }
 
-pub fn jj_new_change(repo_root: &Path, parent_revision: &str, description: Option<&str>) -> Result<()> {
+pub fn jj_new_change(
+    repo_root: &Path,
+    parent_revision: &str,
+    description: Option<&str>,
+) -> Result<()> {
     let mut args = vec!["new"];
     if let Some(description) = description {
         if !description.trim().is_empty() {
@@ -98,7 +110,7 @@ pub fn jj_restore_from_revision(repo_root: &Path, revision: &str) -> Result<()> 
 
 pub fn jj_workspace_add(repo_root: &Path, destination: &Path, name: &str) -> Result<()> {
     if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| TjjError::Io {
+        std::fs::create_dir_all(parent).map_err(|source| KimuraError::Io {
             context: format!("creating {}", parent.display()),
             source,
         })?;
@@ -117,7 +129,7 @@ fn parse_duplicate_output(output: &str) -> Result<String> {
     if tokens.len() >= 4 && tokens[0] == "Duplicated" && tokens[2] == "as" {
         return Ok(tokens[3].to_string());
     }
-    Err(TjjError::ConfigShape(format!(
+    Err(KimuraError::ConfigShape(format!(
         "unexpected `jj duplicate` output: {output}"
     )))
 }
@@ -145,7 +157,11 @@ pub fn jj_duplicate_change(repo_root: &Path, revision: &str) -> Result<String> {
     }
     let rendered = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let fallback = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    parse_duplicate_output(if rendered.is_empty() { &fallback } else { &rendered })
+    parse_duplicate_output(if rendered.is_empty() {
+        &fallback
+    } else {
+        &rendered
+    })
 }
 
 pub fn jj_squash_into(repo_root: &Path, from_revision: &str, into_revision: &str) -> Result<()> {

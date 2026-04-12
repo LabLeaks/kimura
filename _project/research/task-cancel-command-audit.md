@@ -1,6 +1,6 @@
 # Task Cancel Command Audit
 
-This audit reviews `tjj task cancel` against the current task-graph and immutability contract:
+This audit reviews `kimura task cancel` against the current task-graph and immutability contract:
 - cancel is the universal abandon/remove verb
 - cancel cascades through descendants recursively
 - draft/no-history tasks delete by default
@@ -11,7 +11,7 @@ This audit reviews `tjj task cancel` against the current task-graph and immutabi
 ## Current Surface
 
 Current command shape:
-- `tjj task cancel <task-id> [--no-archive]`
+- `kimura task cancel <task-id> [--no-archive]`
 
 Current implementation does:
 - choose delete vs archive based on task history and the explicit override
@@ -36,7 +36,7 @@ Stringiness is low here:
 
 ## Direct Rust Coverage
 
-`local_spec.rs` now covers:
+The split integration suite now covers:
 - `task_cancel_deletes_draft_tasks_without_history`
 - `task_cancel_archives_history_bearing_tasks_and_clears_runtime_bindings`
 - `task_cancel_no_archive_forces_delete_even_with_history`

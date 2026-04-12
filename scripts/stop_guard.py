@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Repo-local Stop hook guard for tjj.
+"""Repo-local Stop hook guard for kimura.
 
 Policy:
-- if protected repo files changed and there is no active tjj task or explicit bypass
+- if protected repo files changed and there is no active kimura task or explicit bypass
 - fail loudly
 - run `jj restore <paths...>` so only protected off-task edits are reverted
 """
@@ -20,13 +20,13 @@ CHANGE_PREFIXES = ("A ", "M ", "D ", "R ", "C ", "? ")
 def find_repo_root(start: Path) -> Path | None:
     current = start.resolve()
     for candidate in (current, *current.parents):
-        if (candidate / ".tjj.toml").exists():
+        if (candidate / ".kimura.toml").exists():
             return candidate
     return None
 
 
 def current_workspace_name() -> str:
-    env_workspace = os.environ.get("TJJ_WORKSPACE_NAME")
+    env_workspace = os.environ.get("KIMURA_WORKSPACE_NAME")
     if env_workspace:
         return env_workspace
 
@@ -82,7 +82,7 @@ def normalize_scope_entry(value: str) -> str:
 
 
 def load_enforcement_scope(repo_root: Path) -> tuple[list[str], list[str]]:
-    config_path = repo_root / ".tjj.toml"
+    config_path = repo_root / ".kimura.toml"
     if not config_path.exists():
         return [], []
 
@@ -192,7 +192,7 @@ def main() -> int:
     if repo_root is None:
         return 0
 
-    if os.environ.get("TJJ_BYPASS"):
+    if os.environ.get("KIMURA_BYPASS"):
         return 0
 
     if not jj_available(repo_root):
@@ -203,19 +203,19 @@ def main() -> int:
         return 0
 
     workspace_name = current_workspace_name()
-    workspace_path = repo_root / ".tjj" / "workspaces" / f"{workspace_name}.toml"
+    workspace_path = repo_root / ".kimura" / "workspaces" / f"{workspace_name}.toml"
     if read_workspace_task_id(workspace_path):
         return 0
 
     restored = restore_paths(repo_root, changed_paths)
     if restored:
         print(
-            "tjj stop guard: protected repo edits were made outside an active tjj task; "
+            "kimura stop guard: protected repo edits were made outside an active kimura task; "
             "protected changes were reverted with `jj restore <paths...>`.",
         )
     else:
         print(
-            "tjj stop guard: protected repo edits were made outside an active tjj task; "
+            "kimura stop guard: protected repo edits were made outside an active kimura task; "
             "attempted `jj restore <paths...>`, but restore failed.",
         )
     return 1

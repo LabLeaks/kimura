@@ -277,6 +277,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kimura-cli"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "hex",
+ "hmac",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.184"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -440,21 +455,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
-]
-
-[[package]]
-name = "tjj-cli"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "clap",
- "hex",
- "hmac",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "toml",
 ]
 
 [[package]]

@@ -1,22 +1,22 @@
-# tjj Review Signing Model
+# kimura Review Signing Model
 
 This is supporting design detail for the review/signoff flow.
 
 Canonical living product truth lives in:
-- [`../_project/SPEC.md`](../_project/SPEC.md)
+- [`../specs/`](../specs/)
 
 ## Trust Boundary
 
 The intended model is:
-- the signing secret lives in the per-user XDG `tjj` state root
-- `tjj` keeps it out of repo-local state and verifies signed artifacts
+- the signing secret lives in the per-user XDG `kimura` state root
+- `kimura` keeps it out of repo-local state and verifies signed artifacts
 - a dedicated privileged reviewer/signer path may read it and emit signed review artifacts
 - ordinary coding/execution agents should be denied that path by external agent policy/sandboxing, not by pretending the CLI alone can enforce identity separation
 
-`tjj` must trust:
+`kimura` must trust:
 - valid signed pass artifacts
 
-`tjj` must not trust:
+`kimura` must not trust:
 - raw secret input
 - chat output
 - memory of a prior review
@@ -40,5 +40,5 @@ The intended model is:
 
 ## Ownership Split
 
-- `tjj` owns artifact format, digest/signature verification, and accept-time enforcement
-- agent integrations such as `tjj-codex` should install the privileged reviewer/signer defaults and policy at the project level
+- `kimura` owns artifact format, digest/signature verification, and accept-time enforcement
+- agent integrations such as `kimura-codex` should install the privileged reviewer/signer defaults and policy at the project level

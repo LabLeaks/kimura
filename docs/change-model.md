@@ -1,9 +1,9 @@
-# tjj Change Model
+# kimura Change Model
 
 This is supporting design detail for the local change layer.
 
 Canonical living product truth lives in:
-- [`../_project/SPEC.md`](../_project/SPEC.md)
+- [`../specs/`](../specs/)
 
 ## Purpose
 
@@ -12,20 +12,20 @@ A task is the durable contract and context envelope.
 
 ## Commands
 
-- `tjj do "description"`
+- `kimura do "description"`
   - starts a fresh active linear local change
   - emits the local retrieval packet
 
-- `tjj try "description"`
+- `kimura try "description"`
   - starts or continues a speculative try set from one shared origin
 
-- `tjj do --this`
+- `kimura do --this`
   - promotes the active try into the linear `do`
 
-- `tjj do --try <id>`
+- `kimura do --try <id>`
   - promotes an archived try into the linear `do`
 
-- `tjj done`
+- `kimura done`
   - closes the active `do`
   - records a durable task-local checkpoint
   - does not accept the task

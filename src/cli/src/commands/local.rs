@@ -4,9 +4,7 @@ use clap::Args;
 
 use crate::config::find_repo_root;
 use crate::error::Result;
-use crate::local::{
-    execute_do, execute_done, execute_try,
-};
+use crate::local::{execute_do, execute_done, execute_try};
 use crate::render::{
     render_do_command_result, render_done_command_result, render_try_command_result,
 };
@@ -37,7 +35,8 @@ pub struct TryArgs {
 pub fn run_do(parsed: DoArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let workspace_name = crate::workspace::current_workspace_name();
-    let description = (!parsed.description_parts.is_empty()).then(|| parsed.description_parts.join(" "));
+    let description =
+        (!parsed.description_parts.is_empty()).then(|| parsed.description_parts.join(" "));
     let result = execute_do(
         &repo_root,
         &workspace_name,

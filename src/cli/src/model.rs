@@ -1,10 +1,10 @@
-use std::path::PathBuf;
 use std::fmt;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone)]
-pub struct TjjConfig {
+pub struct KimuraConfig {
     pub tasks_directory: String,
     pub template_directory: String,
     pub default_template: String,
@@ -175,6 +175,8 @@ pub struct TaskFile {
     pub path: PathBuf,
     pub id: String,
     pub contract_digest: String,
+    pub cloned_from_task: String,
+    pub has_clones: bool,
     pub title: String,
     pub status: TaskStatus,
     pub parent_task: String,
@@ -320,9 +322,14 @@ pub struct WatchRuntimeState {
 #[derive(Debug, Clone, Default)]
 pub struct LeaseRuntimeState {
     pub workspace: String,
+    pub workspace_root: String,
     pub task_id: String,
+    pub session_id: String,
+    pub delegated_from_session_id: String,
+    pub mode: LocalMode,
     pub description: String,
-    pub acquired_at: String,
+    pub authorized_at: String,
+    pub signature: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -349,6 +356,7 @@ pub struct LeaseStatusResult {
     pub lease_path: PathBuf,
     pub active_task_id: String,
     pub writes_authorized: bool,
+    pub signature_valid: bool,
     pub lease: Option<LeaseRuntimeState>,
 }
 
@@ -381,6 +389,26 @@ pub struct LocalStatusResult {
     pub state_path: PathBuf,
     pub active_task_id: String,
     pub state: Option<LocalRuntimeState>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TaskStartResult {
+    pub task: TaskFile,
+    pub workspace_root: PathBuf,
+    pub session_credential_path: PathBuf,
+}
+
+#[derive(Debug, Clone)]
+pub struct TaskPauseResult {
+    pub task: TaskFile,
+    pub workspace_root: PathBuf,
+}
+
+#[derive(Debug, Clone)]
+pub struct TaskCloneResult {
+    pub source_task_id: String,
+    pub task: TaskFile,
+    pub workspace_root: PathBuf,
 }
 
 #[derive(Debug, Clone)]

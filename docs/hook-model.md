@@ -1,15 +1,15 @@
-# tjj Hook Model
+# kimura Hook Model
 
 This is supporting integration/reference material.
 
 Canonical living product truth lives in:
-- `../_project/SPEC.md`
+- `../specs/`
 
 `jj` gives change/workspace structure, but it does not enforce:
 - active task presence
 - task-aware agent execution
 
-That enforcement now belongs primarily to `tjj watch`, not Codex hooks.
+That enforcement now belongs primarily to `kimura watch`, not Codex hooks.
 
 Current official hook events:
 - `SessionStart`
@@ -27,29 +27,29 @@ So hooks are best treated as optional bootstrap/reminder surfaces, not as the co
 ## Locked MVP rule
 
 The MVP rule is:
-- repo edits must not persist outside `tjj`
+- repo edits must not persist outside `kimura`
 
-So `tjj watch` is the primary enforcement point.
+So `kimura watch` is the primary enforcement point.
 
 At runtime, the watcher should:
 1. detect whether protected repo files changed
-2. detect whether an active task-scoped `tjj` lease exists for the current workspace
+2. detect whether a valid active task-workspace authorization window exists for the current workspace
 3. if not:
    - run `jj restore <paths...>` to revert only protected repo changes immediately
    - record an enforcement event locally
 
 Current implementation note:
 - the existing repo-local stop guard demonstrates the restore logic only
-- it uses `jj status` plus `.tjj.toml` enforcement scope to detect protected working-copy changes
+- it uses `jj status` plus `.kimura.toml` enforcement scope to detect protected working-copy changes
 - it uses path-targeted `jj restore <paths...>` rollback
-- that logic should move under `tjj watch`
+- that logic should move under `kimura watch`
 
 ## Locked MVP signals
 
 ### Active task state
 
 Use workspace-scoped state:
-- `.tjj/workspaces/<workspace-name>.toml`
+- `.kimura/workspaces/<workspace-name>.toml`
 
 Reason:
 - simple
@@ -60,7 +60,7 @@ Reason:
 
 ### Enforcement scope
 
-Use repo-local config in `.tjj.toml`:
+Use repo-local config in `.kimura.toml`:
 - `enforcement.protected_paths`
 - `enforcement.ignored_paths`
 
@@ -75,12 +75,12 @@ This lets the repo protect product, contract, and process surfaces while still a
 
 Important repo-shape note:
 - symlinked external source trees are only protected at the symlink path as seen by this repo
-- if the real editable source lives in another repo, that repo needs its own `tjj` enforcement too
+- if the real editable source lives in another repo, that repo needs its own `kimura` enforcement too
 
 ### Restore behavior
 
 Use path-targeted restore:
-- if protected repo files changed and there is no active task-scoped lease
+- if protected repo files changed and there is no active signed task-workspace authorization window
 - run `jj restore <protected-paths...>`
 
 This keeps the enforcement boundary honest:
@@ -89,14 +89,14 @@ This keeps the enforcement boundary honest:
 
 Intentional off-road behavior is simpler:
 - if you really need to edit protected repo space outside a task
-- stop the watcher explicitly with `tjj watch stop`
+- stop the watcher explicitly with `kimura watch stop`
 - make the edit
-- then restart enforcement with `tjj watch start`
+- then restart enforcement with `kimura watch start`
 
 ## Optional Codex role
 
 If a repo wants Codex-side ergonomics:
-- `SessionStart` can idempotently run `tjj watch start`
+- `SessionStart` can idempotently run `kimura watch start`
 - hooks can warn if no watcher is active
 
 But the primary rollback contract does not depend on Codex firing `Stop`.

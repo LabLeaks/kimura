@@ -1,17 +1,17 @@
-# tjj Operational Testbed
+# kimura Operational Testbed
 
 This is supporting operational guidance.
 
 Canonical living product truth lives in:
 - `../_project/PRODUCT.md`
-- `../_project/SPEC.md`
+- `../specs/`
 
 ## Purpose
 
-An adopter repo is not the right place to discover basic `tjj` operational mistakes for the first
+An adopter repo is not the right place to discover basic `kimura` operational mistakes for the first
 time.
 
-So `tjj` needs a separate testbed repo for:
+So `kimura` needs a separate testbed repo for:
 - watcher enforcement rehearsal
 - stop-guard failure-path testing
 - reviewer/signoff-path rehearsal
@@ -38,7 +38,7 @@ Use it to:
 
 ### 2. Adopter repo
 
-This is a real working repo that consumes `tjj`.
+This is a real working repo that consumes `kimura`.
 
 Use it to:
 - validate that the workflow is practical under real product pressure
@@ -47,7 +47,7 @@ Use it to:
 - validate that enforcement boundaries feel correct for a serious codebase
 
 For now:
-- treat adopter repos as downstream consumers, not as the `tjj` source workspace
+- treat adopter repos as downstream consumers, not as the `kimura` source workspace
 
 ## Required rule
 
@@ -61,16 +61,16 @@ That includes at least:
 - task create/start/accept path
 - check/review/signoff accept path when relevant
 - numeric task/try identity flow:
-  - task file `.tjj/tasks/1.toml`
+  - task file `.kimura/tasks/1.toml`
   - archived try metadata in task `1`'s `archived_tries` history
-  - promotion via `tjj do --try 1`
+  - promotion via `kimura do --try 1`
 
 ## What the testbed should contain
 
 Keep it intentionally small:
 - a tiny repo with a few protected paths
 - a few unprotected/generated paths
-- sample `.tjj.toml`
+- sample `.kimura.toml`
 - sample tasks
 - sample watcher/bootstrap config
 - one or two deterministic check commands
@@ -89,7 +89,7 @@ Reason:
   - connect the interactive Codex client through `--remote`
   - if runtime identity or event capture matters, place a local websocket proxy in the middle and record the owning connection's traffic
 
-For `tjj`, that means:
+For `kimura`, that means:
 - use an interactive remote Codex session for live bootstrap-hook rehearsal
 - prefer a proxied remote setup when we need durable evidence of turn boundaries, session state, or hook-relevant events
 - treat `codex exec` as a secondary probe only, not proof that `Stop` works or does not work
@@ -114,11 +114,11 @@ The point is:
 ## Current status
 
 The first live rehearsal is now done:
-1. the dedicated `tjj-testbed` repo was bootstrapped through `tjj init`
-2. detached `tjj watch start` was exercised there from a normal shell flow
+1. the dedicated `kimura-testbed` repo was bootstrapped through `kimura init`
+2. detached `kimura watch start` was exercised there from a normal shell flow
 3. a protected off-task edit under `apps/demo/README.md` was reverted and recorded in watcher runtime state
 
 Immediate implication:
 1. watcher startup is no longer the open question
-2. the next enforcement gap is extending the new minimal lease layer into the fuller `do` / `try` model
+2. the next enforcement gap is the fuller task-workspace session-credential model, including single-lease semantics, pause/resume behavior, and workspace friction outside open `do` / `try`
 3. adopter repos should still treat the testbed as the first place to rehearse stricter flows
