@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/time.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 struct mirror_state {
@@ -128,6 +129,15 @@ static int mirror_flush(const char *path, struct fuse_file_info *fi) {
     return 0;
 }
 
+static int mirror_fsync(const char *path, int datasync, struct fuse_file_info *fi) {
+    (void) path;
+    int rc = datasync ? fcntl((int) fi->fh, F_FULLFSYNC) : fsync((int) fi->fh);
+    if (rc == -1) {
+        return -errno;
+    }
+    return 0;
+}
+
 static int mirror_create(const char *path, mode_t mode, struct fuse_file_info *fi) {
     char backing_path[PATH_MAX];
     build_backing_path(backing_path, path);
@@ -161,6 +171,119 @@ static int mirror_utimens(const char *path, const struct timespec tv[2]) {
     char backing_path[PATH_MAX];
     build_backing_path(backing_path, path);
     if (utimensat(AT_FDCWD, backing_path, tv, AT_SYMLINK_NOFOLLOW) == -1) {
+        return -errno;
+    }
+    return 0;
+}
+
+static int apply_setattr_fd(int fd, struct setattr_x *attr) {
+    if (SETATTR_WANTS_MODE(attr) && fchmod(fd, attr->mode) == -1) {
+        return -errno;
+    }
+    if ((SETATTR_WANTS_UID(attr) || SETATTR_WANTS_GID(attr)) &&
+        fchown(fd,
+            SETATTR_WANTS_UID(attr) ? attr->uid : (uid_t) -1,
+            SETATTR_WANTS_GID(attr) ? attr->gid : (gid_t) -1) == -1) {
+        return -errno;
+    }
+    if (SETATTR_WANTS_SIZE(attr) && ftruncate(fd, attr->size) == -1) {
+        return -errno;
+    }
+    if (SETATTR_WANTS_ACCTIME(attr) || SETATTR_WANTS_MODTIME(attr)) {
+        struct timespec times[2];
+        times[0] = SETATTR_WANTS_ACCTIME(attr) ? attr->acctime : (struct timespec){ .tv_nsec = UTIME_OMIT };
+        times[1] = SETATTR_WANTS_MODTIME(attr) ? attr->modtime : (struct timespec){ .tv_nsec = UTIME_OMIT };
+        if (futimens(fd, times) == -1) {
+            return -errno;
+        }
+    }
+    return 0;
+}
+
+static int apply_setattr_path(const char *backing_path, struct setattr_x *attr) {
+    if (SETATTR_WANTS_MODE(attr) && chmod(backing_path, attr->mode) == -1) {
+        return -errno;
+    }
+    if ((SETATTR_WANTS_UID(attr) || SETATTR_WANTS_GID(attr)) &&
+        chown(backing_path,
+            SETATTR_WANTS_UID(attr) ? attr->uid : (uid_t) -1,
+            SETATTR_WANTS_GID(attr) ? attr->gid : (gid_t) -1) == -1) {
+        return -errno;
+    }
+    if (SETATTR_WANTS_SIZE(attr) && truncate(backing_path, attr->size) == -1) {
+        return -errno;
+    }
+    if (SETATTR_WANTS_ACCTIME(attr) || SETATTR_WANTS_MODTIME(attr)) {
+        struct timespec times[2];
+        times[0] = SETATTR_WANTS_ACCTIME(attr) ? attr->acctime : (struct timespec){ .tv_nsec = UTIME_OMIT };
+        times[1] = SETATTR_WANTS_MODTIME(attr) ? attr->modtime : (struct timespec){ .tv_nsec = UTIME_OMIT };
+        if (utimensat(AT_FDCWD, backing_path, times, 0) == -1) {
+            return -errno;
+        }
+    }
+    if (SETATTR_WANTS_FLAGS(attr) && chflags(backing_path, attr->flags) == -1) {
+        return -errno;
+    }
+    return 0;
+}
+
+static int mirror_setattr_x(const char *path, struct setattr_x *attr) {
+    char backing_path[PATH_MAX];
+    build_backing_path(backing_path, path);
+    return apply_setattr_path(backing_path, attr);
+}
+
+static int mirror_fsetattr_x(const char *path, struct setattr_x *attr, struct fuse_file_info *fi) {
+    (void) path;
+    return apply_setattr_fd((int) fi->fh, attr);
+}
+
+static int mirror_setxattr(
+    const char *path,
+    const char *name,
+    const char *value,
+    size_t size,
+    int flags,
+    uint32_t position
+) {
+    char backing_path[PATH_MAX];
+    build_backing_path(backing_path, path);
+    if (setxattr(backing_path, name, value, size, position, flags) == -1) {
+        return -errno;
+    }
+    return 0;
+}
+
+static int mirror_getxattr(
+    const char *path,
+    const char *name,
+    char *value,
+    size_t size,
+    uint32_t position
+) {
+    char backing_path[PATH_MAX];
+    build_backing_path(backing_path, path);
+    ssize_t result = getxattr(backing_path, name, value, size, position, 0);
+    if (result == -1) {
+        return -errno;
+    }
+    return (int) result;
+}
+
+static int mirror_listxattr(const char *path, char *list, size_t size) {
+    char backing_path[PATH_MAX];
+    build_backing_path(backing_path, path);
+    ssize_t result = listxattr(backing_path, list, size, 0);
+    if (result == -1) {
+        return -errno;
+    }
+    return (int) result;
+}
+
+static int mirror_removexattr(const char *path, const char *name) {
+    char backing_path[PATH_MAX];
+    build_backing_path(backing_path, path);
+    if (removexattr(backing_path, name, 0) == -1) {
         return -errno;
     }
     return 0;
@@ -207,19 +330,26 @@ static int mirror_rename(const char *from, const char *to) {
 static struct fuse_operations mirror_ops = {
     .create = mirror_create,
     .flush = mirror_flush,
+    .fsync = mirror_fsync,
     .ftruncate = mirror_ftruncate,
+    .getxattr = mirror_getxattr,
     .getattr = mirror_getattr,
+    .listxattr = mirror_listxattr,
     .mkdir = mirror_mkdir,
     .open = mirror_open,
     .read = mirror_read,
     .readdir = mirror_readdir,
     .release = mirror_release,
+    .removexattr = mirror_removexattr,
     .rename = mirror_rename,
     .rmdir = mirror_rmdir,
+    .setxattr = mirror_setxattr,
+    .setattr_x = mirror_setattr_x,
     .truncate = mirror_truncate,
     .unlink = mirror_unlink,
     .utimens = mirror_utimens,
     .write = mirror_write,
+    .fsetattr_x = mirror_fsetattr_x,
 };
 
 static int validate_directory(const char *path) {

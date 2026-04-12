@@ -374,6 +374,13 @@ Watcher contract:
 - watcher failure/tamper paths must fail closed rather than disabling enforcement
 - deleting or damaging `.tjj` state must not become an escape hatch
 
+Authorization rule:
+- protected writes are not authorized merely because some task lease exists
+- protected writes are authorized only when they come from the active task-world session for the matching task and active `do` or active try
+- writes from the wrong task world must be treated as unauthorized even if the task has an active `do` or try elsewhere
+- writes that bypass the task-world runtime and hit the host repo path directly must be treated as unauthorized
+- watcher enforcement should therefore validate task-world session capability state, not generic agent identity
+
 Commands:
 - `watch start`
 - `watch status`
@@ -453,6 +460,15 @@ Local operational or sensitive state:
 - `.tjj/runtime/leases/`
 - `.tjj/runtime/watch/`
 
+Task-world authorization state:
+- the current simple lease model should evolve into a stronger task-world session capability
+- that capability should bind:
+  - task id
+  - workspace home or task-world root
+  - active mode: `do` or specific try
+  - session identity
+  - freshness window / heartbeat
+
 User-local sensitive state outside the repo:
 - XDG `tjj` state root
   - signing secret
@@ -467,6 +483,7 @@ Rules:
 
 - Every edit in protected repo space must happen inside an active task.
 - Protected repo edits should be attributable to an active `do` or active try.
+- Protected repo edits must come from the correct active task world for that `do` or try, not just from any process associated with the task.
 - Only one active `do` exists at a time within a task/workspace home.
 - A task may have zero or one active try set at a time.
 - A try set has one immutable local origin.

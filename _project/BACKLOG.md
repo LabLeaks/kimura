@@ -31,13 +31,17 @@ For every backlog item:
      - macOS filesystem semantics:
        - fix or suppress macOS `._*` sidecar pollution in the mounted task world
        - understand and suppress `.jj` lock/temp-file churn such as `._working_copy.lock` and `.fuse_hidden*`
-       - keep testing real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
-     - parallel session embodiment:
+     - keep testing real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
+    - parallel session embodiment:
        - determine the viable parallel-session model on macOS
        - determine whether canonical-path substitution is achievable or whether session launch must target a sibling mounted path
      - Codex integration:
        - define the Codex-specific task-world routing model for default per-call tool execution versus PTY sessions
        - keep that model valid for nested Codex subagents too, since they appear to use the same default per-call harness execution pattern
+     - watcher / authorization model:
+       - replace the current simple lease mental model with a task-world session capability
+       - bind authorization to the active `do` or specific try in the correct task world
+       - make wrong-task-world writes restore immediately even when the task has an active `do` or try elsewhere
      - architecture boundary:
        - define the split between `tjj` core state and task-world launcher/runtime responsibilities
    - Immediate order:

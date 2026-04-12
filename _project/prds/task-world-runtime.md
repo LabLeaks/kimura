@@ -91,6 +91,9 @@ That means:
 
 For agent integrations, this means task-world embodiment has to be enforced at the launcher/harness boundary, not just at a human shell boundary.
 
+This also means watcher authorization cannot be a bare task lease.
+The runtime needs a stronger session-scoped capability bound to the active `do` or active try inside the correct task world.
+
 ### 6. Compatibility with `jj`, tools, and editors
 
 The runtime must preserve enough normal filesystem behavior for:
@@ -104,6 +107,10 @@ If the runtime breaks these badly, it is not viable.
 
 One concrete compatibility requirement is now explicit:
 - the task-world view must not synthesize macOS sidecar artifacts like `._*` in ways that pollute repo state or confuse `jj`
+
+One concrete enforcement requirement is also explicit:
+- writes from the wrong task world must be rejected by watcher enforcement even if the task has a valid active `do` or try somewhere else
+- host-repo writes outside the task-world runtime must still be restored immediately
 
 ### 7. Fast startup and teardown
 
@@ -150,4 +157,5 @@ It only needs to prove or disprove the basic filesystem embodiment idea.
 3. How should Codex specifically route default per-call tool execution into the correct task world?
 4. Should `jj` itself run inside the task world or directly against the underlying managed workspace?
 5. How should task-world lifecycle be orchestrated for humans versus agents?
-6. What fallback behavior exists when the task-world runtime is unavailable?
+6. How should task-world session capability / heartbeat state be represented so watcher enforcement can distinguish the correct task world from the wrong one?
+7. What fallback behavior exists when the task-world runtime is unavailable?
