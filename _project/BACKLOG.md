@@ -27,15 +27,24 @@ For every backlog item:
      - use a task-world runtime to project the task tree as the session's project view
      - treat raw `jj workspace` directories as substrate only, not final UX
      - treat Codex harness routing as a first-class design target, not an afterthought
-   - Next work:
+   - Active research tracks:
+     - macOS filesystem semantics:
+       - fix or suppress macOS `._*` sidecar pollution in the mounted task world
+       - understand and suppress `.jj` lock/temp-file churn such as `._working_copy.lock` and `.fuse_hidden*`
+       - keep testing real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
+     - parallel session embodiment:
+       - determine the viable parallel-session model on macOS
+       - determine whether canonical-path substitution is achievable or whether session launch must target a sibling mounted path
+     - Codex integration:
+       - define the Codex-specific task-world routing model for default per-call tool execution versus PTY sessions
+       - keep that model valid for nested Codex subagents too, since they appear to use the same default per-call harness execution pattern
+     - architecture boundary:
+       - define the split between `tjj` core state and task-world launcher/runtime responsibilities
+   - Immediate order:
      - fix or suppress macOS `._*` sidecar pollution in the mounted task world
      - understand and suppress `.jj` lock/temp-file churn such as `._working_copy.lock` and `.fuse_hidden*`
-      - keep testing real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
-     - determine the viable parallel-session model on macOS
-     - determine whether canonical-path substitution is achievable or whether session launch must target a sibling mounted path
-      - define the Codex-specific task-world routing model for default per-call tool execution versus PTY sessions
-      - keep that model valid for nested Codex subagents too, since they appear to use the same default per-call harness execution pattern
-      - define the split between `tjj` core state and task-world launcher/runtime responsibilities
+     - rerun mounted `jj` and watcher behavior once the metadata/locker issue is understood
+     - then resolve the parallel-session and Codex routing model together, since they are coupled
 
 2. Decide the final task-home model.
    - Current behavior is better but still not fully settled:
