@@ -31,9 +31,10 @@ For every backlog item:
      - fix or suppress macOS `._*` sidecar pollution in the mounted task world
      - understand and suppress `.jj` lock/temp-file churn such as `._working_copy.lock` and `.fuse_hidden*`
       - keep testing real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
-      - determine the viable parallel-session model on macOS
-      - determine whether canonical-path substitution is achievable or whether session launch must target a sibling mounted path
+     - determine the viable parallel-session model on macOS
+     - determine whether canonical-path substitution is achievable or whether session launch must target a sibling mounted path
       - define the Codex-specific task-world routing model for default per-call tool execution versus PTY sessions
+      - keep that model valid for nested Codex subagents too, since they appear to use the same default per-call harness execution pattern
       - define the split between `tjj` core state and task-world launcher/runtime responsibilities
 
 2. Decide the final task-home model.

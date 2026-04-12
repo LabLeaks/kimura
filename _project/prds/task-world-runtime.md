@@ -44,6 +44,7 @@ Agents must also be launched into the same transformed project world.
 
 One immediate concrete target is Codex itself.
 The Codex integration cannot assume that tool execution always happens inside one long-lived inherited shell.
+That applies to nested Codex subagents as well as the top-level interactive agent.
 
 ### 2. Project-root substitution
 

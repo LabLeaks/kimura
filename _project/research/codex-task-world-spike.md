@@ -27,6 +27,18 @@ That implies the default execution path is:
 - fresh harness-launched process per tool call
 - not one long-lived inherited shell session
 
+The same probe was then repeated from a nested Codex subagent launched from this interactive session.
+
+Observed facts from the subagent probe:
+- repeated probes again had different `pid`s
+- repeated probes again had the same `ppid`
+- each probe again had `sid == pid` and `pgid == pid`
+- the subagent also exposed Codex harness markers such as `CODEX_CI`, `CODEX_SANDBOX`, and its own `CODEX_THREAD_ID`
+
+That means the subagent path matches the parent interactive path for this question:
+- nested Codex agents also use fresh harness-launched processes per tool call by default
+- they do not get a hidden persistent inherited shell session for ordinary tool execution
+
 Observed environment markers:
 - `CODEX_CI=1`
 - `CODEX_SANDBOX=seatbelt`
@@ -61,6 +73,7 @@ The critical boundary is the harness execution boundary:
 - every filesystem-touching tool exec for a task must be launched in the correct task world
 - if Codex uses default per-call tool execution, the harness must provide the right task-world `cwd` or mounted view on each call
 - if Codex uses a persistent PTY session, that session can also embody the task world, but this is a different mode and should not be assumed as the default
+- this conclusion holds for both the top-level interactive agent and nested Codex subagents
 
 ## Product Implication
 
