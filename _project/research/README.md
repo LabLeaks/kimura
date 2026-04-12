@@ -9,6 +9,7 @@ Current supporting research still lives in `docs/` and should migrate here over 
 - `_project/research/task-view-command-audit.md`
 - `_project/research/task-review-signoff-command-audit.md`
 - `_project/research/task-subtree-rollup-audit.md`
+- `_project/research/task-world-macos-spike.md`
 - `_project/research/task-graph-command-audit.md`
 - `_project/research/init-command-audit.md`
 - `_project/research/watch-command-audit.md`

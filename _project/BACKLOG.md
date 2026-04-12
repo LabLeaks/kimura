@@ -12,19 +12,38 @@ For every backlog item:
 
 ## Current Priority
 
-1. Decide the final task-home model.
+1. Research and define macOS task-world embodiment.
+   - Canonical spike: `_project/research/task-world-macos-spike.md`
+   - This is a product-critical UX requirement, not deferred polish.
+   - Canonical requirements doc: `_project/prds/task-world-runtime.md`
+   - Confirmed by the first spike:
+     - humans and agents both need session-level task-world embodiment
+     - project-root substitution is the core need, not whole-machine containerization
+     - macOS userspace filesystem mounting is viable on this machine
+     - Fuse-T remains the strongest current substrate candidate
+   - Current direction:
+     - keep `tjj` as the authority for task/workspace state
+     - use a task-world runtime to project the task tree as the session's project view
+     - treat raw `jj workspace` directories as substrate only, not final UX
+   - Next work:
+     - build the next spike with writable passthrough semantics
+     - test real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
+     - determine whether canonical-path substitution is achievable or whether session launch must target a sibling mounted path
+     - define the split between `tjj` core state and task-world launcher/runtime responsibilities
+
+2. Decide the final task-home model.
    - Current behavior is better but still not fully settled:
      - existing task homes are reused
      - starting an unbound task from a non-home raw workspace creates a dedicated task home
      - managed task-home `do` / `try` / `done` now resolve and update the correct underlying `jj` workspace
    - Decision still needed:
-     - should starting an unbound task from the canonical root/default workspace remain a valid initial home
-     - or should every task always get a dedicated managed home
+     - task homes should remain dedicated managed homes for every task
+     - the remaining question is how the macOS task-world runtime maps onto those homes
    - After that decision:
      - finish aligning `.tjj/workspaces/` so it reflects substrate/runtime state rather than driving the product model
      - keep spec tests aligned with the final task-home contract
 
-2. Finish the rollup contract.
+3. Finish the rollup contract.
    - Canonical design doc: `_project/prds/task-rollup-workflow.md`
    - Canonical substrate audit: `_project/research/task-rollup-substrate-audit.md`
    - Canonical cross-surface audit: `_project/research/task-subtree-rollup-audit.md`
@@ -42,7 +61,7 @@ For every backlog item:
    - Locked note:
      - ancestor/descendant rollup-selection conflict handling is retained as a defensive corruption guard, not a normal product path
 
-3. Extend the spec harness toward full product coverage.
+4. Extend the spec harness toward full product coverage.
    - Keep `scripts/smoke_cli.sh` green.
    - Keep expanding Rust-native integration coverage toward the full spec, not just the currently changing slice.
    - Highest-value remaining areas:
@@ -51,7 +70,7 @@ For every backlog item:
      - full task-home/workspace behavior after the final task-home decision
      - realistic privileged review/signoff rehearsal
 
-4. Harden the review/signoff operating path.
+5. Harden the review/signoff operating path.
    - Canonical design doc: `_project/prds/close-contract-review-model.md`
    - Landed already:
      - `task check`
@@ -71,13 +90,13 @@ For every backlog item:
      - `tjj` verifies signed review artifacts
      - external agent policy/sandboxing enforces who may actually sign
 
-5. Continue watcher hardening and operational rehearsal.
+6. Continue watcher hardening and operational rehearsal.
    - Keep restore-after-write behavior predictable.
    - Keep watcher failure paths fail-closed.
    - Deleting or damaging `.tjj` state must not short-circuit enforcement.
    - Rehearse stricter flows in the dedicated testbed before self-hosting.
 
-6. Keep pruning surviving technical debt that is still worth carrying.
+7. Keep pruning surviving technical debt that is still worth carrying.
    - Only do command/domain cleanup that survives the `jj`-native direction.
    - Remaining worthwhile cleanup:
      - any persisted support records that become complex enough should cross explicit DTO boundaries
