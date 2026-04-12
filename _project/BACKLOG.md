@@ -16,25 +16,27 @@ For every backlog item:
    - Canonical spike: `_project/research/task-world-macos-spike.md`
    - This is a product-critical UX requirement, not deferred polish.
    - Canonical requirements doc: `_project/prds/task-world-runtime.md`
-   - Confirmed by the first spike:
+   - Confirmed so far:
      - humans and agents both need session-level task-world embodiment
-     - project-root substitution is the core need, not whole-machine containerization
-     - macOS userspace filesystem mounting is viable on this machine
-     - Fuse-T remains the strongest current substrate candidate
+     - explicit task-world paths are cleaner than concealed host-path illusion
      - parallel sessions make this a session-scoped embodiment problem, not a single global mount problem
+     - mounted macOS task-world paths are technically possible, but not yet shown to be worth the complexity
    - Current direction:
      - keep `tjj` as the authority for task/workspace state
-     - use a task-world runtime to project the task tree as the session's project view
+     - use explicit task-world paths as the execution model
+     - route humans, agents, and subagents there through the launcher/harness boundary
+     - enforce correctness through task-world capability validation and watcher rollback
      - treat raw `jj workspace` directories as substrate only, not final UX
      - treat Codex harness routing as a first-class design target, not an afterthought
    - Active research tracks:
      - macOS filesystem semantics:
-       - fix or suppress macOS `._*` sidecar pollution in the mounted task world
-       - understand and suppress `.jj` lock/temp-file churn such as `._working_copy.lock` and `.fuse_hidden*`
-     - keep testing real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
-    - parallel session embodiment:
-       - determine the viable parallel-session model on macOS
-       - determine whether canonical-path substitution is achievable or whether session launch must target a sibling mounted path
+       - only continue mounted-path research if it adds clear value without path confusion
+       - if continued, fix or suppress macOS `._*` sidecar pollution in the mounted task world
+       - if continued, understand and suppress `.jj` lock/temp-file churn such as `._working_copy.lock` and `.fuse_hidden*`
+       - if continued, keep testing real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
+     - parallel session embodiment:
+       - define the explicit-path parallel-session model
+       - define how humans, agents, and subagents each get the correct task-world path concurrently
      - Codex integration:
        - define the Codex-specific task-world routing model for default per-call tool execution versus PTY sessions
        - keep that model valid for nested Codex subagents too, since they appear to use the same default per-call harness execution pattern
@@ -45,10 +47,10 @@ For every backlog item:
      - architecture boundary:
        - define the split between `tjj` core state and task-world launcher/runtime responsibilities
    - Immediate order:
-     - fix or suppress macOS `._*` sidecar pollution in the mounted task world
-     - understand and suppress `.jj` lock/temp-file churn such as `._working_copy.lock` and `.fuse_hidden*`
-     - rerun mounted `jj` and watcher behavior once the metadata/locker issue is understood
-     - then resolve the parallel-session and Codex routing model together, since they are coupled
+     - define the explicit-path task-world routing model
+     - define the do/try-scoped capability model and watcher validation path
+     - define parallel-session behavior for humans, agents, and subagents
+     - only then decide whether mounted-path/FUSE research is still worth continuing
 
 2. Decide the final task-home model.
    - Current behavior is better but still not fully settled:

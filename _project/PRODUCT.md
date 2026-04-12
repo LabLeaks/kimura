@@ -35,6 +35,7 @@ That means:
 - the task contract is immutable once created
 - task context is injected at start, not reconstructed later
 - child tasks inherit parent context unless deliberately isolated in a future explicit escape hatch
+- task execution happens in an explicit task-world path, not by pretending the host repo root means different things to different sessions
 - local edit intent is explicit through `do` / `try` / `done`
 - protected repo edits are watcher-enforced
 - acceptance follows the declared acceptance contract, not memory
@@ -45,6 +46,7 @@ That means:
 - review packet preparation and privileged signing are separate actions
 - ordinary coding agents should be denied privileged signing by agent policy/sandboxing, not by overstating what the local CLI can guarantee
 - if the task contract is wrong, replace it with a new task and cancel the old one instead of rewriting history
+- correctness should come from launcher routing and capability enforcement, not from relying on humans or agents to remember the right path
 
 ## Core Product Principles
 
@@ -55,6 +57,7 @@ Users should think in tasks, not raw `jj` workspaces or bookmarks.
 An active task maps onto:
 - one underlying workspace home
 - one primary live `jj` change
+- one explicit task-world execution path
 
 But those are substrate, not the product object.
 
@@ -75,7 +78,7 @@ Some concepts must remain `tjj`-native product state:
 - immutable task contracts
 - review artifacts
 - retrieval packets
-- watcher policy and lease authorization
+- watcher policy and task-world capability authorization
 - archived try catalog and task-scoped try ids
 - task rollup provenance
 
@@ -129,4 +132,5 @@ That means:
 - clarify the full `jj` / `tjj` boundary
 - preserve the spec
 - remove redundant custom VCS-like scaffolding
+- center the execution model on explicit task-world paths plus capability-based enforcement
 - deepen spec-level test coverage as implementation shifts

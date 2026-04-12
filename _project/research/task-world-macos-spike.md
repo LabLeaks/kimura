@@ -92,19 +92,20 @@ Sources:
 For macOS, the most promising path is:
 
 - keep `tjj` as the authority for task/workspace state
-- research a task-world runtime that mounts a task-specific project-root view
-- use Fuse-T as the leading substrate candidate for that runtime
+- treat explicit task-world paths plus capability enforcement as the mainline model
+- keep macOS mounted-path research as optional supporting work
+- use Fuse-T only as an exploratory substrate candidate, not as the current core plan
 
-This should be treated as first-class product research, not a deferred nice-to-have.
+This should be treated as supporting research, not as the whole task-world plan.
 
 ## Suggested Prototype Shape
 
 Prototype target:
 
-- a task-world launcher/runtime, not a full container
-- only the project root is replaced by the task-specific view
+- optional mounted task-world paths, not hidden canonical-path illusion
+- explicit per-session paths
 - everything outside the project root remains the host view
-- humans and agents both run inside that same mounted task world
+- humans and agents both run inside a session-routed task world when the launcher chooses that path
 
 Likely prototype questions:
 
@@ -259,6 +260,11 @@ What is still unresolved:
 
 ## Product Implication
 
-This is not optional UX polish.
+The spike still matters, but it is no longer the entire answer.
 
-If task isolation is core to `tjj`, then macOS task-world embodiment is part of the product, not just shell ergonomics.
+The core product direction is now:
+- explicit task-world paths
+- harness routing
+- capability-based watcher authorization
+
+Mounted macOS task-worlds are only valuable if they clearly improve that model without creating path confusion or metadata churn.

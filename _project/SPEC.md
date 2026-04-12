@@ -106,20 +106,20 @@ This is not a second task system. It is the bounded local execution layer inside
 - acceptance-contract semantics
 - review verification
 - watcher policy
-- lease authorization
+- task-world capability authorization
 - retrieval packets
 - archived try catalog
 
 Task-first rules:
 - users should think in tasks, not raw workspaces
 - an active task maps to one underlying workspace home and one primary live `jj` change
-- `task start` should create or reuse that task home
+- `task start` should create or reuse that task home and route execution into its explicit task-world path
 - starting from an arbitrary raw `jj` workspace should not redefine the product model around that workspace
 
 Current implemented behavior:
 - if a task already has a workspace home, `task start` reuses it
 - if an unbound task is started from a non-home raw workspace, `task start` creates a dedicated task home
-- if an unbound task is started from the canonical root/default workspace, that workspace becomes the initial task home
+- the long-term product model should not depend on the canonical root/default workspace acting as a special execution home
 
 Non-equivalences:
 - task != workspace
@@ -381,6 +381,11 @@ Authorization rule:
 - writes that bypass the task-world runtime and hit the host repo path directly must be treated as unauthorized
 - watcher enforcement should therefore validate task-world session capability state, not generic agent identity
 
+Task-world path rule:
+- the task world should use an explicit execution path
+- `tjj` should not rely on a concealed host-path illusion to make different parallel sessions think they share the same canonical repo path
+- launcher/harness routing and capability enforcement are the primary correctness mechanisms
+
 Commands:
 - `watch start`
 - `watch status`
@@ -464,7 +469,7 @@ Task-world authorization state:
 - the current simple lease model should evolve into a stronger task-world session capability
 - that capability should bind:
   - task id
-  - workspace home or task-world root
+  - workspace home or explicit task-world root
   - active mode: `do` or specific try
   - session identity
   - freshness window / heartbeat

@@ -14,19 +14,20 @@ The required UX is not simply:
 
 That leaves too much room for humans and agents to drift back into the repo root and work in the wrong world.
 
-What `tjj` actually needs is task-world embodiment:
-- when a task is active, the session should experience the task's project view
-- humans and agents should see the same project-local isolated world
+What `tjj` actually needs is an explicit task-world execution path plus strong authorization:
+- when a task is active, the session should execute from the task's own project view
+- humans and agents should see the same task-local tree for that session
 - the rest of the host filesystem should remain normal
+- writes outside the authorized task world should be rolled back immediately
 
-This is closer to project-root substitution than to a normal container.
+This is now better understood as explicit session routing plus capability enforcement, not as a hidden project-root illusion.
 
 ## Product Goal
 
-When a task becomes active, the execution session should behave as if the project root itself has been replaced by that task's isolated working tree.
+When a task becomes active, the execution session should run from an explicit task-world path for that task.
 
 Concretely:
-- inside the task world, the project root path resolves to the task-specific view
+- inside the task world, the session's project root path resolves to the task-specific view
 - outside the project root, the filesystem remains the host filesystem
 - humans and agents can still use ordinary system tools and side effects outside the project root when desired
 - the main thing being isolated is the project tree itself
@@ -46,15 +47,17 @@ One immediate concrete target is Codex itself.
 The Codex integration cannot assume that tool execution always happens inside one long-lived inherited shell.
 That applies to nested Codex subagents as well as the top-level interactive agent.
 
-### 2. Project-root substitution
+### 2. Explicit task-world path
 
-The project root must present the task-specific view.
+Each active task session must have an explicit task-world execution path.
 
-That means the runtime should behave like:
+That means:
+- humans and agents should be launched into a task-specific project-root path
 - host filesystem unchanged outside the project root
-- task-specific tree visible at the project root inside the task session
+- task-specific tree visible at that task-world root inside the session
 
-This is the core requirement.
+Concealing the host path is not the goal.
+Correctness matters more than path illusion.
 
 ### 3. Parallel session isolation
 
@@ -64,7 +67,7 @@ Concretely:
 - multiple humans and agents may work in parallel
 - each session must see its own task world as the canonical project view
 - one task world's embodiment must not globally replace the project path for every other session
-- the runtime therefore needs session-scoped embodiment, not a single process-external global remap
+- the runtime therefore needs explicit per-session task-world paths, not a single process-external global remap
 
 This requirement is central to the product model.
 
@@ -126,36 +129,37 @@ This is not trying to:
 - build a general-purpose container system
 - provide hard security isolation for the full machine
 
-## Candidate Shape
+## Mainline Shape
 
-The leading current candidate is:
-- a macOS userspace filesystem runtime
-- mounted or embodied as a project-root mirror/overlay-style view
-- task-aware session launch for humans and agents
+The mainline architecture is now:
+- explicit task-world paths
+- task-aware launcher/harness routing for humans and agents
+- capability-based watcher authorization tied to the active `do` or try
+- host-repo rollback for writes outside the authorized task world
 
-Current strongest substrate candidate:
-- Fuse-T
+Optional supporting research:
+- macOS userspace filesystem runtime experiments
+- mounted task-world paths if they provide clear value without adding confusion or metadata corruption
+
+FUSE-style filesystem embodiment is no longer the core product plan.
+It is optional supporting research only.
 
 ## Minimal Spike Goal
 
-The first spike should answer only the most basic viability question:
+The first spike work was useful to prove mount viability, but the critical unresolved questions are now higher-level than raw mounting.
 
-Can we mount a task-specific directory view at another path on macOS using the currently installed userspace filesystem substrate, with behavior good enough to treat that path as a project-root substitute?
-
-The spike does not need to solve:
-- full write support
-- lifecycle integration with `tjj`
-- editor integration
-- agent launcher integration
-
-It only needs to prove or disprove the basic filesystem embodiment idea.
+The mainline work now needs to answer:
+- how task-world paths are allocated and surfaced
+- how launchers and harnesses route work into them
+- how watcher capability validation works
+- how parallel sessions stay isolated without pretending the same host path can mean different things globally
 
 ## Follow-On Questions After the Spike
 
-1. Should the task world reuse the canonical project path inside a transformed session, or operate at a task-world sibling path?
-2. How does the runtime provide canonical-per-session embodiment for multiple parallel sessions at once?
-3. How should Codex specifically route default per-call tool execution into the correct task world?
-4. Should `jj` itself run inside the task world or directly against the underlying managed workspace?
+1. What exact task-world path shape should `tjj` own?
+2. How should Codex specifically route default per-call tool execution into the correct task world?
+3. How should nested Codex subagents inherit or be assigned task-world routing?
+4. Should `jj` itself run inside the explicit task-world path or directly against the underlying managed workspace?
 5. How should task-world lifecycle be orchestrated for humans versus agents?
 6. How should task-world session capability / heartbeat state be represented so watcher enforcement can distinguish the correct task world from the wrong one?
-7. What fallback behavior exists when the task-world runtime is unavailable?
+7. What fallback behavior exists when task-world routing is unavailable?
