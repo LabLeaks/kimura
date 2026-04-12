@@ -20,6 +20,12 @@ The desired model is an "inside-out container":
 - humans and agents both get the same transformed project world
 - this must work on macOS, so Linux-only namespace tricks are insufficient
 
+One additional requirement is now explicit:
+- multiple parallel sessions must each see their own task world as canonical at the same time
+
+So the real requirement is not a single global project remap.
+It is session-scoped project-root substitution.
+
 ## Research Summary
 
 ### 1. Raw `jj workspace` is not enough
@@ -105,8 +111,9 @@ Likely prototype questions:
 1. Can a Fuse-T-backed passthrough/mirror filesystem mount at the project path cleanly enough for editor/CLI/agent use?
 2. Does the mounted world preserve enough file behavior for `jj`, editors, watchers, and build tools?
 3. What is the performance penalty for normal coding workflows?
-4. What mount/unmount/session orchestration is required for humans and agents?
-5. What fallback is needed when the task-world runtime is unavailable?
+4. How do multiple parallel sessions each get their own canonical task world at once?
+5. What mount/unmount/session orchestration is required for humans and agents?
+6. What fallback is needed when the task-world runtime is unavailable?
 
 ## Minimal Spike Execution
 
@@ -158,6 +165,7 @@ The spike does not yet prove:
 - `jj` correctness inside the mounted task world
 - watcher correctness inside the mounted task world
 - same-canonical-path session embodiment
+- parallel session embodiment where multiple task worlds coexist cleanly
 
 ### Immediate next spike boundary
 
@@ -167,6 +175,87 @@ The next spike should stay narrow:
 2. mount a task-style tree that looks more like a real project root
 3. run basic repo tooling against that mounted view
 4. measure whether path, metadata, and performance behavior are acceptable for normal task work
+5. determine what parallel session model is actually possible on macOS:
+   - distinct mounted sibling paths per session
+   - true same-path canonical embodiment via a launcher/runtime trick
+   - or some hybrid
+
+## Writable Passthrough Follow-On
+
+The next spike has now partially been executed too.
+
+### What was added
+
+The minimal mirror filesystem was extended into a writable passthrough spike with support for:
+- create
+- open/read/write
+- truncate
+- flush/release
+- mkdir/rmdir
+- unlink
+- rename
+- utimens
+
+This is still a spike, not a production filesystem.
+
+### What worked
+
+On a disposable backing directory:
+- creating files through the mounted view worked
+- rewriting existing files through the mounted view worked
+- the backing directory reflected those changes
+
+On a real `jj` workspace mounted at a sibling path:
+- `jj root` succeeded inside the mounted view
+- `jj status` succeeded inside the mounted view
+- creating a file through the mounted view was visible to `jj`
+
+So the current conclusion is stronger than after the first spike:
+- writable task-world embodiment is plausible
+- `jj` can operate inside the mounted path at least for basic status/root flows
+
+### Main blocker found
+
+The mounted repo path also produced macOS AppleDouble sidecar files like:
+- `._mounted_probe_2.txt`
+
+`jj status` then surfaced those sidecars as real added files.
+
+That is a serious product blocker.
+Even if the mounted world "works", it is not acceptable if normal macOS behavior pollutes repo state with synthetic sidecar files.
+
+The deeper issue is not limited to repo-root content files.
+The live FUSE trace also showed churn inside `.jj/working_copy`, including patterns like:
+- `._working_copy.lock`
+- `.fuse_hidden...`
+- temporary-file rename/unlink churn around `checkout` and lock handling
+
+So the next spike must treat this as a real metadata/locking compatibility problem, not just a cosmetic Finder sidecar issue.
+
+### Likely interpretation
+
+The current spike does not implement richer macOS metadata behavior such as:
+- xattrs
+- resource-fork-related expectations
+- other metadata handling that may cause Finder or system libraries to emit AppleDouble sidecars
+
+So the likely next technical question is:
+- can the task-world runtime suppress `._*` sidecar creation by handling the relevant metadata paths correctly
+
+### Updated conclusion
+
+The writable spike is promising but not yet good enough.
+
+What is now proven:
+- Fuse-T-backed project-root substitution is viable
+- writable passthrough is viable
+- basic `jj` repo operations are viable inside the mounted view
+
+What is still unresolved:
+- eliminating `._*` sidecar pollution
+- handling `.jj` lock/temp-file behavior without synthetic filesystem debris
+- determining whether editors and other tools trigger similar metadata artifacts
+- defining a viable parallel-session embodiment model
 
 ## Product Implication
 

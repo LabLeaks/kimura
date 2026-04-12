@@ -21,13 +21,16 @@ For every backlog item:
      - project-root substitution is the core need, not whole-machine containerization
      - macOS userspace filesystem mounting is viable on this machine
      - Fuse-T remains the strongest current substrate candidate
+     - parallel sessions make this a session-scoped embodiment problem, not a single global mount problem
    - Current direction:
      - keep `tjj` as the authority for task/workspace state
      - use a task-world runtime to project the task tree as the session's project view
      - treat raw `jj workspace` directories as substrate only, not final UX
    - Next work:
-     - build the next spike with writable passthrough semantics
-     - test real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
+     - fix or suppress macOS `._*` sidecar pollution in the mounted task world
+     - understand and suppress `.jj` lock/temp-file churn such as `._working_copy.lock` and `.fuse_hidden*`
+     - keep testing real repo-tool behavior inside the mounted task world, especially `jj`, editors, and watchers
+     - determine the viable parallel-session model on macOS
      - determine whether canonical-path substitution is achievable or whether session launch must target a sibling mounted path
      - define the split between `tjj` core state and task-world launcher/runtime responsibilities
 

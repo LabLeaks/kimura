@@ -52,7 +52,19 @@ That means the runtime should behave like:
 
 This is the core requirement.
 
-### 3. Normal system access outside the repo
+### 3. Parallel session isolation
+
+The runtime must support multiple concurrent task sessions.
+
+Concretely:
+- multiple humans and agents may work in parallel
+- each session must see its own task world as the canonical project view
+- one task world's embodiment must not globally replace the project path for every other session
+- the runtime therefore needs session-scoped embodiment, not a single process-external global remap
+
+This requirement is central to the product model.
+
+### 4. Normal system access outside the repo
 
 The solution must not over-isolate.
 
@@ -64,7 +76,7 @@ It should preserve ordinary access to:
 
 The isolation target is the project tree, not the whole machine.
 
-### 4. Strong task correctness
+### 5. Strong task correctness
 
 The runtime must reduce the chance that execution happens in the wrong task world.
 
@@ -73,7 +85,7 @@ That means:
 - humans and agents should not need to manually reason about random workspace directories
 - the task world should be the default execution reality once a task starts
 
-### 5. Compatibility with `jj`, tools, and editors
+### 6. Compatibility with `jj`, tools, and editors
 
 The runtime must preserve enough normal filesystem behavior for:
 - `jj`
@@ -84,7 +96,10 @@ The runtime must preserve enough normal filesystem behavior for:
 
 If the runtime breaks these badly, it is not viable.
 
-### 6. Fast startup and teardown
+One concrete compatibility requirement is now explicit:
+- the task-world view must not synthesize macOS sidecar artifacts like `._*` in ways that pollute repo state or confuse `jj`
+
+### 7. Fast startup and teardown
 
 The runtime must be lightweight enough for normal development usage.
 
@@ -125,6 +140,7 @@ It only needs to prove or disprove the basic filesystem embodiment idea.
 ## Follow-On Questions After the Spike
 
 1. Should the task world reuse the canonical project path inside a transformed session, or operate at a task-world sibling path?
-2. Should `jj` itself run inside the task world or directly against the underlying managed workspace?
-3. How should task-world lifecycle be orchestrated for humans versus agents?
-4. What fallback behavior exists when the task-world runtime is unavailable?
+2. How does the runtime provide canonical-per-session embodiment for multiple parallel sessions at once?
+3. Should `jj` itself run inside the task world or directly against the underlying managed workspace?
+4. How should task-world lifecycle be orchestrated for humans versus agents?
+5. What fallback behavior exists when the task-world runtime is unavailable?
