@@ -109,6 +109,11 @@ fn validate_rollup_selection(repo_root: &Path, tasks: &[TaskFile]) -> Result<()>
 
         let mut ancestor_id = task.parent_task.clone();
         while !ancestor_id.is_empty() {
+            // This should be unreachable under normal tjj lifecycle rules because
+            // parents cannot be accepted while descendants remain live. Keep the
+            // guard anyway so out-of-band task-file mutation or other unwatched
+            // state corruption fails explicitly instead of producing a nonsense
+            // rollup selection.
             if selected_ids.contains(&ancestor_id) {
                 return Err(TaskStateError::RollupSelectionAncestorConflict {
                     ancestor_id,

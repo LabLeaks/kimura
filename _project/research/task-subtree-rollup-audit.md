@@ -36,14 +36,14 @@ Under the current lifecycle, that state appears unreachable:
 - `rollup` only operates on accepted active tasks
 - once a descendant rolls up, it is archived and no longer part of the active selectable task set
 
-That means the current branch is probably one of:
-- dead defensive code
-- future-proofing for a lifecycle we do not currently support
+The right interpretation is:
+- unreachable under intended `tjj` lifecycle rules
+- still useful as a defensive corruption guard for out-of-band task-file mutation or other unwatched state drift
 
-Either way, it should not be treated as a current behavioral contract without a reachable scenario.
+It should therefore remain defensive code, but it should not be treated as a normal product path or a required first-class behavioral contract.
 
 ## Recommended Follow-On
 
-1. Decide whether `RollupSelectionAncestorConflict` should remain as defensive code or be removed.
-2. If it remains, document the intended future state where it could trigger.
-3. Keep the current spec harness focused on reachable subtree/rollup invariants rather than synthetic unreachable states.
+1. Keep `RollupSelectionAncestorConflict` as a defensive invariant guard, not a primary product flow.
+2. Keep the current spec harness focused on reachable subtree/rollup invariants rather than synthetic unreachable states.
+3. If future raw-state repair workflows appear, revisit whether this path deserves explicit surfaced UX beyond the current guardrail.
