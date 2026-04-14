@@ -169,32 +169,9 @@ fn scaffold_repo(repo_root: &Path, repo_id: &str, options: &InitOptions) -> Resu
 }
 
 fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
-    let (protected_paths, ignored_paths, canonical_refs) = match profile {
-        InitProfile::Adopter => (
-            Vec::<&str>::new(),
-            vec![
-                ".kimura/workspaces/",
-                ".kimura/runtime/",
-                ".tmp/",
-                "node_modules/",
-                "playwright-report/",
-                "test-results/",
-            ],
-            vec!["contracts/", "design/executable-reference/"],
-        ),
-        InitProfile::Testbed => (
-            Vec::<&str>::new(),
-            vec![
-                ".kimura/workspaces/",
-                ".kimura/runtime/",
-                ".tmp/",
-                "scratch/",
-                "node_modules/",
-                "playwright-report/",
-                "test-results/",
-            ],
-            vec![],
-        ),
+    let canonical_refs = match profile {
+        InitProfile::Adopter => vec!["contracts/", "design/executable-reference/"],
+        InitProfile::Testbed => vec![],
     };
 
     let mut lines = vec![
@@ -214,18 +191,7 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
         "default_template = \".kimura/templates/default.toml\"".to_string(),
         String::new(),
         "[enforcement]".to_string(),
-        "protected_paths = [".to_string(),
-    ];
-    for path in protected_paths {
-        lines.push(format!("  {:?},", path));
-    }
-    lines.push("]".to_string());
-    lines.push("ignored_paths = [".to_string());
-    for path in ignored_paths {
-        lines.push(format!("  {:?},", path));
-    }
-    lines.push("]".to_string());
-    lines.extend([
+        "poll_interval_ms = 750".to_string(),
         String::new(),
         "[reviewers]".to_string(),
         "default_profile = \"spark-reviewer\"".to_string(),
@@ -233,7 +199,7 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
         String::new(),
         "[defaults]".to_string(),
         "canonical_refs = [".to_string(),
-    ]);
+    ];
     for path in canonical_refs {
         lines.push(format!("  {:?},", path));
     }
@@ -254,6 +220,7 @@ fn ensure_gitignore_entries(repo_root: &Path) -> Result<()> {
     };
 
     let entries = [
+        ".kimura-workspaces/",
         ".kimura/workspaces/",
         ".kimura/runtime/",
         ".tmp/",
@@ -387,7 +354,7 @@ const REPO_PLUGINS_README: &str = "# Repo Plugins\n\nInstall or symlink the `kim
 
 const CODEX_HOOKS_EXAMPLE: &str = "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"mise exec -- python3 ./plugins/kimura/scripts/stop_guard.py\"\n          }\n        ]\n      }\n    ]\n  }\n}\n";
 
-const TESTBED_REPO_README: &str = "# kimura-testbed\n\nLow-risk operational testbed for `kimura` and `kimura-codex`.\n\nUse this repo to rehearse:\n- live Codex hook activation\n- stop-guard success and failure paths\n- task create/start/close flows\n- check/review/signoff close flows\n";
+const TESTBED_REPO_README: &str = "# kimura-testbed\n\nLow-risk operational testbed for `kimura` and `kimura-codex`.\n\nUse this repo to rehearse:\n- live Codex hook activation\n- stop-guard success and failure paths\n- task create/start/close flows\n- check/accept close flows\n";
 
 const TESTBED_PROTECTED_README: &str = "# protected demo surface\n\nEditing this path outside an active `kimura` task should be reverted by the stop guard.\n";
 

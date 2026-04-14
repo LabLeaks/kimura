@@ -1,8 +1,4 @@
-use crate::error::{KimuraError, TaskStateError, UsageError};
-
-fn render_usage_error(error: &UsageError) -> String {
-    format!("Usage error: {error}")
-}
+use crate::error::{KimuraError, TaskStateError};
 
 fn render_task_state_error(error: &TaskStateError) -> String {
     match error {
@@ -30,7 +26,6 @@ fn render_task_state_error(error: &TaskStateError) -> String {
 
 pub fn render_error(error: &KimuraError) -> String {
     match error {
-        KimuraError::Usage(usage) => render_usage_error(usage),
         KimuraError::TaskState(task_state) => render_task_state_error(task_state),
         KimuraError::TemplateAlreadyExists { path } => format!(
             "Template already exists: {}\nHint: open it with `kimura template show <name> --open`, or choose a new template name.",

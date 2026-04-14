@@ -91,10 +91,10 @@ fn task_accept_requires_descendants_to_be_rolled_up_first() {
     assert_eq!(task_status(&repo_root, "1"), "accepted");
 }
 
-// @verifies LIFECYCLE.TASK_ACCEPT.RUNS_REQUIRED_CHECKS
+// @verifies LIFECYCLE.TASK_CHECK.RUNS_WITHOUT_ACCEPTING
 #[test]
-fn task_accept_runs_required_checks_and_marks_them_passed() {
-    let repo_root = unique_temp_dir("accept-check");
+fn task_check_runs_required_checks_and_marks_them_passed_without_accepting() {
+    let repo_root = unique_temp_dir("task-check-pass");
     init_started_task(&repo_root, "1");
     set_task_acceptance(
         &repo_root,
@@ -117,22 +117,23 @@ fn task_accept_runs_required_checks_and_marks_them_passed() {
         )],
     );
 
-    let output = run_ok(&repo_root, &["task", "accept", "1"]);
-    assert!(output.contains("Accepted: yes"));
+    let output = run_ok(&repo_root, &["task", "check", "1"]);
+    assert!(output.contains("Task check result: 1"));
+    assert!(output.contains("Ready to accept: yes"));
     assert!(output.contains("- passed: prog"));
 
     let task = task_file(&repo_root, "1");
-    assert_eq!(task_status(&repo_root, "1"), "accepted");
+    assert_ne!(task_status(&repo_root, "1"), "accepted");
     assert_eq!(
         task["acceptance"][0]["status"].as_str().unwrap_or_default(),
         "passed"
     );
 }
 
-// @verifies LIFECYCLE.TASK_ACCEPT.FAILED_CHECKS_BLOCK_ACCEPTANCE
+// @verifies LIFECYCLE.TASK_CHECK.RUNS_WITHOUT_ACCEPTING
 #[test]
-fn task_accept_reports_failed_checks_without_accepting() {
-    let repo_root = unique_temp_dir("accept-failed-check");
+fn task_check_reports_failed_checks_without_accepting() {
+    let repo_root = unique_temp_dir("task-check-failed");
     init_started_task(&repo_root, "1");
     set_task_acceptance(
         &repo_root,
@@ -152,9 +153,9 @@ fn task_accept_reports_failed_checks_without_accepting() {
         )],
     );
 
-    let output = run_err(&repo_root, &["task", "accept", "1"]);
-    assert!(output.contains("Task accept result: 1"));
-    assert!(output.contains("Accepted: no"));
+    let output = run_err(&repo_root, &["task", "check", "1"]);
+    assert!(output.contains("Task check result: 1"));
+    assert!(output.contains("Ready to accept: no"));
     assert!(output.contains("Checks:"));
     assert!(output.contains("- failed: check"));
     assert_ne!(task_status(&repo_root, "1"), "accepted");
@@ -164,38 +165,6 @@ fn task_accept_reports_failed_checks_without_accepting() {
         task["acceptance"][0]["status"].as_str().unwrap_or_default(),
         "failed"
     );
-}
-
-// @verifies LIFECYCLE.TASK_CHECK.RUNS_WITHOUT_ACCEPTING
-#[test]
-fn task_check_runs_checks_without_closing_task() {
-    let repo_root = unique_temp_dir("task-check");
-    init_started_task(&repo_root, "1");
-    set_task_acceptance(
-        &repo_root,
-        "1",
-        vec![Value::Table(
-            [
-                ("id".to_string(), Value::String("check".to_string())),
-                ("type".to_string(), Value::String("check".to_string())),
-                (
-                    "description".to_string(),
-                    Value::String("smoke check".to_string()),
-                ),
-                (
-                    "command".to_string(),
-                    Value::String("printf check-ok".to_string()),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        )],
-    );
-
-    let output = run_ok(&repo_root, &["task", "check", "1"]);
-    assert!(output.contains("Task check result: 1"));
-    assert!(output.contains("- passed: check"));
-    assert_ne!(task_status(&repo_root, "1"), "accepted");
 }
 
 // @verifies LIFECYCLE.TASK_VIEW.NO_ACTIVE_TASK_MESSAGE
@@ -266,7 +235,7 @@ fn task_status_and_show_surface_rolled_up_descendants_separately() {
     run_ok(&repo_root, &["done"]);
     run_ok(&repo_root, &["task", "accept", "2"]);
 
-    run_ok(&repo_root, &["task", "start", "1"]);
+    run_ok(&repo_root, &["task", "resume", "1"]);
     run_ok(&repo_root, &["task", "create", "child", "three"]);
     run_ok(&repo_root, &["task", "start", "3"]);
     run_ok(&repo_root, &["do", "child", "three"]);
@@ -274,7 +243,7 @@ fn task_status_and_show_surface_rolled_up_descendants_separately() {
     run_ok(&repo_root, &["task", "accept", "3"]);
 
     run_ok(&repo_root, &["rollup", "2", "3"]);
-    run_ok(&repo_root, &["task", "start", "1"]);
+    run_ok(&repo_root, &["task", "resume", "1"]);
 
     let status_output = run_ok(&repo_root, &["task", "status"]);
     assert!(status_output.contains("Live subtasks:"));

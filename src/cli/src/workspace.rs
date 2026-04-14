@@ -2,6 +2,8 @@ use std::env;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -16,6 +18,130 @@ pub struct WorkspaceInfo {
 
 fn normalize_path(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn should_skip_workspace_entry(path: &Path) -> bool {
+    matches!(path.file_name().and_then(|value| value.to_str()), Some(".jj"))
+}
+
+fn copy_entry(source: &Path, destination: &Path) -> Result<()> {
+    let metadata = fs::symlink_metadata(source).map_err(|source_err| KimuraError::Io {
+        context: format!("reading {}", source.display()),
+        source: source_err,
+    })?;
+
+    if metadata.is_dir() {
+        mirror_workspace_contents(source, destination)?;
+        return Ok(());
+    }
+
+    if metadata.file_type().is_symlink() {
+        #[cfg(unix)]
+        {
+            let target = fs::read_link(source).map_err(|source_err| KimuraError::Io {
+                context: format!("reading symlink {}", source.display()),
+                source: source_err,
+            })?;
+            if destination.exists() {
+                remove_entry(destination)?;
+            }
+            symlink(&target, destination).map_err(|source_err| KimuraError::Io {
+                context: format!("writing symlink {}", destination.display()),
+                source: source_err,
+            })?;
+            return Ok(());
+        }
+        #[cfg(not(unix))]
+        {
+            return Err(KimuraError::ConfigShape(format!(
+                "workspace symlink copy is unsupported on this platform: {}",
+                source.display()
+            )));
+        }
+    }
+
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent).map_err(|source_err| KimuraError::Io {
+            context: format!("creating {}", parent.display()),
+            source: source_err,
+        })?;
+    }
+    fs::copy(source, destination).map_err(|source_err| KimuraError::Io {
+        context: format!("copying {} to {}", source.display(), destination.display()),
+        source: source_err,
+    })?;
+    let permissions = metadata.permissions();
+    fs::set_permissions(destination, permissions).map_err(|source_err| KimuraError::Io {
+        context: format!("updating permissions on {}", destination.display()),
+        source: source_err,
+    })?;
+    Ok(())
+}
+
+fn remove_entry(path: &Path) -> Result<()> {
+    let metadata = fs::symlink_metadata(path).map_err(|source| KimuraError::Io {
+        context: format!("reading {}", path.display()),
+        source,
+    })?;
+    if metadata.is_dir() && !metadata.file_type().is_symlink() {
+        fs::remove_dir_all(path).map_err(|source| KimuraError::Io {
+            context: format!("removing {}", path.display()),
+            source,
+        })?;
+    } else {
+        fs::remove_file(path).map_err(|source| KimuraError::Io {
+            context: format!("removing {}", path.display()),
+            source,
+        })?;
+    }
+    Ok(())
+}
+
+pub fn mirror_workspace_contents(source_root: &Path, destination_root: &Path) -> Result<()> {
+    fs::create_dir_all(destination_root).map_err(|source| KimuraError::Io {
+        context: format!("creating {}", destination_root.display()),
+        source,
+    })?;
+
+    let mut source_entries = std::collections::BTreeMap::new();
+    for entry in fs::read_dir(source_root).map_err(|source| KimuraError::Io {
+        context: format!("reading {}", source_root.display()),
+        source,
+    })? {
+        let entry = entry.map_err(|source| KimuraError::Io {
+            context: format!("reading {}", source_root.display()),
+            source,
+        })?;
+        let path = entry.path();
+        if should_skip_workspace_entry(&path) {
+            continue;
+        }
+        source_entries.insert(entry.file_name(), path);
+    }
+
+    for entry in fs::read_dir(destination_root).map_err(|source| KimuraError::Io {
+        context: format!("reading {}", destination_root.display()),
+        source,
+    })? {
+        let entry = entry.map_err(|source| KimuraError::Io {
+            context: format!("reading {}", destination_root.display()),
+            source,
+        })?;
+        let path = entry.path();
+        if should_skip_workspace_entry(&path) {
+            continue;
+        }
+        if !source_entries.contains_key(&entry.file_name()) {
+            remove_entry(&path)?;
+        }
+    }
+
+    for (name, source_path) in source_entries {
+        let destination_path = destination_root.join(name);
+        copy_entry(&source_path, &destination_path)?;
+    }
+
+    Ok(())
 }
 
 pub fn clear_workspace_permission_friction(repo_root: &Path, workspace_root: &Path) -> Result<()> {

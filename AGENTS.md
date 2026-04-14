@@ -8,6 +8,7 @@
 ## Tooling
 
 - Use the repo's declared tool manager.
+- In sandboxed Codex runs, prefer `MISE_CACHE_DIR=/tmp/kimura-mise-cache mise exec ...` so `mise` does not spam unwritable-cache warnings from `~/Library/Caches`.
 - For Rust commands, prefer `mise exec rust@stable -- cargo ...`.
 - Prefer `rg` for search.
 - Prefer `jj` for local VCS inspection and checkpoints in this repo.
@@ -30,11 +31,12 @@
   - PRDs own the product problem, why it matters, what "solved" looks like in user/business terms, and other pre-contract framing.
   - ADRs own code/infrastructure decision records, tradeoffs, and architectural rationale behind the chosen implementation.
 - Do not let PRDs or ADRs act as shadow specs.
+- Do not let PRDs or ADRs become hand-maintained status ledgers for which exact `specs/` claims are live or planned; derive current implementation status from `mise exec -- special spec` and `mise exec -- special spec --all` instead, and keep underdefined gaps in `_project/BACKLOG.md` until they are ready to become precise `@planned` claims.
 - If a PRD or ADR contains a concrete behavioral claim that matters, port that claim into `specs/` as a live or `@planned` claim and then demote the doc back to framing or rationale.
 - Keep permanent product truth out of session handoff docs.
 - Use session handoff docs only for temporary session context, open loops, and transfer notes that have not yet been digested into `_project/`.
 - When product direction, architecture, or process changes, update the relevant `_project/` docs in the same slice.
-- Keep `docs/` for supporting design/reference material, implementation notes, and detailed audits.
+- Keep supporting design/reference material, implementation notes, and detailed audits under `_project/research/`.
 
 ## Engineering Workflow
 

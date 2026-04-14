@@ -55,23 +55,21 @@ Tasks may declare:
 - neither
 
 The command split is currently implemented by the `kimura` CLI:
-- `kimura task check`: run required checks without accepting
-- `kimura task review`: render the canonical review packet for a specific review item
-- `kimura task signoff`: privileged signing step for a review result
-- `kimura task accept`: adjudication only; it may run checks and verify signoffs, but it never signs
+- `kimura task check`: run required checks, render review-item check packets, and attest them when privileged approval is available
+- `kimura task accept`: close the task only when the current checked state and any required privileged approvals are satisfied
 
 The task contract is immutable after creation.
 If the contract is wrong, create a new task and cancel the old one.
 
 ## Trust Boundary
 
-Review signing is intentionally split:
-- normal coding/execution agents may prepare review packets
-- only the privileged signoff path should emit signed review artifacts
-- signing secrets live in the per-user XDG `kimura` state root, not in repo-local files
-- blocking ordinary coding/execution agents from that privileged path is an external agent-policy/sandbox concern, not something the local CLI can guarantee by itself
+Privileged approval is intentionally split:
+- normal coding/execution agents may run `task check` without approval access
+- only a privileged approval path should attest required review items
+- approval secrets live in the per-user XDG `kimura` state root, not in repo-local files
+- blocking ordinary coding/execution agents from that privileged path is an external agent-policy or sandbox concern, not something the local CLI can guarantee by itself
 
-Repo-local durable review artifacts live under:
+Repo-local durable approval artifacts live under:
 - `.kimura/reviews/`
 
 Repo-local task state lives under:
@@ -88,9 +86,9 @@ Local runtime state lives under:
 Current implementation work is focused on:
 - keeping the product task-first while leaning harder on native `jj` primitives
 - extending behavioral spec coverage as the implementation shifts
-- hardening the check/review/signoff flow
+- hardening the check/approval/accept flow
 - extending the first landed `rollup` slice and the remaining workspace-binding cleanup around it
 
 ## Supporting Docs
 
-Supporting design/reference material lives under [`docs/`](docs/AGENTS.md).
+Supporting design/reference material lives under [`_project/research/`](_project/research/AGENTS.md).

@@ -2,7 +2,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-use crate::commands::{init, local, rollup, task, template, watch};
+use crate::commands::{init, local, rollup, shell, task, template, watch};
 use crate::error::Result;
 use crate::render::render_error;
 
@@ -21,9 +21,16 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Command {
     Init(init::InitArgs),
+    Shell {
+        #[command(subcommand)]
+        command: shell::ShellCommand,
+    },
     Do(local::DoArgs),
     Try(local::TryArgs),
     Done,
+    Undo,
+    Redo,
+    Status,
     Rollup(rollup::RollupArgs),
     Task {
         #[command(subcommand)]
@@ -61,9 +68,13 @@ pub fn run_from_env() -> ExitCode {
 
     match cli.command {
         Command::Init(args) => execute(init::run(args)),
+        Command::Shell { command } => execute(shell::run(command)),
         Command::Do(args) => execute(local::run_do(args)),
         Command::Try(args) => execute(local::run_try(args)),
         Command::Done => execute(local::run_done()),
+        Command::Undo => execute(local::run_undo()),
+        Command::Redo => execute(local::run_redo()),
+        Command::Status => execute(task::run_status()),
         Command::Rollup(args) => execute(rollup::run(args)),
         Command::Task { command } => execute(task::run(command)),
         Command::Template { command } => execute(template::run(command)),

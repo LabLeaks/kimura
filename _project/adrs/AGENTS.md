@@ -14,6 +14,9 @@ Do not let ADRs become shadow specs for user-visible behavior.
 If an ADR names exact product behavior or future product rules that matter, port those
 claims into `../specs/` and leave the ADR as rationale for one architectural way of
 satisfying that contract.
+Do not use ADRs as mutable status dashboards for which exact product claims are live or
+planned; that state belongs to `../specs/`, with underdefined gaps kept in `../BACKLOG.md`
+until they are ready to become precise claims.
 
 Conventions:
 - one file per decision

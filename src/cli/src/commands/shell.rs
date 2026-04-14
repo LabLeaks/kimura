@@ -1,0 +1,57 @@
+use std::process::ExitCode;
+use std::io::IsTerminal;
+
+use clap::{Args, Subcommand, ValueEnum};
+
+use crate::error::{KimuraError, Result};
+use crate::shell::{current_executable_path, render_shell_init};
+
+#[derive(Debug, Subcommand)]
+pub enum ShellCommand {
+    Init(ShellInitArgs),
+}
+
+#[derive(Debug, Clone, ValueEnum)]
+pub enum SupportedShell {
+    Bash,
+    Zsh,
+}
+
+impl SupportedShell {
+    fn as_str(&self) -> &'static str {
+        match self {
+            SupportedShell::Bash => "bash",
+            SupportedShell::Zsh => "zsh",
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+pub struct ShellInitArgs {
+    #[arg(value_enum)]
+    pub shell: SupportedShell,
+}
+
+pub fn run(command: ShellCommand) -> Result<ExitCode> {
+    match command {
+        ShellCommand::Init(args) => run_init(args),
+    }
+}
+
+fn run_init(args: ShellInitArgs) -> Result<ExitCode> {
+    let executable = current_executable_path();
+    if executable.as_os_str().is_empty() {
+        return Err(KimuraError::ConfigShape(
+            "kimura shell init could not resolve the current executable path".to_string(),
+        ));
+    }
+    if std::io::stdout().is_terminal() {
+        eprintln!(
+            "Add this to your shell startup: eval \"$({} shell init {})\"",
+            executable.display(),
+            args.shell.as_str()
+        );
+    }
+    println!("{}", render_shell_init(args.shell.as_str(), &executable));
+    Ok(ExitCode::SUCCESS)
+}

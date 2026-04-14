@@ -10,8 +10,6 @@ pub struct KimuraConfig {
     pub default_template: String,
     #[allow(dead_code)]
     pub rollup_base: String,
-    pub protected_paths: Vec<String>,
-    pub ignored_paths: Vec<String>,
     pub default_watch_poll_ms: u64,
     pub canonical_refs: Vec<String>,
     pub default_reviewer_profile: String,
@@ -138,6 +136,12 @@ pub struct CloseoutState {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct CheckState {
+    pub digest: String,
+    pub checked_at: String,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct TaskContext {
     pub refs: Vec<String>,
     pub guidance: Vec<String>,
@@ -145,6 +149,7 @@ pub struct TaskContext {
 
 #[derive(Debug, Clone, Default)]
 pub struct DoCheckpoint {
+    pub id: String,
     pub description: String,
     pub workspace: String,
     pub change_id: String,
@@ -152,8 +157,20 @@ pub struct DoCheckpoint {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct RedoableUndoneDoState {
+    pub id: String,
+    pub description: String,
+    pub workspace: String,
+    pub origin_commit_id: String,
+    pub change_id: String,
+    pub commit_id: String,
+    pub cleared_at: String,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct ArchivedTryState {
     pub id: String,
+    pub parent_node_id: String,
     pub task_id: String,
     pub workspace: String,
     pub description: String,
@@ -175,8 +192,8 @@ pub struct TaskFile {
     pub path: PathBuf,
     pub id: String,
     pub contract_digest: String,
-    pub cloned_from_task: String,
-    pub has_clones: bool,
+    pub forked_from_task: String,
+    pub has_forks: bool,
     pub title: String,
     pub status: TaskStatus,
     pub parent_task: String,
@@ -186,7 +203,9 @@ pub struct TaskFile {
     pub context: TaskContext,
     pub jj: JjBinding,
     pub do_history: Vec<DoCheckpoint>,
+    pub redoable_undone_do: RedoableUndoneDoState,
     pub archived_tries: Vec<ArchivedTryState>,
+    pub check: CheckState,
     pub closeout: CloseoutState,
     pub acceptance: Vec<AcceptanceItem>,
 }
@@ -196,6 +215,10 @@ pub struct CheckResult {
     pub task_id: String,
     pub passed_checks: Vec<String>,
     pub failed_checks: Vec<String>,
+    pub attested_reviews: Vec<String>,
+    pub pending_reviews: Vec<String>,
+    pub check_packets: Vec<ReviewPacket>,
+    pub ready_to_accept: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -206,7 +229,8 @@ pub struct AcceptResult {
     pub passed_checks: Vec<String>,
     pub failed_checks: Vec<String>,
     pub pending_reviews: Vec<String>,
-    pub review_packets: Vec<ReviewPacket>,
+    pub check_required: bool,
+    pub stale_check: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -233,25 +257,6 @@ pub struct ReviewPacket {
     pub reviewed_refs: Vec<String>,
     pub context_guidance: Vec<String>,
     pub planned_work: Vec<String>,
-}
-
-#[derive(Debug, Clone)]
-pub struct SignoffResult {
-    pub task_id: String,
-    pub task_title: String,
-    pub task_status: TaskStatus,
-    pub review_id: String,
-    pub review_description: String,
-    pub verdict: ReviewVerdict,
-    pub reviewer_profile: String,
-    pub jj_change_id: String,
-    pub git_commit: String,
-    pub reviewed_refs: Vec<String>,
-    pub context_guidance: Vec<String>,
-    pub planned_work: Vec<String>,
-    pub summary: String,
-    pub created_at: String,
-    pub artifact_path: PathBuf,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -313,14 +318,12 @@ pub struct WatchRuntimeState {
     pub poll_interval_ms: u64,
     pub started_at: String,
     pub heartbeat_at: String,
-    pub session_additions: Vec<String>,
-    pub session_ignores: Vec<String>,
     pub last_restore_at: String,
     pub last_restore_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct LeaseRuntimeState {
+pub struct ExecutionAuthorizationState {
     pub workspace: String,
     pub workspace_root: String,
     pub task_id: String,
@@ -345,19 +348,21 @@ pub struct LocalRuntimeState {
     pub workspace: String,
     pub task_id: String,
     pub mode: LocalMode,
+    pub node_id: String,
+    pub parent_node_id: String,
     pub description: String,
     pub started_at: String,
-    pub try_origin_commit_id: String,
+    pub origin_commit_id: String,
 }
 
 #[derive(Debug, Clone)]
-pub struct LeaseStatusResult {
+pub struct ExecutionAuthorizationStatusResult {
     pub workspace: String,
-    pub lease_path: PathBuf,
+    pub authorization_path: PathBuf,
     pub active_task_id: String,
     pub writes_authorized: bool,
     pub signature_valid: bool,
-    pub lease: Option<LeaseRuntimeState>,
+    pub authorization: Option<ExecutionAuthorizationState>,
 }
 
 #[derive(Debug, Clone)]
@@ -367,7 +372,7 @@ pub struct WatchStatusResult {
     pub stop_path: PathBuf,
     pub running: bool,
     pub stop_requested: bool,
-    pub lease_status: LeaseStatusResult,
+    pub execution_authorization_status: ExecutionAuthorizationStatusResult,
     pub state: Option<WatchRuntimeState>,
 }
 
@@ -392,6 +397,13 @@ pub struct LocalStatusResult {
 }
 
 #[derive(Debug, Clone)]
+pub struct UndoCommandResult {
+    pub undone_do: RedoableUndoneDoState,
+    pub local_status: LocalStatusResult,
+    pub execution_authorization_status: ExecutionAuthorizationStatusResult,
+}
+
+#[derive(Debug, Clone)]
 pub struct TaskStartResult {
     pub task: TaskFile,
     pub workspace_root: PathBuf,
@@ -405,7 +417,7 @@ pub struct TaskPauseResult {
 }
 
 #[derive(Debug, Clone)]
-pub struct TaskCloneResult {
+pub struct TaskForkResult {
     pub source_task_id: String,
     pub task: TaskFile,
     pub workspace_root: PathBuf,
@@ -419,25 +431,20 @@ pub struct TryArchiveResult {
 }
 
 #[derive(Debug, Clone)]
-pub struct LocalRetrievalPacket {
+pub struct LocalExecutionHeader {
     pub task_id: String,
     pub task_title: String,
-    pub task_description: String,
     pub workspace: String,
     pub task_change_id: String,
+    pub mode: LocalMode,
     pub local_intent: String,
-    pub seed_files: Vec<String>,
-    pub seed_symbols: Vec<String>,
-    pub context_refs: Vec<String>,
-    pub context_guidance: Vec<String>,
-    pub planned_work: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
 pub struct DoCommandResult {
     pub message: String,
     pub archived_try: Option<TryArchiveResult>,
-    pub retrieval_packet: LocalRetrievalPacket,
+    pub execution_header: LocalExecutionHeader,
     pub local_status: LocalStatusResult,
 }
 
@@ -445,6 +452,7 @@ pub struct DoCommandResult {
 pub struct TryCommandResult {
     pub message: String,
     pub archived_try: Option<TryArchiveResult>,
+    pub execution_header: LocalExecutionHeader,
     pub local_status: LocalStatusResult,
 }
 
@@ -452,5 +460,5 @@ pub struct TryCommandResult {
 pub struct DoneCommandResult {
     pub checkpoint: DoCheckpoint,
     pub local_status: LocalStatusResult,
-    pub lease_status: LeaseStatusResult,
+    pub execution_authorization_status: ExecutionAuthorizationStatusResult,
 }

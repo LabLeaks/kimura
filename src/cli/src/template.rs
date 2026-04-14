@@ -4,13 +4,9 @@ use std::process::Command;
 
 use crate::error::{KimuraError, Result, TaskStateError};
 use crate::model::KimuraConfig;
-use crate::shell::program_shell;
+use crate::shell::{program_shell, shell_quote};
 
 const EMPTY_TEMPLATE: &str = "# kimura task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, and jj binding are set at task creation time.\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
-
-fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\"'\"'"))
-}
 
 fn template_name_path(template_directory: &Path, name: &str) -> PathBuf {
     template_directory.join(format!("{name}.toml"))

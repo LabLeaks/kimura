@@ -1,7 +1,7 @@
 # `do` / `try` / `done`: Spec vs Native `jj`
 
 This is supporting substrate analysis, not canonical product truth.
-Use [`../specs/`](../specs/) and [`../_project/PRODUCT.md`](../_project/PRODUCT.md) for the living contract.
+Use [`../../specs/`](../../specs/) and [`../PRODUCT.md`](../PRODUCT.md) for the living contract.
 
 This audit treats the `kimura` spec as fixed and current `jj` behavior as the substrate to compare
 against.
@@ -17,8 +17,7 @@ The question is:
 Primary local spec sources:
 - `specs/`
 - `_project/PRODUCT.md`
-- `docs/change-model.md`
-- `docs/architecture.md`
+- `_project/adrs/0002-runtime-state-machine-hybrid.md`
 
 Current official `jj` references consulted:
 - Working copy: <https://jj-vcs.github.io/jj/latest/working-copy/>
@@ -205,13 +204,13 @@ Why:
 Implication:
 - if promotion uses native `jj` change movement instead of patch replay, the same honesty rule still applies
 
-### 9. Every edit in protected repo space should be attributable to an active `do` or active try
+### 9. Every JJ-visible workspace edit should be attributable to an active `do` or active try
 
 Spec:
 - watcher/lease enforcement is task-scoped and mode-aware
 
 Classification:
-- protected-path restoration substrate: `thin wrapper`
+- JJ-visible restoration substrate: `thin wrapper`
 - policy that ties edits to active task/`do`/try state: `must remain kimura state`
 
 Why:

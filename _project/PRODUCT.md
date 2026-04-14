@@ -49,6 +49,9 @@ Make task-scoped execution explicit, auditable, enforceable, and acceptable.
 
 Concrete behavior implied by this goal must be represented under `specs/`.
 
+This file must not become a second behavioral contract or a hand-maintained list
+of live/planned features.
+
 ## Core Product Principles
 
 ### Task-first model
@@ -72,15 +75,26 @@ Primary substrate areas:
 - recovery via operation log
 - restore/status/diff inspection
 
+### Git-compatible local augmentation
+
+`kimura` should be adoptable inside an ordinary Git repository by layering `jj`
+locally on top rather than forcing a team-wide workflow migration.
+
+The target operator story is:
+- `kimura` and `jj` improve one contributor's local task isolation and local history quality
+- teammates can keep using normal Git branches, PRs, and review flows
+- remote collaboration stays legible even when only part of the team uses `jj` or `kimura`
+
+Exact interop guarantees belong in `specs/` only when they are concrete enough to
+state as live or `@planned` product claims.
+
 ### Durable workflow state
 
-Some concepts remain `kimura`-native product state:
-- task files and task graph
+Some state remains `kimura`-native rather than purely JJ-native:
+- task metadata and task graph
 - immutable task contracts
-- review artifacts
-- retrieval packets
-- watcher policy and task-workspace capability authorization
-- archived try catalog and task-scoped try ids
+- runtime workflow records and audit artifacts
+- task-local execution history and lineage
 - task rollup provenance
 
 ### Fractal integration model
@@ -117,7 +131,7 @@ Operationally risky workflow behavior should be proven in a dedicated testbed be
 That includes:
 - watcher enforcement
 - failure-path recovery
-- check/review/signoff accept behavior
+- check/accept behavior
 - self-hosting and agent-flow experiments
 
 ## Self-Hosting Rollout
@@ -139,3 +153,11 @@ The immediate goal is:
 - maintain canonical product claims under `specs/`
 - attach honest proof to live claims through `@verifies` and `@attests`
 - represent future-facing behavior as planned claims without pretending they are live
+
+This file should stay at the level of product identity, principles, ownership
+boundaries, and adoption strategy. Exact workflow guarantees, command behavior,
+and state-machine rules belong in `specs/` and ADRs.
+
+Related PRDs:
+- `prds/self-hosting-rollout.md`
+- `prds/git-jj-interop-adoption.md`

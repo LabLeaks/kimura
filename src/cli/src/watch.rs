@@ -9,14 +9,18 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 
-use crate::config::{normalize_scope, update_protected_scopes};
-use crate::error::{CommandError, KimuraError, Result, UsageError};
-use crate::lease::{inspect_lease, load_lease_state, writes_are_authorized};
+use crate::error::{CommandError, KimuraError, Result};
+use crate::execution_auth::{
+    execution_authorization_path, inspect_execution_authorization,
+    load_execution_authorization, writes_are_authorized,
+};
 use crate::model::{
     KimuraConfig, WatchRuntimeState, WatchStartResult, WatchStatusResult, WatchStopResult,
 };
 use crate::wire::WatchRuntimeStateDto;
-use crate::workspace::{current_workspace_name, read_workspace_task_id, workspace_state_path};
+use crate::workspace::{
+    current_workspace_name, read_workspace_task_id, workspace_root_for, workspace_state_path,
+};
 
 const CHANGE_PREFIXES: [&str; 6] = ["A ", "M ", "D ", "R ", "C ", "? "];
 
@@ -28,16 +32,12 @@ unsafe extern "C" {
 #[derive(Debug, Clone)]
 pub struct WatchStartOptions {
     pub poll_interval_ms: u64,
-    pub session_additions: Vec<String>,
-    pub session_ignores: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
 pub struct WatchRunOptions {
     pub workspace_name: String,
     pub poll_interval_ms: u64,
-    pub session_additions: Vec<String>,
-    pub session_ignores: Vec<String>,
 }
 
 fn watch_runtime_dir(repo_root: &Path) -> PathBuf {
@@ -145,7 +145,7 @@ fn heartbeat_is_fresh(state: &WatchRuntimeState) -> bool {
     heartbeat_at + ChronoDuration::milliseconds(freshness_window_ms as i64) > Utc::now()
 }
 
-fn normalize_scope_entry(value: &str) -> String {
+fn normalize_changed_path(value: &str) -> String {
     let mut normalized = value.trim().replace('\\', "/");
     while normalized.starts_with("./") {
         normalized = normalized[2..].to_string();
@@ -153,47 +153,8 @@ fn normalize_scope_entry(value: &str) -> String {
     normalized
 }
 
-fn path_matches_scope(path: &str, scope: &str) -> bool {
-    if scope.is_empty() {
-        return true;
-    }
-    if scope.ends_with('/') {
-        return path.starts_with(scope);
-    }
-    path == scope || path.starts_with(&format!("{scope}/"))
-}
-
-fn effective_protected_paths(config: &KimuraConfig, state: &WatchRuntimeState) -> Vec<String> {
-    let mut effective = config.protected_paths.clone();
-    for scope in &state.session_additions {
-        if !effective.iter().any(|existing| existing == scope) {
-            effective.push(scope.clone());
-        }
-    }
-    effective
-}
-
-fn effective_ignored_paths(config: &KimuraConfig, state: &WatchRuntimeState) -> Vec<String> {
-    let mut effective = config.ignored_paths.clone();
-    for scope in &state.session_ignores {
-        if !effective.iter().any(|existing| existing == scope) {
-            effective.push(scope.clone());
-        }
-    }
-    effective
-}
-
-fn path_is_protected(path: &str, protected_paths: &[String]) -> bool {
-    if protected_paths.is_empty() {
-        return false;
-    }
-    protected_paths
-        .iter()
-        .any(|scope| path_matches_scope(path, scope))
-}
-
-fn parse_changed_paths(repo_root: &Path) -> Result<Vec<String>> {
-    let output = run_command_in_dir(repo_root, "jj", &["status"])?;
+fn parse_changed_paths(workspace_root: &Path) -> Result<Vec<String>> {
+    let output = run_command_in_dir(workspace_root, "jj", &["status"])?;
     let mut changed_paths = Vec::new();
     for raw_line in output.lines() {
         let line = raw_line.trim_end();
@@ -203,7 +164,7 @@ fn parse_changed_paths(repo_root: &Path) -> Result<Vec<String>> {
         {
             continue;
         }
-        let path = normalize_scope_entry(line[2..].trim());
+        let path = normalize_changed_path(line[2..].trim());
         if !path.is_empty() {
             changed_paths.push(path);
         }
@@ -211,32 +172,13 @@ fn parse_changed_paths(repo_root: &Path) -> Result<Vec<String>> {
     Ok(changed_paths)
 }
 
-fn protected_changed_paths(
-    repo_root: &Path,
-    config: &KimuraConfig,
-    state: &WatchRuntimeState,
-) -> Result<Vec<String>> {
-    let changed_paths = parse_changed_paths(repo_root)?;
-    let protected_paths = effective_protected_paths(config, state);
-    let ignored_paths = effective_ignored_paths(config, state);
-    Ok(changed_paths
-        .into_iter()
-        .filter(|path| {
-            !ignored_paths
-                .iter()
-                .any(|scope| path_matches_scope(path, scope))
-                && path_is_protected(path, &protected_paths)
-        })
-        .collect())
-}
-
-fn restore_paths(repo_root: &Path, paths: &[String]) -> Result<()> {
+fn restore_paths(workspace_root: &Path, paths: &[String]) -> Result<()> {
     if paths.is_empty() {
         return Ok(());
     }
     let mut args = vec!["restore"];
     args.extend(paths.iter().map(String::as_str));
-    run_command_in_dir(repo_root, "jj", &args).map(|_| ())
+    run_command_in_dir(workspace_root, "jj", &args).map(|_| ())
 }
 
 fn inspect_watch(repo_root: &Path, workspace_name: &str) -> Result<WatchStatusResult> {
@@ -251,7 +193,7 @@ fn inspect_watch(repo_root: &Path, workspace_name: &str) -> Result<WatchStatusRe
         stop_path: stop_path.clone(),
         running,
         stop_requested: stop_path.exists(),
-        lease_status: inspect_lease(repo_root, workspace_name)?,
+        execution_authorization_status: inspect_execution_authorization(repo_root, workspace_name)?,
         state,
     })
 }
@@ -268,18 +210,6 @@ pub fn start_watch(
 ) -> Result<WatchStartResult> {
     let workspace_name = current_workspace_name();
     let poll_interval_ms = options.poll_interval_ms;
-    let session_additions = options
-        .session_additions
-        .iter()
-        .map(|value| normalize_scope(value))
-        .filter(|value| !value.is_empty())
-        .collect::<Vec<_>>();
-    let session_ignores = options
-        .session_ignores
-        .iter()
-        .map(|value| normalize_scope(value))
-        .filter(|value| !value.is_empty())
-        .collect::<Vec<_>>();
 
     ensure_watch_runtime_dir(repo_root)?;
     let existing = inspect_watch(repo_root, &workspace_name)?;
@@ -309,12 +239,6 @@ pub fn start_watch(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    for scope in &session_additions {
-        command.args(["--add", scope]);
-    }
-    for scope in &session_ignores {
-        command.args(["--ignore", scope]);
-    }
     #[cfg(unix)]
     unsafe {
         command.pre_exec(|| {
@@ -397,9 +321,10 @@ pub fn stop_watch(repo_root: &Path) -> Result<WatchStopResult> {
 
 pub fn run_watch_loop(
     repo_root: &Path,
-    config: &KimuraConfig,
+    _config: &KimuraConfig,
     options: &WatchRunOptions,
 ) -> Result<()> {
+    let workspace_root = workspace_root_for(repo_root, &options.workspace_name)?;
     ensure_watch_runtime_dir(repo_root)?;
     let state_path = watch_state_path(repo_root, &options.workspace_name);
     let stop_path = watch_stop_path(repo_root, &options.workspace_name);
@@ -412,8 +337,6 @@ pub fn run_watch_loop(
         poll_interval_ms: options.poll_interval_ms,
         started_at: now_rfc3339(),
         heartbeat_at: now_rfc3339(),
-        session_additions: options.session_additions.clone(),
-        session_ignores: options.session_ignores.clone(),
         last_restore_at: String::new(),
         last_restore_paths: Vec::new(),
     };
@@ -426,19 +349,19 @@ pub fn run_watch_loop(
 
         let active_task_id =
             read_workspace_task_id(&workspace_state_path(repo_root, &options.workspace_name));
-        let lease = load_lease_state(&crate::lease::lease_state_path(
+        let authorization = load_execution_authorization(&execution_authorization_path(
             repo_root,
             &options.workspace_name,
         ))?;
         if !writes_are_authorized(
             repo_root,
             &options.workspace_name,
-            lease.as_ref(),
+            authorization.as_ref(),
             &active_task_id,
         ) {
-            let paths = protected_changed_paths(repo_root, config, &state)?;
+            let paths = parse_changed_paths(&workspace_root)?;
             if !paths.is_empty() {
-                restore_paths(repo_root, &paths)?;
+                restore_paths(&workspace_root, &paths)?;
                 state.last_restore_at = now_rfc3339();
                 state.last_restore_paths = paths;
             }
@@ -452,54 +375,4 @@ pub fn run_watch_loop(
     remove_file_if_exists(&state_path)?;
     remove_file_if_exists(&stop_path)?;
     Ok(())
-}
-
-pub fn add_watch_scopes(repo_root: &Path, args: &[String]) -> Result<Vec<String>> {
-    if args.is_empty() {
-        return Err(UsageError::WatchRequiresMatcher {
-            command: "watch add",
-        }
-        .into());
-    }
-    let requested = args
-        .iter()
-        .map(|value| normalize_scope(value))
-        .filter(|value| !value.is_empty())
-        .collect::<Vec<_>>();
-    if requested.is_empty() {
-        return Err(UsageError::WatchRequiresMatcher {
-            command: "watch add",
-        }
-        .into());
-    }
-    update_protected_scopes(repo_root, |protected_paths| {
-        for scope in &requested {
-            if !protected_paths.iter().any(|existing| existing == scope) {
-                protected_paths.push(scope.clone());
-            }
-        }
-    })
-}
-
-pub fn remove_watch_scopes(repo_root: &Path, args: &[String]) -> Result<Vec<String>> {
-    if args.is_empty() {
-        return Err(UsageError::WatchRequiresMatcher {
-            command: "watch remove",
-        }
-        .into());
-    }
-    let requested = args
-        .iter()
-        .map(|value| normalize_scope(value))
-        .filter(|value| !value.is_empty())
-        .collect::<Vec<_>>();
-    if requested.is_empty() {
-        return Err(UsageError::WatchRequiresMatcher {
-            command: "watch remove",
-        }
-        .into());
-    }
-    update_protected_scopes(repo_root, |protected_paths| {
-        protected_paths.retain(|existing| !requested.iter().any(|scope| scope == existing));
-    })
 }

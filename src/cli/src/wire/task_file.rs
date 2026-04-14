@@ -3,8 +3,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    AcceptanceItem, AcceptanceKind, AcceptanceStatus, ArchivedTryState, CloseoutState,
-    DoCheckpoint, JjBinding, TaskContext, TaskFile, TaskStatus,
+    AcceptanceItem, AcceptanceKind, AcceptanceStatus, ArchivedTryState, CheckState,
+    CloseoutState, DoCheckpoint, JjBinding, RedoableUndoneDoState, TaskContext, TaskFile,
+    TaskStatus,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -45,6 +46,32 @@ impl From<AcceptanceItem> for AcceptanceItemDto {
             command: value.command,
             reviewer_profile: value.reviewer_profile,
             status: value.status,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CheckStateDto {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub digest: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub checked_at: String,
+}
+
+impl From<CheckStateDto> for CheckState {
+    fn from(value: CheckStateDto) -> Self {
+        Self {
+            digest: value.digest,
+            checked_at: value.checked_at,
+        }
+    }
+}
+
+impl From<CheckState> for CheckStateDto {
+    fn from(value: CheckState) -> Self {
+        Self {
+            digest: value.digest,
+            checked_at: value.checked_at,
         }
     }
 }
@@ -124,6 +151,8 @@ impl From<TaskContext> for TaskContextDto {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct DoCheckpointDto {
     #[serde(default)]
+    pub id: String,
+    #[serde(default)]
     pub description: String,
     #[serde(default)]
     pub workspace: String,
@@ -133,9 +162,56 @@ pub struct DoCheckpointDto {
     pub recorded_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RedoableUndoneDoStateDto {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub workspace: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub origin_commit_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub change_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub commit_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cleared_at: String,
+}
+
+impl From<RedoableUndoneDoStateDto> for RedoableUndoneDoState {
+    fn from(value: RedoableUndoneDoStateDto) -> Self {
+        Self {
+            id: value.id,
+            description: value.description,
+            workspace: value.workspace,
+            origin_commit_id: value.origin_commit_id,
+            change_id: value.change_id,
+            commit_id: value.commit_id,
+            cleared_at: value.cleared_at,
+        }
+    }
+}
+
+impl From<RedoableUndoneDoState> for RedoableUndoneDoStateDto {
+    fn from(value: RedoableUndoneDoState) -> Self {
+        Self {
+            id: value.id,
+            description: value.description,
+            workspace: value.workspace,
+            origin_commit_id: value.origin_commit_id,
+            change_id: value.change_id,
+            commit_id: value.commit_id,
+            cleared_at: value.cleared_at,
+        }
+    }
+}
+
 impl From<DoCheckpointDto> for DoCheckpoint {
     fn from(value: DoCheckpointDto) -> Self {
         Self {
+            id: value.id,
             description: value.description,
             workspace: value.workspace,
             change_id: value.change_id,
@@ -147,6 +223,7 @@ impl From<DoCheckpointDto> for DoCheckpoint {
 impl From<DoCheckpoint> for DoCheckpointDto {
     fn from(value: DoCheckpoint) -> Self {
         Self {
+            id: value.id,
             description: value.description,
             workspace: value.workspace,
             change_id: value.change_id,
@@ -159,6 +236,8 @@ impl From<DoCheckpoint> for DoCheckpointDto {
 #[serde(default)]
 pub struct ArchivedTryStateDto {
     pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub parent_node_id: String,
     pub task_id: String,
     pub workspace: String,
     pub description: String,
@@ -176,6 +255,7 @@ impl From<ArchivedTryStateDto> for ArchivedTryState {
     fn from(value: ArchivedTryStateDto) -> Self {
         Self {
             id: value.id,
+            parent_node_id: value.parent_node_id,
             task_id: value.task_id,
             workspace: value.workspace,
             description: value.description,
@@ -192,6 +272,7 @@ impl From<ArchivedTryState> for ArchivedTryStateDto {
     fn from(value: ArchivedTryState) -> Self {
         Self {
             id: value.id,
+            parent_node_id: value.parent_node_id,
             task_id: value.task_id,
             workspace: value.workspace,
             description: value.description,
@@ -236,9 +317,9 @@ pub struct TaskFileDto {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub contract_digest: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub cloned_from_task: String,
+    pub forked_from_task: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub has_clones: bool,
+    pub has_forks: bool,
     pub id: String,
     pub title: String,
     pub status: TaskStatus,
@@ -254,8 +335,12 @@ pub struct TaskFileDto {
     pub jj: JjBindingDto,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub do_history: Vec<DoCheckpointDto>,
+    #[serde(default)]
+    pub redoable_undone_do: RedoableUndoneDoStateDto,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub archived_tries: Vec<ArchivedTryStateDto>,
+    #[serde(default)]
+    pub check: CheckStateDto,
     pub closeout: CloseoutStateDto,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub acceptance: Vec<AcceptanceItemDto>,
@@ -267,8 +352,8 @@ impl TaskFileDto {
             path,
             id: self.id,
             contract_digest: self.contract_digest,
-            cloned_from_task: self.cloned_from_task,
-            has_clones: self.has_clones,
+            forked_from_task: self.forked_from_task,
+            has_forks: self.has_forks,
             title: self.title,
             status: self.status,
             parent_task: self.parent_task,
@@ -278,7 +363,9 @@ impl TaskFileDto {
             context: self.context.into(),
             jj: self.jj.into(),
             do_history: self.do_history.into_iter().map(Into::into).collect(),
+            redoable_undone_do: self.redoable_undone_do.into(),
             archived_tries: self.archived_tries.into_iter().map(Into::into).collect(),
+            check: self.check.into(),
             closeout: self.closeout.into(),
             acceptance: self.acceptance.into_iter().map(Into::into).collect(),
         }
@@ -289,8 +376,8 @@ impl From<&TaskFile> for TaskFileDto {
     fn from(value: &TaskFile) -> Self {
         Self {
             contract_digest: value.contract_digest.clone(),
-            cloned_from_task: value.cloned_from_task.clone(),
-            has_clones: value.has_clones,
+            forked_from_task: value.forked_from_task.clone(),
+            has_forks: value.has_forks,
             id: value.id.clone(),
             title: value.title.clone(),
             status: value.status,
@@ -306,12 +393,14 @@ impl From<&TaskFile> for TaskFileDto {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            redoable_undone_do: value.redoable_undone_do.clone().into(),
             archived_tries: value
                 .archived_tries
                 .clone()
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            check: value.check.clone().into(),
             closeout: value.closeout.clone().into(),
             acceptance: value
                 .acceptance

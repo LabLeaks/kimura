@@ -1,5 +1,7 @@
 mod common;
 
+use std::fs;
+
 use common::*;
 
 // @verifies LIFECYCLE.INIT.EMPTY_REPO_REQUIRES_EXPLICIT_VCS
@@ -20,9 +22,10 @@ fn init_bootstraps_new_jj_repo_when_requested() {
     assert!(output.contains("VCS: created new colocated jj repo"));
     assert!(repo_root.join(".kimura.toml").exists());
     assert!(repo_root.join(".kimura").join("tasks").exists());
-    assert!(
-        run_jj(&repo_root, &["root"]).status.success(),
-        "jj root should succeed after init"
+    assert_eq!(
+        run_jj_ok(&repo_root, &["root"]).trim(),
+        normalized_path_string(&repo_root),
+        "jj root should equal the initialized repo root after init"
     );
 }
 
@@ -79,9 +82,10 @@ fn init_adopts_existing_git_repo_into_colocated_jj() {
         git_head_before.trim()
     );
     assert!(run_git_ok(&repo_root, &["ls-files"]).contains("tracked.txt"));
-    assert!(
-        run_jj(&repo_root, &["root"]).status.success(),
-        "jj root should succeed after git adoption"
+    assert_eq!(
+        run_jj_ok(&repo_root, &["root"]).trim(),
+        normalized_path_string(&repo_root),
+        "jj root should equal the adopted git repo root after init"
     );
 }
 
@@ -90,7 +94,11 @@ fn init_adopts_existing_git_repo_into_colocated_jj() {
 fn task_create_infers_active_parent_and_inherits_parent_context() {
     let repo_root = unique_temp_dir("task-create-infers-parent");
     init_started_task(&repo_root, "1");
-    set_task_context_refs(&repo_root, "1", vec!["README.md", "docs/spec.md"]);
+    set_task_context_refs(
+        &repo_root,
+        "1",
+        vec!["fixtures/task-overview.md", "fixtures/parent-context.md"],
+    );
     set_task_guidance_and_planned_work(
         &repo_root,
         "1",
@@ -110,20 +118,20 @@ fn task_create_infers_active_parent_and_inherits_parent_context() {
         "1"
     );
     let refs = string_array_at(&child, &["context", "refs"]);
-    assert!(refs.contains(&"README.md"));
-    assert!(refs.contains(&"docs/spec.md"));
+    assert!(refs.contains(&"fixtures/task-overview.md"));
+    assert!(refs.contains(&"fixtures/parent-context.md"));
     assert_eq!(
         string_array_at(&child, &["context", "guidance"]),
         vec!["parent guidance"]
     );
 }
 
-// @verifies LIFECYCLE.TASK_CREATE.NO_PARENT_FORCES_ROOT_TASK
+// @verifies LIFECYCLE.TASK_CREATE.ROOT_MODE_FORCES_TOP_LEVEL_TASK
 #[test]
-fn task_create_no_parent_forces_root_even_with_active_task() {
-    let repo_root = unique_temp_dir("task-create-no-parent");
+fn task_create_root_mode_forces_top_level_even_with_active_task() {
+    let repo_root = unique_temp_dir("task-create-root");
     init_started_task(&repo_root, "1");
-    set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_context_refs(&repo_root, "1", vec!["fixtures/task-overview.md"]);
     set_task_guidance_and_planned_work(
         &repo_root,
         "1",
@@ -133,7 +141,7 @@ fn task_create_no_parent_forces_root_even_with_active_task() {
 
     let output = run_ok(
         &repo_root,
-        &["task", "create", "--no-parent", "root", "task"],
+        &["task", "create", "--root", "root", "task"],
     );
     assert!(output.contains("Created task 2: root task"));
 
@@ -146,7 +154,7 @@ fn task_create_no_parent_forces_root_even_with_active_task() {
         ""
     );
     let refs = string_array_at(&root_task, &["context", "refs"]);
-    assert!(!refs.contains(&"README.md"));
+    assert!(!refs.contains(&"fixtures/task-overview.md"));
     let guidance = string_array_at(&root_task, &["context", "guidance"]);
     assert!(!guidance.contains(&"parent guidance"));
 }
@@ -156,14 +164,14 @@ fn task_create_no_parent_forces_root_even_with_active_task() {
 fn task_create_explicit_parent_overrides_active_task_and_inherits_recursively() {
     let repo_root = unique_temp_dir("task-create-explicit-parent");
     init_started_task(&repo_root, "1");
-    set_task_context_refs(&repo_root, "1", vec!["README.md"]);
+    set_task_context_refs(&repo_root, "1", vec!["fixtures/task-overview.md"]);
     set_task_guidance_and_planned_work(&repo_root, "1", vec!["parent work"], vec!["root guidance"]);
 
     run_ok(&repo_root, &["task", "create", "child"]);
     let mut child = task_file(&repo_root, "2");
     child["context"]["refs"] = Value::Array(vec![
-        Value::String("README.md".to_string()),
-        Value::String("docs/child.md".to_string()),
+        Value::String("fixtures/task-overview.md".to_string()),
+        Value::String("fixtures/child-context.md".to_string()),
     ]);
     child["context"]["guidance"] = Value::Array(vec![
         Value::String("root guidance".to_string()),
@@ -180,8 +188,8 @@ fn task_create_explicit_parent_overrides_active_task_and_inherits_recursively() 
     let grandchild = task_file(&repo_root, "3");
     assert_eq!(grandchild["parent_task"].as_str().unwrap_or_default(), "2");
     let refs = string_array_at(&grandchild, &["context", "refs"]);
-    assert!(refs.contains(&"README.md"));
-    assert!(refs.contains(&"docs/child.md"));
+    assert!(refs.contains(&"fixtures/task-overview.md"));
+    assert!(refs.contains(&"fixtures/child-context.md"));
     assert_eq!(
         string_array_at(&grandchild, &["context", "guidance"]),
         vec!["root guidance", "child guidance"]
@@ -201,7 +209,7 @@ description = "default description"
 planned_work = ["default work"]
 
 [context]
-refs = ["README.md"]
+refs = ["fixtures/default-context.md"]
 guidance = ["default guidance"]
 
 [[acceptance]]
@@ -227,7 +235,7 @@ guidance = ["focused guidance"]
         &[
             "task",
             "create",
-            "--no-parent",
+            "--root",
             "--template",
             "focused",
             "templated",
@@ -257,7 +265,7 @@ guidance = ["focused guidance"]
             .iter()
             .map(|value| value.as_str().unwrap_or_default())
             .collect::<Vec<_>>(),
-        vec!["README.md"]
+        vec!["fixtures/default-context.md"]
     );
     assert_eq!(
         task["context"]["guidance"]
@@ -274,5 +282,25 @@ guidance = ["focused guidance"]
             .expect("acceptance contract should exist")
             .len(),
         1
+    );
+}
+
+// @verifies LIFECYCLE.TASK_START.CHILD_TASK_HOME_STARTS_FROM_PARENT_CHANGE
+#[test]
+fn child_task_start_seeds_the_task_home_from_the_parent_change() {
+    let repo_root = unique_temp_dir("task-start-child-from-parent");
+    init_started_task(&repo_root, "1");
+    let parent_home = managed_workspace_path(&repo_root, "1");
+    write_file(&parent_home, "parent-only.txt", "parent baseline\n");
+    establish_jj_baseline_in(&parent_home, &["parent-only.txt"]);
+
+    let output = run_ok(&repo_root, &["task", "create", "child", "task"]);
+    assert!(output.contains("Created task 2: child task"));
+
+    let (child_home, _) = bind_task_to_managed_home(&repo_root, "2");
+    assert_eq!(
+        fs::read_to_string(child_home.join("parent-only.txt"))
+            .expect("failed to read child task seeded file"),
+        "parent baseline\n"
     );
 }

@@ -108,7 +108,7 @@ pub fn jj_restore_from_revision(repo_root: &Path, revision: &str) -> Result<()> 
     run_command_in_dir("jj", &["restore", "--from", revision], repo_root).map(|_| ())
 }
 
-pub fn jj_workspace_add(repo_root: &Path, destination: &Path, name: &str) -> Result<()> {
+pub fn jj_workspace_add_from(source_cwd: &Path, destination: &Path, name: &str) -> Result<()> {
     if let Some(parent) = destination.parent() {
         std::fs::create_dir_all(parent).map_err(|source| KimuraError::Io {
             context: format!("creating {}", parent.display()),
@@ -119,9 +119,17 @@ pub fn jj_workspace_add(repo_root: &Path, destination: &Path, name: &str) -> Res
     run_command_in_dir(
         "jj",
         &["workspace", "add", "--name", name, &destination_arg],
-        repo_root,
+        source_cwd,
     )
     .map(|_| ())
+}
+
+pub fn jj_workspace_add(repo_root: &Path, destination: &Path, name: &str) -> Result<()> {
+    jj_workspace_add_from(repo_root, destination, name)
+}
+
+pub fn jj_workspace_forget(repo_root: &Path, name: &str) -> Result<()> {
+    run_command_in_dir("jj", &["workspace", "forget", name], repo_root).map(|_| ())
 }
 
 fn parse_duplicate_output(output: &str) -> Result<String> {

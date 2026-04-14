@@ -226,6 +226,40 @@ pub fn run_err_in(cwd: &Path, args: &[&str]) -> String {
     combined_output(&output)
 }
 
+pub fn run_bash_in(cwd: &Path, script: &str) -> Output {
+    let repo_root = repo_root_for_test_cwd(cwd);
+    Command::new("bash")
+        .current_dir(cwd)
+        .arg("-lc")
+        .arg(script)
+        .env("XDG_STATE_HOME", signoff_state_home(&repo_root))
+        .output()
+        .unwrap_or_else(|err| panic!("failed to run bash in {}: {err}", cwd.display()))
+}
+
+pub fn run_bash_ok_in(cwd: &Path, script: &str) -> String {
+    let output = run_bash_in(cwd, script);
+    if !output.status.success() {
+        panic!(
+            "bash script failed in {}\nscript:\n{}\n{}",
+            cwd.display(),
+            script,
+            combined_output(&output)
+        );
+    }
+    combined_output(&output)
+}
+
+pub fn run_kimura_shell_session(repo_root: &Path, commands: &[&str]) -> Output {
+    let binary = binary_path();
+    let mut script = format!("eval \"$({} shell init bash)\"\n", binary.display());
+    for command in commands {
+        script.push_str(command);
+        script.push('\n');
+    }
+    run_bash_in(repo_root, &script)
+}
+
 pub fn run_err_with_owned_env(
     repo_root: &Path,
     args: &[&str],
@@ -439,14 +473,84 @@ pub fn session_credential_for_workspace(cwd: &Path) -> Option<PathBuf> {
         }
     }
 
+    best.map(|(_, path)| path).or_else(|| {
+        if normalized_path_string(cwd) == normalized_path_string(&repo_root) {
+            session_credential_for_active_workspace(&repo_root)
+        } else {
+            None
+        }
+    })
+}
+
+fn active_workspace_binding(repo_root: &Path) -> Option<(String, String)> {
+    let path = active_task_workspace_lease_path(repo_root);
+    let raw = fs::read_to_string(path).ok()?;
+    let value = serde_json::from_str::<JsonValue>(&raw).ok()?;
+    let workspace = value.get("workspace")?.as_str()?.to_string();
+    let workspace_root = value.get("workspace_root")?.as_str()?.to_string();
+    Some((workspace, workspace_root))
+}
+
+fn session_credential_for_active_workspace(repo_root: &Path) -> Option<PathBuf> {
+    let (active_workspace, active_workspace_root) = active_workspace_binding(repo_root)?;
+    let sessions_dir = session_credentials_dir(repo_root);
+    let mut best: Option<(String, PathBuf)> = None;
+
+    for entry in fs::read_dir(&sessions_dir).ok()?.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|value| value.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(raw) = fs::read_to_string(&path).ok() else {
+            continue;
+        };
+        let Some(value) = serde_json::from_str::<JsonValue>(&raw).ok() else {
+            continue;
+        };
+        let matches = value
+            .get("workspace")
+            .and_then(JsonValue::as_str)
+            .map(|workspace| workspace == active_workspace)
+            .unwrap_or(false)
+            && value
+                .get("workspace_root")
+                .and_then(JsonValue::as_str)
+                .map(|root| normalized_path_string(Path::new(root)) == active_workspace_root)
+                .unwrap_or(false);
+        if !matches {
+            continue;
+        }
+        let issued_at = value
+            .get("issued_at")
+            .and_then(JsonValue::as_str)
+            .unwrap_or_default()
+            .to_string();
+        match &best {
+            Some((current, _)) if current >= &issued_at => {}
+            _ => best = Some((issued_at, path)),
+        }
+    }
+
     best.map(|(_, path)| path)
 }
 
 pub fn apply_test_session_env(command: &mut Command, cwd: &Path) {
     let repo_root = repo_root_for_test_cwd(cwd);
     command.env("XDG_STATE_HOME", signoff_state_home(&repo_root));
-    if let Some(path) = session_credential_for_workspace(cwd) {
+    let credential_path = session_credential_for_workspace(cwd).or_else(|| {
+        if normalized_path_string(cwd) == normalized_path_string(&repo_root) {
+            session_credential_for_active_workspace(&repo_root)
+        } else {
+            None
+        }
+    });
+    if let Some(path) = credential_path {
         command.env("KIMURA_SESSION_CREDENTIAL_PATH", path);
+    }
+    if normalized_path_string(cwd) == normalized_path_string(&repo_root) {
+        if let Some((workspace, _)) = active_workspace_binding(&repo_root) {
+            command.env("KIMURA_WORKSPACE_NAME", workspace);
+        }
     }
 }
 

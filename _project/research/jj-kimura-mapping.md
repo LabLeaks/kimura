@@ -2,8 +2,8 @@
 
 This is supporting reference material.
 Canonical living truth lives in:
-- [`../_project/PRODUCT.md`](../_project/PRODUCT.md)
-- [`../specs/`](../specs/)
+- [`../PRODUCT.md`](../PRODUCT.md)
+- [`../../specs/`](../../specs/)
 
 This document defines the boundary across the full `kimura` surface.
 
@@ -142,14 +142,14 @@ Rule:
 - `task accept` is not a VCS operation
 - it is a workflow adjudication step over task state and signed evidence
 
-### Watcher / capability / protection policy
+### Watcher / capability / rollback policy
 
 `jj` owns:
 - restore mechanics
 - status/diff inspection used by enforcement
 
 `kimura` owns:
-- protected-path policy
+- JJ-visible unauthorized-write policy
 - task-workspace capability authorization
 - watcher runtime
 - restore-after-write enforcement semantics

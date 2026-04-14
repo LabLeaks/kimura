@@ -10,8 +10,9 @@ use crate::task_store::{
     archive_task_file, archived_tasks_dir, delete_task_file, load_task_or_archived,
     parse_task_file, resolve_task_path, task_has_execution_history,
 };
+use crate::task_workspace::cleanup_managed_workspace;
 
-pub(crate) fn clone_family_root_id(repo_root: &Path, task_id: &str) -> Result<String> {
+pub(crate) fn fork_family_root_id(repo_root: &Path, task_id: &str) -> Result<String> {
     let mut current_id = task_id.to_string();
     let mut seen = BTreeSet::new();
     loop {
@@ -23,10 +24,10 @@ pub(crate) fn clone_family_root_id(repo_root: &Path, task_id: &str) -> Result<St
             Err(KimuraError::TaskState(TaskStateError::NotFound { .. })) => return Ok(current_id),
             Err(error) => return Err(error),
         };
-        if task.cloned_from_task.trim().is_empty() {
+        if task.forked_from_task.trim().is_empty() {
             return Ok(task.id);
         }
-        current_id = task.cloned_from_task;
+        current_id = task.forked_from_task;
     }
 }
 
@@ -79,11 +80,11 @@ fn load_archived_tasks(tasks_dir: &Path) -> Result<Vec<TaskFile>> {
     Ok(tasks)
 }
 
-fn clone_descendant_task_ids(tasks_dir: &Path, source_task_id: &str) -> Result<Vec<String>> {
+fn fork_descendant_task_ids(tasks_dir: &Path, source_task_id: &str) -> Result<Vec<String>> {
     let mut task_ids = load_live_tasks(tasks_dir)?
         .into_iter()
         .chain(load_archived_tasks(tasks_dir)?)
-        .filter(|task| task.cloned_from_task == source_task_id)
+        .filter(|task| task.forked_from_task == source_task_id)
         .map(|task| task.id)
         .collect::<Vec<_>>();
     task_ids.sort();
@@ -237,14 +238,17 @@ fn cancel_single_task(
 ) -> Result<CancelResult> {
     let task_path = resolve_task_path(repo_root, task_id)?;
     let mut task = parse_task_file(&task_path)?;
-    let clone_descendants = clone_descendant_task_ids(tasks_dir, &task.id)?;
-    if no_archive && !force && !clone_descendants.is_empty() {
-        return Err(TaskStateError::CloneSourceNoArchiveRequiresForce {
+    let fork_descendants = fork_descendant_task_ids(tasks_dir, &task.id)?;
+    if no_archive && !force && !fork_descendants.is_empty() {
+        return Err(TaskStateError::ForkSourceNoArchiveRequiresForce {
             task_id: task.id.clone(),
         }
         .into());
     }
     let cleared_workspaces = clear_task_runtime_bindings_for_cancel(repo_root, &task.id, force)?;
+    for workspace_name in &cleared_workspaces {
+        cleanup_managed_workspace(repo_root, workspace_name)?;
+    }
 
     let has_history = task_has_execution_history(&task);
     let deleted = no_archive || (!has_history && !force_archive);

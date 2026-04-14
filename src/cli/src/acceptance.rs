@@ -1,11 +1,15 @@
 use std::process::Command;
 
 use chrono::Utc;
+use sha2::{Digest, Sha256};
 
-use crate::audit::{build_review_packet, verify_review_signoff};
+use crate::audit::{
+    build_review_packet, create_signoff_artifact, signing_secret_available, verify_review_signoff,
+};
 use crate::error::{CommandError, Result};
 use crate::model::{
-    AcceptResult, AcceptanceStatus, CheckResult, KimuraConfig, TaskFile, TaskStatus,
+    AcceptResult, AcceptanceStatus, CheckResult, KimuraConfig, ReviewVerdict, TaskFile,
+    TaskStatus,
 };
 use crate::shell::program_shell;
 
@@ -30,7 +34,29 @@ fn run_check(command: &str) -> Result<()> {
     }
 }
 
-pub fn check_task(task: &mut TaskFile) -> Result<CheckResult> {
+fn current_task_check_digest(task: &TaskFile) -> Result<String> {
+    let payload = serde_json::to_vec(&serde_json::json!({
+        "task_id": task.id,
+        "contract_digest": task.contract_digest,
+        "jj_change_id": task.jj.change_id,
+        "acceptance_state": task.acceptance.iter().map(|item| serde_json::json!({
+            "id": item.id,
+            "type": item.item_type.as_str(),
+            "status": item.status.as_str(),
+        })).collect::<Vec<_>>(),
+    }))
+    .map_err(|source| crate::error::KimuraError::JsonSerialize {
+        context: format!("task check digest {}", task.id),
+        source,
+    })?;
+    Ok(hex::encode(Sha256::digest(payload)))
+}
+
+pub fn check_task(
+    repo_root: &std::path::Path,
+    config: &KimuraConfig,
+    task: &mut TaskFile,
+) -> Result<CheckResult> {
     let mut passed_checks = Vec::new();
     let mut failed_checks = Vec::new();
 
@@ -55,10 +81,50 @@ pub fn check_task(task: &mut TaskFile) -> Result<CheckResult> {
         }
     }
 
+    let mut attested_reviews = Vec::new();
+    let mut pending_reviews = Vec::new();
+    let mut check_packets = Vec::new();
+    let privileged_approval_available = signing_secret_available();
+
+    let task_snapshot = task.clone();
+    for index in 0..task.acceptance.len() {
+        if !task.acceptance[index].is_review() {
+            continue;
+        }
+        let review = task.acceptance[index].clone();
+        let packet = build_review_packet(repo_root, &task_snapshot, &review)?;
+        check_packets.push(packet);
+
+        if !failed_checks.is_empty() || !privileged_approval_available {
+            task.acceptance[index].status = AcceptanceStatus::Pending;
+            pending_reviews.push(review.id.clone());
+            continue;
+        }
+
+        create_signoff_artifact(
+            repo_root,
+            config,
+            &task_snapshot,
+            &review,
+            ReviewVerdict::Pass,
+            "task check attested current state",
+            None,
+        )?;
+        task.acceptance[index].status = AcceptanceStatus::Passed;
+        attested_reviews.push(review.id.clone());
+    }
+
+    task.check.digest = current_task_check_digest(task)?;
+    task.check.checked_at = Utc::now().to_rfc3339();
+
     Ok(CheckResult {
         task_id: task.id.clone(),
         passed_checks,
         failed_checks,
+        attested_reviews,
+        pending_reviews,
+        check_packets,
+        ready_to_accept: task.acceptance.iter().all(|item| item.status == AcceptanceStatus::Passed),
     })
 }
 
@@ -68,32 +134,60 @@ pub fn accept_task(
     task: &mut TaskFile,
     note: String,
 ) -> Result<AcceptResult> {
-    let check_result = check_task(task)?;
-    let mut pending_reviews = Vec::new();
-    let mut review_packets = Vec::new();
-    let task_snapshot = task.clone();
+    if task.acceptance.is_empty() {
+        task.status = TaskStatus::Accepted;
+        task.closeout.accepted_at = Utc::now().to_rfc3339();
+        task.closeout.notes = note.clone();
+        return Ok(AcceptResult {
+            task_id: task.id.clone(),
+            accepted: true,
+            note,
+            passed_checks: Vec::new(),
+            failed_checks: Vec::new(),
+            pending_reviews: Vec::new(),
+            check_required: false,
+            stale_check: false,
+        });
+    }
 
-    for item in &mut task.acceptance {
-        if !item.is_review() {
-            continue;
-        }
-        let verified = verify_review_signoff(
-            repo_root,
-            config,
-            &task_snapshot,
-            &item.id,
-            &item.reviewer_profile,
-        )?;
-        if verified {
-            item.status = AcceptanceStatus::Passed;
-        } else {
-            item.status = AcceptanceStatus::Pending;
-            pending_reviews.push(item.id.clone());
-            review_packets.push(build_review_packet(repo_root, &task_snapshot, item)?);
+    let current_digest = current_task_check_digest(task)?;
+    let check_required = task.check.digest.trim().is_empty();
+    let stale_check = !check_required && task.check.digest != current_digest;
+
+    let mut passed_checks = Vec::new();
+    let mut failed_checks = Vec::new();
+    let mut pending_reviews = Vec::new();
+
+    if !check_required && !stale_check {
+        let task_snapshot = task.clone();
+        for item in &mut task.acceptance {
+            if item.is_check() {
+                match item.status {
+                    AcceptanceStatus::Passed => passed_checks.push(item.id.clone()),
+                    AcceptanceStatus::Failed | AcceptanceStatus::Pending => {
+                        failed_checks.push(item.id.clone())
+                    }
+                }
+                continue;
+            }
+
+            let verified = verify_review_signoff(
+                repo_root,
+                config,
+                &task_snapshot,
+                &item.id,
+                &item.reviewer_profile,
+            )?;
+            if verified {
+                item.status = AcceptanceStatus::Passed;
+            } else {
+                item.status = AcceptanceStatus::Pending;
+                pending_reviews.push(item.id.clone());
+            }
         }
     }
 
-    let accepted = check_result.failed_checks.is_empty() && pending_reviews.is_empty();
+    let accepted = !check_required && !stale_check && failed_checks.is_empty() && pending_reviews.is_empty();
     if accepted {
         task.status = TaskStatus::Accepted;
         task.closeout.accepted_at = Utc::now().to_rfc3339();
@@ -106,9 +200,10 @@ pub fn accept_task(
         task_id: task.id.clone(),
         accepted,
         note,
-        passed_checks: check_result.passed_checks,
-        failed_checks: check_result.failed_checks,
+        passed_checks,
+        failed_checks,
         pending_reviews,
-        review_packets,
+        check_required,
+        stale_check,
     })
 }

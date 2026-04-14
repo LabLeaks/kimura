@@ -11,8 +11,7 @@ Accepted
 
 Product truth had drifted across:
 - `README.md`
-- `docs/backlog.md`
-- architecture/spec notes under `docs/`
+- a legacy `docs/` folder with backlog and architecture notes
 - session handoff docs used as living documents
 
 That made it too easy for temporary session notes to become accidental canon.
@@ -37,7 +36,7 @@ Canonical supporting folders:
 Additional rules:
 - `AGENTS.md` is process/workflow only, not product truth
 - session handoff docs are temporary and must be digested into `_project/`
-- `docs/` is supporting design/reference material, not the canonical source for backlog/spec/product goals
+- supporting design/reference material should live under `_project/research/`, not a separate top-level docs bucket
 - PRDs describe the product problem, value, and success shape in non-spec terms
 - ADRs explain architecture and implementation rationale
 - neither PRDs nor ADRs may act as shadow specs

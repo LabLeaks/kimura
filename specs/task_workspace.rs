@@ -4,17 +4,23 @@ Task-workspace path model.
 */
 
 /**
-@spec TASK_WORKSPACE.PATH.STARTS_IN_EXPLICIT_TASK_WORKSPACE
-Starting a task launches the session into an explicit task-workspace path for that task.
+@spec TASK_WORKSPACE.PATH.MANAGED_TASK_WORKSPACES_LIVE_IN_REPO_LOCAL_ROOT
+Dedicated managed task workspaces live under a repo-local `.kimura-workspaces/` root instead of a sibling directory outside the repo tree.
+*/
 
-@planned
+/**
+@spec TASK_WORKSPACE.PATH.START_HANDOFF_ENTERS_EXPLICIT_TASK_WORKSPACE
+Task start can emit a shell handoff that enters the explicit task-workspace path for that task and exports the matching ordinary session authority.
+*/
+
+/**
+@spec TASK_WORKSPACE.PATH.RESUME_HANDOFF_ENTERS_EXPLICIT_TASK_WORKSPACE
+Task resume can emit a shell handoff that enters the explicit task-workspace path for that task and exports the matching ordinary session authority.
 */
 
 /**
 @spec TASK_WORKSPACE.PATH.HUMANS_AND_AGENTS_SHARE_TASK_WORKSPACE_SHAPE
-Human shells, agent tool calls, and subagents use the same task-workspace path shape for the active task.
-
-@planned
+Interactive human shells and interactive agent or subagent shells can use the same task shell-handoff path shape for the active task workspace.
 */
 
 /**
@@ -28,25 +34,18 @@ Task start establishes task-workspace lifecycle authority implicitly for the lau
 */
 
 /**
-@spec TASK_WORKSPACE.CREDENTIALS.LIVE_AUTHORITY_LIVES_IN_USER_LOCAL_XDG_STATE
-Authority-bearing task-workspace keys, session credentials, and revocation state live in the user-local XDG `kimura` state root rather than repo-local state.
+@spec TASK_WORKSPACE.CREDENTIALS.ACTIVE_AUTHORITY_STATE_LIVES_IN_USER_LOCAL_XDG_STATE
+Active task-workspace session credentials and lease authority state live in the user-local XDG `kimura` state root rather than repo-local state.
 */
 
 /**
-@spec TASK_WORKSPACE.CREDENTIALS.DISTINCT_FROM_REVIEW_SIGNOFF_SECRET
-Task-workspace session credentials remain separate trust objects from privileged review-signing secrets.
+@spec TASK_WORKSPACE.CREDENTIALS.DISTINCT_FROM_TASK_APPROVAL_SECRET
+Task-workspace session credentials remain separate trust objects from privileged task-approval secrets.
 */
 
 /**
 @spec TASK_WORKSPACE.CREDENTIALS.BIND_TO_TASK_WORKSPACE_SCOPE
 Task-workspace session credentials bind to one repo, task, and task-workspace path rather than floating across tasks or repos.
-*/
-
-/**
-@spec TASK_WORKSPACE.CREDENTIALS.STATE_TRANSITIONS_REQUIRE_SIGNED_AUTHORITY
-Leasing, pausing, resuming, and closing task-local lifecycle state transitions require valid task-workspace session authority even though open task-workspace contents may remain editable.
-
-@planned
 */
 
 /**
@@ -65,77 +64,67 @@ Task-workspace recovery and lineage model.
 */
 
 /**
-@spec TASK_WORKSPACE.RECOVERY.COPY_LINEAGE_PRESERVES_IMMUTABLE_CONTRACT
-Exact task copy-lineage preserves the immutable task contract while creating a distinct task identity.
+@spec TASK_WORKSPACE.RECOVERY.TASK_FORK_PRESERVES_IMMUTABLE_CONTRACT
+`task fork` preserves the immutable task contract while creating a distinct task identity.
 */
 
 /**
-@spec TASK_WORKSPACE.RECOVERY.LOST_AUTHORITY_REQUIRES_EXACT_COPY_LINEAGE
-Losing task-workspace authority does not reclaim the original task; recovery proceeds by exact copy-lineage into fresh authority without mutating or reopening the original task.
-
-@planned
+@spec TASK_WORKSPACE.RECOVERY.TASK_FORK_SUPPORTS_CONTINUATION_WHEN_AUTHORITY_IS_LOST
+If ordinary task-workspace authority is lost, `task fork` is the normal continuation path until a human recovers or closes the stranded original task.
 */
 
 /**
-@spec TASK_WORKSPACE.RECOVERY.COPY_LINEAGE_SUPPORTS_PARALLEL_SOLUTIONING
-Exact task copy-lineage is the same first-class primitive for lost-authority recovery, fresh-workspace handoff, and parallel solutioning.
-
-@planned
+@spec TASK_WORKSPACE.RECOVERY.TASK_FORK_SUPPORTS_PARALLEL_SOLUTIONING
+`task fork` is the normal primitive for parallel isolated solution paths on the same task contract.
 */
 
 /**
-@spec TASK_WORKSPACE.RECOVERY.CLONE_PROVENANCE_LIVES_ON_TASKS
-Task clone provenance lives on the task files themselves so clone ancestry can be reconstructed from live and archived tasks without a centralized lineage registry.
+@spec TASK_WORKSPACE.RECOVERY.FORK_PROVENANCE_LIVES_ON_TASKS
+Task fork provenance lives on the task files themselves so fork ancestry can be reconstructed from live and archived tasks without a centralized lineage registry.
 */
 
 /**
-@spec TASK_WORKSPACE.RECOVERY.METADATA_CHANGES_USE_NEW_TASK_DERIVATION
-Changing task metadata uses a new-task derivation path rather than a copy-lineage fork of the same task.
-
-@planned
+@spec TASK_WORKSPACE.RECOVERY.TASK_FORK_IS_NOT_FOR_METADATA_EDITS
+`task fork` preserves the task contract exactly and is not the path for editing task metadata.
 */
 
 /**
-@group TASK_WORKSPACE.REPAIR
-Human-only exceptional repair authority for stranded task-workspace state.
+@group TASK_WORKSPACE.AUTHORITY_RECOVERY
+Human-only exceptional authority-recovery path for stranded task-workspace state.
 */
 
 /**
-@spec TASK_WORKSPACE.REPAIR.HUMAN_ONLY_REPAIR_AUTHORITY_LIVES_IN_USER_LOCAL_XDG_STATE
-Human-only repair authority for stranded task-workspace state lives in the user-local XDG `kimura` state root rather than repo-local state.
+@spec TASK_WORKSPACE.AUTHORITY_RECOVERY.HUMAN_ONLY_RECOVERY_AUTHORITY_LIVES_IN_USER_LOCAL_XDG_STATE
+Human-only recovery authority for stranded task-workspace state lives in the user-local XDG `kimura` state root rather than repo-local state.
 */
 
 /**
-@spec TASK_WORKSPACE.REPAIR.FORCE_OPERATIONS_READ_RECOVERY_KEY_FROM_STDIN
+@spec TASK_WORKSPACE.AUTHORITY_RECOVERY.FORCE_OPERATIONS_READ_RECOVERY_KEY_FROM_STDIN
 Recovery-authorized forced task operations read the human-only recovery key from stdin rather than from ordinary task-session routing.
 */
 
 /**
-@spec TASK_WORKSPACE.REPAIR.MISSING_STDIN_KEY_GUIDES_TO_RESOLVED_XDG_KEY_PATH
+@spec TASK_WORKSPACE.AUTHORITY_RECOVERY.MISSING_STDIN_KEY_GUIDES_TO_RESOLVED_XDG_KEY_PATH
 Forced task operations without a valid recovery key on stdin fail with guidance that includes the exact resolved XDG recovery-key path and shell-redirection syntax.
 */
 
 /**
-@spec TASK_WORKSPACE.REPAIR.FORCE_REVOKES_STRANDED_TASK_WORKSPACE_AUTHORITY
-Human-only repair authority can force-revoke stranded task-workspace lease and session authority when the ordinary session key is lost.
+@spec TASK_WORKSPACE.AUTHORITY_RECOVERY.FORCE_REVOKES_STRANDED_TASK_WORKSPACE_AUTHORITY
+Human-only recovery authority can force-revoke stranded task-workspace lease and session authority when the ordinary session key is lost.
 */
 
 /**
-@spec TASK_WORKSPACE.REPAIR.CANNOT_AUTHORIZE_ORDINARY_LOCAL_EXECUTION
-Human-only repair authority cannot stand in for ordinary `do`, `try`, `done`, or review-signoff execution authority.
-
-@planned
+@spec TASK_WORKSPACE.AUTHORITY_RECOVERY.CANNOT_AUTHORIZE_ORDINARY_LOCAL_EXECUTION
+Human-only recovery authority cannot stand in for ordinary `do`, `try`, `done`, or task-approval execution authority.
 */
 
 /**
-@spec TASK_WORKSPACE.REPAIR.CANNOT_MUTATE_IMMUTABLE_TASK_CONTRACT
-Human-only repair authority cannot mutate immutable task metadata or acceptance contract.
-
-@planned
+@spec TASK_WORKSPACE.AUTHORITY_RECOVERY.CANNOT_MUTATE_IMMUTABLE_TASK_CONTRACT
+Human-only recovery authority cannot mutate immutable task metadata or acceptance contract.
 */
 
 /**
-@spec TASK_WORKSPACE.REPAIR.FORCE_CLOSE_DOES_NOT_SYNTHESIZE_ORDINARY_PROGRESS
+@spec TASK_WORKSPACE.AUTHORITY_RECOVERY.FORCE_CLOSE_DOES_NOT_SYNTHESIZE_ORDINARY_PROGRESS
 Recovery-authorized forced task operations do not synthesize `done`, acceptance progress, review progress, or ordinary local execution history while closing stranded runtime state.
 */
 
@@ -145,8 +134,6 @@ Harness and policy boundary for task workspaces.
 */
 
 /**
-@spec TASK_WORKSPACE.HARNESS.NATIVE_POLICY_OWNS_KIMURA_STATE_BOUNDARY
-Native harness or plugin policy, not `kimura` core, owns ordinary agent access policy for `.kimura/` instead of `kimura` implementing a second sandbox layer.
-
-@planned
+@spec TASK_WORKSPACE.HARNESS.KIMURA_DOES_NOT_ENFORCE_REPO_LOCAL_STATE_SANDBOX
+`kimura` core does not enforce an additional sandbox over repo-local `.kimura/` state.
 */

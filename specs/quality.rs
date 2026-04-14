@@ -35,8 +35,3 @@ The clippy verification script passes `--all-features`.
 @spec QUALITY.RUST.CLIPPY.PINNED_FLAGS.DENY_WARNINGS
 The clippy verification script passes `-- -D warnings`.
 */
-
-/**
-@spec QUALITY.RUST.CLIPPY.SPEC_OWNED
-Kimura keeps the clippy verification command owned by the related spec instead of relying on implicit repo-wide lint defaults.
-*/

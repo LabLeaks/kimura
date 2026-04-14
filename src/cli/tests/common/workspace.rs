@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use std::fs;
+use std::process::{Child, Command, Stdio};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,11 @@ use std::time::{Duration, Instant};
 
 use toml::Value;
 
-use crate::common::{combined_output, run_cli, run_jj, run_jj_ok, signoff_state_home};
+use crate::common::{
+    active_task_workspace_lease_path, combined_output, run_cli, run_jj, run_jj_ok, run_jj_ok_in,
+    signoff_state_home,
+};
+use serde_json::Value as JsonValue;
 
 pub fn write_workspace_task_id(repo_root: &Path, workspace_name: &str, task_id: &str) {
     let path = repo_root
@@ -108,18 +113,35 @@ pub fn workspace_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
 }
 
 pub fn managed_workspace_root_dir(repo_root: &Path) -> PathBuf {
-    let repo_name = repo_root
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or("repo");
-    repo_root
-        .parent()
-        .unwrap_or(repo_root)
-        .join(format!(".{repo_name}-kimura-workspaces"))
+    repo_root.join(".kimura-workspaces")
 }
 
 pub fn managed_workspace_path(repo_root: &Path, task_id: &str) -> PathBuf {
     managed_workspace_root_dir(repo_root).join(format!("task-{task_id}"))
+}
+
+pub fn jj_workspace_names(repo_root: &Path) -> Vec<String> {
+    let output = run_jj(
+        repo_root,
+        &[
+            "workspace",
+            "list",
+            "-T",
+            "name ++ \"\\t\" ++ root ++ \"\\n\"",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "jj workspace list failed: {}",
+        combined_output(&output)
+    );
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            line.split_once('\t')
+                .map(|(name, _)| name.trim().to_string())
+        })
+        .collect()
 }
 
 pub fn local_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
@@ -130,22 +152,31 @@ pub fn local_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
         .join(format!("{workspace_name}.toml"))
 }
 
-pub fn lease_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
+pub fn execution_authorization_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
     repo_root
         .join(".kimura")
         .join("runtime")
-        .join("leases")
+        .join("execution-auth")
         .join(format!("{workspace_name}.toml"))
 }
 
-pub fn repair_artifacts_dir(repo_root: &Path) -> PathBuf {
-    repo_root.join(".kimura").join("runtime").join("repairs")
+pub fn recovery_artifacts_dir(repo_root: &Path) -> PathBuf {
+    repo_root.join(".kimura").join("runtime").join("recoveries")
 }
 
-pub fn write_lease_state_value(repo_root: &Path, workspace_name: &str, value: &Value) {
-    let path = lease_state_path(repo_root, workspace_name);
+pub fn write_execution_authorization_value(
+    repo_root: &Path,
+    workspace_name: &str,
+    value: &Value,
+) {
+    let path = execution_authorization_path(repo_root, workspace_name);
     fs::write(&path, value.to_string())
-        .unwrap_or_else(|err| panic!("failed to write lease state {}: {err}", path.display()));
+        .unwrap_or_else(|err| {
+            panic!(
+                "failed to write execution authorization state {}: {err}",
+                path.display()
+            )
+        });
 }
 
 pub fn current_jj_change_id(repo_root: &Path) -> String {
@@ -229,12 +260,63 @@ pub fn bind_task_to_managed_home(
     (workspace_root, env)
 }
 
+pub fn bind_task_to_managed_home_from(
+    repo_root: &Path,
+    start_cwd: &Path,
+    task_id: &str,
+) -> (PathBuf, Vec<(String, String)>) {
+    let start_output = crate::common::run_ok_in(start_cwd, &["task", "start", task_id]);
+    let workspace_root = start_output
+        .lines()
+        .find_map(|line| line.strip_prefix("Workspace root: "))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("missing workspace root in output:\n{start_output}"));
+    let credential_path = start_output
+        .lines()
+        .find_map(|line| line.strip_prefix("Session credential path: "))
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| panic!("missing session credential path in output:\n{start_output}"));
+    let env = vec![
+        (
+            "XDG_STATE_HOME".to_string(),
+            signoff_state_home(repo_root).display().to_string(),
+        ),
+        (
+            "KIMURA_SESSION_CREDENTIAL_PATH".to_string(),
+            credential_path,
+        ),
+    ];
+    (workspace_root, env)
+}
+
 pub fn establish_jj_baseline(repo_root: &Path, tracked_paths: &[&str]) {
     let mut args = vec!["file", "track"];
     args.extend(tracked_paths.iter().copied());
     run_jj_ok(repo_root, &args);
     run_jj_ok(repo_root, &["describe", "-m", "test baseline"]);
     run_jj_ok(repo_root, &["new"]);
+}
+
+pub fn establish_jj_baseline_in(cwd: &Path, tracked_paths: &[&str]) {
+    let mut args = vec!["file", "track"];
+    args.extend(tracked_paths.iter().copied());
+    run_jj_ok_in(cwd, &args);
+    run_jj_ok_in(cwd, &["describe", "-m", "test baseline"]);
+    run_jj_ok_in(cwd, &["new"]);
+}
+
+pub fn active_workspace_name(repo_root: &Path) -> String {
+    let path = active_task_workspace_lease_path(repo_root);
+    let raw = fs::read_to_string(&path).unwrap_or_default();
+    serde_json::from_str::<JsonValue>(&raw)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("workspace")
+                .and_then(JsonValue::as_str)
+                .map(ToOwned::to_owned)
+        })
+        .unwrap_or_else(|| "default".to_string())
 }
 
 pub fn wait_until(description: &str, timeout: Duration, mut predicate: impl FnMut() -> bool) {
@@ -259,17 +341,39 @@ pub fn remove_dir_all_eventually(path: &Path, description: &str) {
 
 pub struct WatchGuard {
     repo_root: PathBuf,
+    child: Child,
 }
 
 impl WatchGuard {
     pub fn start(repo_root: &Path, args: &[&str]) -> Self {
-        let mut command = vec!["watch", "start"];
-        command.extend_from_slice(args);
-        let output = crate::common::run_ok(repo_root, &command);
-        assert!(output.contains("Started watcher for workspace"));
-        Self {
+        let workspace_name = active_workspace_name(repo_root);
+        let mut command = Command::new(crate::common::binary_path());
+        command
+            .current_dir(repo_root)
+            .arg("watch")
+            .arg("run")
+            .arg("--workspace")
+            .arg(&workspace_name)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .env("XDG_STATE_HOME", signoff_state_home(repo_root))
+            .env("KIMURA_WORKSPACE_NAME", &workspace_name);
+        command.args(args);
+        let child = command.spawn().unwrap_or_else(|err| {
+            panic!(
+                "failed to spawn watch run in {}: {err}",
+                repo_root.display()
+            )
+        });
+        let guard = Self {
             repo_root: repo_root.to_path_buf(),
-        }
+            child,
+        };
+        wait_until("watcher to report running", Duration::from_secs(5), || {
+            guard.status().contains("Watcher running: yes")
+        });
+        guard
     }
 
     pub fn status(&self) -> String {
@@ -280,5 +384,15 @@ impl WatchGuard {
 impl Drop for WatchGuard {
     fn drop(&mut self) {
         let _ = run_cli(&self.repo_root, &["watch", "stop"]);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            match self.child.try_wait() {
+                Ok(Some(_)) => return,
+                Ok(None) => thread::sleep(Duration::from_millis(50)),
+                Err(_) => break,
+            }
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }

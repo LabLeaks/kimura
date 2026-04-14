@@ -17,7 +17,8 @@ Current blocker:
   - local marketplace wiring
   - `codex_hooks` feature enablement
 - but `codex exec` is not the authoritative oracle for turn-bound `Stop` behavior
-- the next real check is the interactive remote harness documented in `../docs/interactive-remote-harness.md`
+- the next real check should use the remote-harness approach described in `../_project/PRODUCT.md` rollout guidance and the hook/watch architecture direction in `../_project/adrs/0002-runtime-state-machine-hybrid.md`
 
 Design reference:
-- `../docs/hook-model.md`
+- `../specs/watch.rs`
+- `../_project/adrs/0002-runtime-state-machine-hybrid.md`

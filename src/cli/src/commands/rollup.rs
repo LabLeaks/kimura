@@ -6,6 +6,8 @@ use crate::config::find_repo_root;
 use crate::error::Result;
 use crate::render::render_rollup_result;
 use crate::rollup::execute_rollup;
+use crate::shell::{render_task_shell_enter, render_task_shell_exit, shell_handoff_enabled};
+use crate::workspace_lifecycle::resume_task;
 
 #[derive(Debug, Args)]
 pub struct RollupArgs {
@@ -19,6 +21,24 @@ pub struct RollupArgs {
 pub fn run(args: RollupArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let result = execute_rollup(&repo_root, &args.task_ids, args.onto.as_deref())?;
-    println!("{}", render_rollup_result(&result));
+    let rendered = render_rollup_result(&result);
+    if shell_handoff_enabled() {
+        eprintln!("{rendered}");
+        if let Some(parent_id) = &result.target_task_id {
+            let resumed = resume_task(&repo_root, parent_id)?;
+            println!(
+                "{}",
+                render_task_shell_enter(
+                    &resumed.workspace_root,
+                    &resumed.task.jj.workspace,
+                    &resumed.session_credential_path,
+                )
+            );
+        } else {
+            println!("{}", render_task_shell_exit(&repo_root, true, true));
+        }
+    } else {
+        println!("{rendered}");
+    }
     Ok(ExitCode::SUCCESS)
 }

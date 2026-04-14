@@ -1,6 +1,6 @@
 mod common;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use common::*;
 use toml::map::Map;
@@ -13,14 +13,24 @@ fn session_credential_path(output: &str) -> String {
         .unwrap_or_else(|| panic!("missing session credential path in output:\n{output}"))
 }
 
+fn active_lease_binding(repo_root: &Path) -> JsonValue {
+    let path = active_task_workspace_lease_path(repo_root);
+    let raw = std::fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("failed to read active lease {}: {err}", path.display()));
+    serde_json::from_str::<JsonValue>(&raw)
+        .unwrap_or_else(|err| panic!("failed to parse active lease {}: {err}", path.display()))
+}
+
 // @verifies LOCAL.DO_TRY.ARCHIVED_TRY_PROMOTION_RESTORES_CONTENT
 #[test]
 fn archived_try_promotion_restores_archived_content_and_updates_task_binding() {
     let repo_root = unique_temp_dir("archived-try");
     init_started_task(&repo_root, "1");
+    let task_one_home = managed_workspace_path(&repo_root, "1");
 
     run_ok(&repo_root, &["try", "alpha", "path"]);
-    write_file(&repo_root, "trial.txt", "alpha try\n");
+    std::fs::write(task_one_home.join("trial.txt"), "alpha try\n")
+        .expect("failed to write alpha try contents");
 
     let second_try = run_ok(&repo_root, &["try", "beta", "path"]);
     assert!(second_try.contains("Archived try: 1"));
@@ -35,15 +45,20 @@ fn archived_try_promotion_restores_archived_content_and_updates_task_binding() {
         .unwrap_or_default()
         .is_empty());
 
-    write_file(&repo_root, "trial.txt", "beta try\n");
+    std::fs::write(task_one_home.join("trial.txt"), "beta try\n")
+        .expect("failed to write beta try contents");
     let output = run_ok(&repo_root, &["do", "--try", "1"]);
-    assert!(output.contains("Local retrieval packet"));
+    assert!(output.contains("Current execution focus"));
     assert!(output.contains("Local intent: alpha path"));
 
-    assert_eq!(read_file(&repo_root, "trial.txt"), "alpha try\n");
+    assert_eq!(
+        std::fs::read_to_string(task_one_home.join("trial.txt"))
+            .expect("failed to read restored try contents"),
+        "alpha try\n"
+    );
     assert_eq!(
         task_change_id(&repo_root, "1"),
-        current_jj_change_id(&repo_root)
+        current_jj_change_id_in(&task_one_home)
     );
 
     run_ok(&repo_root, &["done"]);
@@ -51,7 +66,7 @@ fn archived_try_promotion_restores_archived_content_and_updates_task_binding() {
         .join(".kimura")
         .join("runtime")
         .join("local")
-        .join("default.toml")
+        .join("task-1.toml")
         .exists());
 }
 
@@ -60,31 +75,33 @@ fn archived_try_promotion_restores_archived_content_and_updates_task_binding() {
 fn do_from_active_try_archives_current_try_and_resets_to_origin() {
     let repo_root = unique_temp_dir("do-from-try");
     init_started_task(&repo_root, "1");
+    let task_one_home = managed_workspace_path(&repo_root, "1");
 
     run_ok(&repo_root, &["try", "speculative", "path"]);
-    let local_state = std::fs::read_to_string(local_state_path(&repo_root, "default"))
+    let local_state = std::fs::read_to_string(local_state_path(&repo_root, "task-1"))
         .expect("failed to read local runtime state")
         .parse::<Value>()
         .expect("failed to parse local runtime state");
-    let try_origin_commit_id = local_state["try_origin_commit_id"]
+    let try_origin_commit_id = local_state["origin_commit_id"]
         .as_str()
         .unwrap_or_default()
         .to_string();
-    write_file(&repo_root, "trial.txt", "speculative try\n");
+    std::fs::write(task_one_home.join("trial.txt"), "speculative try\n")
+        .expect("failed to write speculative try contents");
 
     let output = run_ok(&repo_root, &["do", "linear", "path"]);
     assert!(output.contains("Archived try: 1"));
-    assert!(output.contains("Local retrieval packet"));
+    assert!(output.contains("Current execution focus"));
     assert!(output.contains("Local intent: linear path"));
     assert!(output.contains("Active local mode: do"));
 
     assert!(
-        !repo_root.join("trial.txt").exists(),
+        !task_one_home.join("trial.txt").exists(),
         "do from try should reset the working copy to the try origin"
     );
     assert_eq!(
-        run_jj_ok(
-            &repo_root,
+        run_jj_ok_in(
+            &task_one_home,
             &["log", "-r", "parents(@)", "--no-graph", "-T", "commit_id"]
         )
         .trim(),
@@ -92,7 +109,7 @@ fn do_from_active_try_archives_current_try_and_resets_to_origin() {
     );
     assert_eq!(
         task_change_id(&repo_root, "1"),
-        current_jj_change_id(&repo_root)
+        current_jj_change_id_in(&task_one_home)
     );
 }
 
@@ -123,13 +140,15 @@ fn try_ids_are_monotonic_and_scoped_per_task() {
 
     run_ok(
         &repo_root,
-        &["task", "create", "second", "task", "--no-parent"],
+        &["task", "create", "second", "task", "--root"],
     );
     run_ok(&repo_root, &["task", "pause", "1"]);
     write_workspace_task_id(&repo_root, "default", "");
     run_ok(&repo_root, &["task", "start", "2"]);
     run_ok(&repo_root, &["try", "second-one"]);
-    write_file(&repo_root, "second.txt", "task two\n");
+    let task_two_home = managed_workspace_path(&repo_root, "2");
+    std::fs::write(task_two_home.join("second.txt"), "task two\n")
+        .expect("failed to write task two try contents");
     run_ok(&repo_root, &["try", "second-two"]);
 
     let task_two = task_file(&repo_root, "2");
@@ -140,10 +159,437 @@ fn try_ids_are_monotonic_and_scoped_per_task() {
     assert_eq!(archived_tries[0]["id"].as_str().unwrap_or_default(), "1");
 }
 
-// @verifies RETRIEVAL.DO_PACKET_INCLUDES_TASK_CONTEXT_AND_INTENT
+// @verifies LOCAL.TRY.RECORDS_EXPLICIT_PARENT_NODE_IDENTITY
 #[test]
-fn do_emits_retrieval_packet_with_task_context_and_intent() {
-    let repo_root = unique_temp_dir("retrieval-packet");
+fn archived_tries_record_the_explicit_parent_node_they_branched_from() {
+    let repo_root = unique_temp_dir("archived-try-parent-node");
+    init_started_task(&repo_root, "1");
+
+    run_ok(&repo_root, &["try", "root-alpha"]);
+    run_ok(&repo_root, &["try", "root-beta"]);
+
+    let root_alpha = archived_try_entry(&repo_root, "1", "1");
+    assert_eq!(
+        root_alpha["parent_node_id"].as_str().unwrap_or_default(),
+        "task"
+    );
+
+    run_ok(&repo_root, &["do", "reset", "from", "root", "try"]);
+    run_ok(&repo_root, &["done"]);
+    run_ok(&repo_root, &["task", "pause", "1"]);
+    run_ok(&repo_root, &["task", "create", "second", "task"]);
+    run_ok(&repo_root, &["task", "start", "2"]);
+    run_ok(&repo_root, &["do", "mainline", "scope"]);
+    run_ok(&repo_root, &["try", "alpha"]);
+    run_ok(&repo_root, &["try", "beta"]);
+    run_ok(&repo_root, &["try", "gamma"]);
+
+    let alpha = archived_try_entry(&repo_root, "2", "1");
+    let beta = archived_try_entry(&repo_root, "2", "2");
+    assert_eq!(
+        alpha["parent_node_id"].as_str().unwrap_or_default(),
+        "do:1"
+    );
+    assert_eq!(
+        beta["parent_node_id"].as_str().unwrap_or_default(),
+        "try:1"
+    );
+}
+
+// @verifies LOCAL.TRY.CAN_BRANCH_FROM_DO_OR_TRY
+#[test]
+fn try_can_branch_from_the_current_do_or_another_try() {
+    let repo_root = unique_temp_dir("try-branches-from-do-or-try");
+    init_started_task(&repo_root, "1");
+
+    run_ok(&repo_root, &["do", "mainline", "scope"]);
+    run_ok(&repo_root, &["try", "alpha"]);
+
+    let first_try_state = std::fs::read_to_string(local_state_path(&repo_root, "task-1"))
+        .expect("failed to read local runtime state")
+        .parse::<Value>()
+        .expect("failed to parse local runtime state");
+    assert_eq!(
+        first_try_state["parent_node_id"].as_str().unwrap_or_default(),
+        "do:1"
+    );
+
+    run_ok(&repo_root, &["try", "beta"]);
+    let second_try_state = std::fs::read_to_string(local_state_path(&repo_root, "task-1"))
+        .expect("failed to read local runtime state")
+        .parse::<Value>()
+        .expect("failed to parse local runtime state");
+    assert_eq!(
+        second_try_state["parent_node_id"].as_str().unwrap_or_default(),
+        "try:1"
+    );
+}
+
+// @verifies LOCAL.DO.CHECKPOINTS_FORM_THE_MAINLINE
+#[test]
+fn do_checkpoints_form_the_mainline_and_tries_stay_separate() {
+    let repo_root = unique_temp_dir("do-mainline");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "first", "scope"]);
+    run_ok_in(&task_home, &["done"]);
+    run_ok_in(&task_home, &["do", "second", "scope"]);
+    run_ok_in(&task_home, &["done"]);
+    run_ok_in(&task_home, &["do", "third", "scope"]);
+    run_ok_in(&task_home, &["try", "alpha"]);
+    run_ok_in(&task_home, &["try", "beta"]);
+
+    let task = task_file(&repo_root, "1");
+    let do_history = task["do_history"]
+        .as_array()
+        .expect("do_history should be an array");
+    let archived_tries = task["archived_tries"]
+        .as_array()
+        .expect("archived_tries should be an array");
+    assert_eq!(do_history.len(), 2);
+    assert_eq!(do_history[0]["id"].as_str().unwrap_or_default(), "1");
+    assert_eq!(do_history[0]["description"].as_str().unwrap_or_default(), "first scope");
+    assert_eq!(do_history[1]["id"].as_str().unwrap_or_default(), "2");
+    assert_eq!(
+        do_history[1]["description"].as_str().unwrap_or_default(),
+        "second scope"
+    );
+    assert_eq!(archived_tries.len(), 1);
+    assert_eq!(archived_tries[0]["id"].as_str().unwrap_or_default(), "1");
+
+    let status = run_ok_in(&task_home, &["task", "status"]);
+    assert!(status.contains("Mainline do history:"));
+    assert!(status.contains("- do:1 first scope"));
+    assert!(status.contains("- do:2 second scope"));
+    assert!(status.contains("Archived tries:"));
+    assert!(status.contains("- try:1 alpha parent=do:3"));
+}
+
+// @verifies LOCAL.DO.TITLE_IS_IMMUTABLE_WITHIN_OPEN_SCOPE
+#[test]
+fn active_do_keeps_its_original_scope_until_closed() {
+    let repo_root = unique_temp_dir("do-title-immutable");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "first", "scope"]);
+    let err = run_err_in(&task_home, &["do", "second", "scope"]);
+    assert!(err.contains("workspace already has an active do"));
+
+    let local_state = std::fs::read_to_string(local_state_path(&repo_root, "task-1"))
+        .expect("failed to read local runtime state")
+        .parse::<Value>()
+        .expect("failed to parse local runtime state");
+    assert_eq!(
+        local_state["description"].as_str().unwrap_or_default(),
+        "first scope"
+    );
+}
+
+// @verifies LOCAL.TRY.ARCHIVED_TRIES_FORM_A_SINGLE_PARENT_TREE
+#[test]
+fn archived_tries_form_a_single_parent_tree() {
+    let repo_root = unique_temp_dir("try-single-parent-tree");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "mainline", "scope"]);
+    run_ok_in(&task_home, &["try", "alpha"]);
+    run_ok_in(&task_home, &["try", "beta"]);
+    run_ok_in(&task_home, &["try", "gamma"]);
+
+    let task = task_file(&repo_root, "1");
+    let archived_tries = task["archived_tries"]
+        .as_array()
+        .expect("archived_tries should be an array");
+    assert_eq!(archived_tries.len(), 2);
+    for archived in archived_tries {
+        let parent = archived["parent_node_id"].as_str().unwrap_or_default();
+        assert!(!parent.is_empty());
+        assert!(archived.get("parent_node_ids").is_none());
+    }
+    assert_eq!(
+        archived_tries[0]["parent_node_id"].as_str().unwrap_or_default(),
+        "do:1"
+    );
+    assert_eq!(
+        archived_tries[1]["parent_node_id"].as_str().unwrap_or_default(),
+        "try:1"
+    );
+}
+
+// @verifies LOCAL.UNDO.DISPOSES_ONLY_THE_CURRENT_ACTIVE_DO
+#[test]
+fn undo_disposes_the_current_active_do_and_restores_the_origin_state() {
+    let repo_root = unique_temp_dir("undo-disposes-current-do");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "completed", "scope"]);
+    run_ok_in(&task_home, &["done"]);
+    run_ok_in(&task_home, &["do", "active", "scope"]);
+    std::fs::write(task_home.join("scratch.txt"), "undo me\n")
+        .expect("failed to write scratch file");
+
+    let output = run_ok_in(&task_home, &["undo"]);
+    assert!(output.contains("Undid active do: 2"));
+    assert!(output.contains("Recovered title: active scope"));
+    assert!(
+        !task_home.join("scratch.txt").exists(),
+        "undo should restore the do origin state"
+    );
+    assert!(
+        !local_state_path(&repo_root, "task-1").exists(),
+        "undo should clear the active local state"
+    );
+
+    let task = task_file(&repo_root, "1");
+    let do_history = task["do_history"]
+        .as_array()
+        .expect("do_history should be an array");
+    assert_eq!(do_history.len(), 1);
+    assert_eq!(do_history[0]["id"].as_str().unwrap_or_default(), "1");
+    assert_eq!(
+        do_history[0]["description"].as_str().unwrap_or_default(),
+        "completed scope"
+    );
+
+    let redoable = task["redoable_undone_do"]
+        .as_table()
+        .expect("redoable_undone_do should be a table");
+    assert_eq!(redoable["id"].as_str().unwrap_or_default(), "2");
+    assert_eq!(
+        redoable["description"].as_str().unwrap_or_default(),
+        "active scope"
+    );
+}
+
+// @verifies LOCAL.UNDO.KEEPS_ONE_REDOABLE_UNDONE_DO
+#[test]
+fn undo_keeps_exactly_one_redoable_undone_do_slot() {
+    let repo_root = unique_temp_dir("undo-one-slot");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "first", "scope"]);
+    run_ok_in(&task_home, &["undo"]);
+    run_ok_in(&task_home, &["redo"]);
+    run_ok_in(&task_home, &["undo"]);
+    run_ok_in(&task_home, &["do", "second", "scope"]);
+    run_ok_in(&task_home, &["undo"]);
+
+    let task = task_file(&repo_root, "1");
+    let redoable = task["redoable_undone_do"]
+        .as_table()
+        .expect("redoable_undone_do should be a table");
+    assert_eq!(redoable["id"].as_str().unwrap_or_default(), "2");
+    assert_eq!(
+        redoable["description"].as_str().unwrap_or_default(),
+        "second scope"
+    );
+}
+
+// @verifies LOCAL.UNDO.REDOABLE_SLOT_RETAINS_THE_UNDONE_DO_METADATA
+#[test]
+fn undo_redoable_slot_retains_the_undone_do_metadata() {
+    let repo_root = unique_temp_dir("undo-slot-metadata");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "metadata", "scope"]);
+    std::fs::write(task_home.join("metadata.txt"), "recoverable\n")
+        .expect("failed to write metadata file");
+    run_ok_in(&task_home, &["undo"]);
+
+    let task = task_file(&repo_root, "1");
+    let redoable = task["redoable_undone_do"]
+        .as_table()
+        .expect("redoable_undone_do should be a table");
+    assert_eq!(redoable["id"].as_str().unwrap_or_default(), "1");
+    assert_eq!(
+        redoable["description"].as_str().unwrap_or_default(),
+        "metadata scope"
+    );
+    assert_eq!(
+        redoable["workspace"].as_str().unwrap_or_default(),
+        "task-1"
+    );
+    assert!(!redoable["origin_commit_id"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
+    assert!(!redoable["change_id"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
+    assert!(!redoable["commit_id"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
+    assert!(!redoable["cleared_at"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
+}
+
+// @verifies LOCAL.UNDO.NEW_DO_OR_TRY_CLEARS_REDOABLE_UNDONE_DO
+#[test]
+fn starting_a_new_do_or_try_clears_the_redoable_undone_do_slot() {
+    let repo_root = unique_temp_dir("undo-slot-cleared");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "recoverable", "scope"]);
+    run_ok_in(&task_home, &["undo"]);
+    run_ok_in(&task_home, &["do", "next", "scope"]);
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(
+        task.get("redoable_undone_do")
+            .and_then(|value| value.get("id"))
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        ""
+    );
+
+    run_ok_in(&task_home, &["undo"]);
+    run_ok_in(&task_home, &["try", "speculative"]);
+    let task = task_file(&repo_root, "1");
+    assert_eq!(
+        task.get("redoable_undone_do")
+            .and_then(|value| value.get("id"))
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        ""
+    );
+}
+
+// @verifies LOCAL.REDO.RESTORES_THE_ONE_UNDONE_DO
+#[test]
+fn redo_restores_the_one_undone_do() {
+    let repo_root = unique_temp_dir("redo");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "recover", "scope"]);
+    std::fs::write(task_home.join("recover.txt"), "restore me\n")
+        .expect("failed to write recover file");
+    run_ok_in(&task_home, &["undo"]);
+
+    let output = run_ok_in(&task_home, &["redo"]);
+    assert!(output.contains("Redid undone do"));
+    assert!(output.contains("Local intent: recover scope"));
+    assert_eq!(
+        std::fs::read_to_string(task_home.join("recover.txt"))
+            .expect("failed to read recovered contents"),
+        "restore me\n"
+    );
+    let local_state = std::fs::read_to_string(local_state_path(&repo_root, "task-1"))
+        .expect("failed to read local runtime state")
+        .parse::<Value>()
+        .expect("failed to parse local runtime state");
+    assert_eq!(local_state["node_id"].as_str().unwrap_or_default(), "1");
+    assert_eq!(
+        local_state["description"].as_str().unwrap_or_default(),
+        "recover scope"
+    );
+    let task = task_file(&repo_root, "1");
+    assert_eq!(
+        task.get("redoable_undone_do")
+            .and_then(|value| value.get("id"))
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        ""
+    );
+}
+
+// @verifies LIFECYCLE.TASK_VIEW.TOP_LEVEL_STATUS_ALIASES_ACTIVE_TASK_STATUS
+#[test]
+fn top_level_status_aliases_task_status_for_the_active_task_workspace() {
+    let repo_root = unique_temp_dir("top-level-status-alias");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    let top_level = run_ok_in(&task_home, &["status"]);
+    let task_status = run_ok_in(&task_home, &["task", "status"]);
+    assert_eq!(top_level, task_status);
+}
+
+// @verifies LIFECYCLE.TASK_VIEW.STATUS_SURFACES_CURRENT_EXECUTION_NODE
+#[test]
+fn task_status_surfaces_the_current_execution_node() {
+    let repo_root = unique_temp_dir("status-current-node");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "mainline", "scope"]);
+    let do_status = run_ok_in(&task_home, &["task", "status"]);
+    assert!(do_status.contains("Current execution node:"));
+    assert!(do_status.contains("- do:1 mainline scope"));
+
+    run_ok_in(&task_home, &["try", "alpha"]);
+
+    let status = run_ok_in(&task_home, &["task", "status"]);
+    assert!(status.contains("Current execution node:"));
+    assert!(status.contains("- try:1 alpha parent=do:1"));
+}
+
+// @verifies LIFECYCLE.TASK_VIEW.STATUS_LISTS_MAINLINE_DO_HISTORY
+#[test]
+fn task_status_lists_mainline_do_history() {
+    let repo_root = unique_temp_dir("status-do-history");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "first", "scope"]);
+    run_ok_in(&task_home, &["done"]);
+    run_ok_in(&task_home, &["do", "second", "scope"]);
+    run_ok_in(&task_home, &["done"]);
+
+    let status = run_ok_in(&task_home, &["task", "status"]);
+    assert!(status.contains("Mainline do history:"));
+    assert!(status.contains("- do:1 first scope"));
+    assert!(status.contains("- do:2 second scope"));
+}
+
+// @verifies LIFECYCLE.TASK_VIEW.STATUS_LISTS_ARCHIVED_TRIES_WITH_PARENT_POINTERS
+#[test]
+fn task_status_lists_archived_tries_with_parent_pointers() {
+    let repo_root = unique_temp_dir("status-archived-tries");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "mainline", "scope"]);
+    run_ok_in(&task_home, &["try", "alpha"]);
+    run_ok_in(&task_home, &["try", "beta"]);
+    run_ok_in(&task_home, &["try", "gamma"]);
+
+    let status = run_ok_in(&task_home, &["task", "status"]);
+    assert!(status.contains("Archived tries:"));
+    assert!(status.contains("- try:1 alpha parent=do:1"));
+    assert!(status.contains("- try:2 beta parent=try:1"));
+}
+
+// @verifies LIFECYCLE.TASK_VIEW.STATUS_SURFACES_REDOABLE_UNDONE_DO
+#[test]
+fn task_status_surfaces_the_one_redoable_undone_do() {
+    let repo_root = unique_temp_dir("status-recoverable-undo");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok_in(&task_home, &["do", "recoverable", "scope"]);
+    run_ok_in(&task_home, &["undo"]);
+
+    let status = run_ok_in(&task_home, &["task", "status"]);
+    assert!(status.contains("Redoable undone do:"));
+    assert!(status.contains("- do:1 recoverable scope"));
+}
+
+// @verifies LOCAL.DO.RENDERS_LIGHTWEIGHT_EXECUTION_HEADER
+#[test]
+fn do_renders_lightweight_execution_header_without_replaying_task_context() {
+    let repo_root = unique_temp_dir("do-lightweight-header");
     init_started_task(&repo_root, "1");
 
     let mut task = task_file(&repo_root, "1");
@@ -165,8 +611,8 @@ fn do_emits_retrieval_packet_with_task_context_and_intent() {
     context.insert(
         "refs".to_string(),
         Value::Array(vec![
-            Value::String("README.md".to_string()),
-            Value::String("docs/change-model.md".to_string()),
+            Value::String("fixtures/task-overview.md".to_string()),
+            Value::String("fixtures/local-execution.md".to_string()),
         ]),
     );
     context.insert(
@@ -178,21 +624,66 @@ fn do_emits_retrieval_packet_with_task_context_and_intent() {
     );
     write_task_file(&repo_root, "1", &task);
 
-    let output = run_ok(&repo_root, &["do", "refine", "retrieval", "contract"]);
-    assert!(output.contains("Local retrieval packet"));
+    let output = run_ok(&repo_root, &["do", "refine", "execution", "header"]);
+    assert!(output.contains("Current execution focus"));
     assert!(output.contains("Task: 1 spec task"));
-    assert!(output.contains("Local intent: refine retrieval contract"));
-    assert!(output.contains("Task description:"));
-    assert!(output.contains("- Task-level description"));
-    assert!(output.contains("Planned work:"));
-    assert!(output.contains("- touch parser"));
-    assert!(output.contains("- update tests"));
-    assert!(output.contains("Context refs:"));
-    assert!(output.contains("- README.md"));
-    assert!(output.contains("- docs/change-model.md"));
-    assert!(output.contains("Context guidance:"));
-    assert!(output.contains("- Prefer thin jj wrappers"));
-    assert!(output.contains("- Keep output machine-readable"));
+    assert!(output.contains("Mode: do"));
+    assert!(output.contains("Local intent: refine execution header"));
+    assert!(output.contains("Current jj change: "));
+    assert!(!output.contains("Task description:"));
+    assert!(!output.contains("Planned work:"));
+    assert!(!output.contains("Context refs:"));
+    assert!(!output.contains("Context guidance:"));
+}
+
+// @verifies LOCAL.TRY.RENDERS_LIGHTWEIGHT_EXECUTION_HEADER
+#[test]
+fn try_renders_lightweight_execution_header_without_replaying_task_context() {
+    let repo_root = unique_temp_dir("try-lightweight-header");
+    init_started_task(&repo_root, "1");
+
+    let mut task = task_file(&repo_root, "1");
+    let root = task
+        .as_table_mut()
+        .expect("task root should be a TOML table");
+    root.insert(
+        "description".to_string(),
+        Value::String("Task-level description".to_string()),
+    );
+    root.insert(
+        "planned_work".to_string(),
+        Value::Array(vec![
+            Value::String("touch parser".to_string()),
+            Value::String("update tests".to_string()),
+        ]),
+    );
+    let context = ensure_table(&mut task, "context");
+    context.insert(
+        "refs".to_string(),
+        Value::Array(vec![
+            Value::String("fixtures/task-overview.md".to_string()),
+            Value::String("fixtures/local-execution.md".to_string()),
+        ]),
+    );
+    context.insert(
+        "guidance".to_string(),
+        Value::Array(vec![
+            Value::String("Prefer thin jj wrappers".to_string()),
+            Value::String("Keep output machine-readable".to_string()),
+        ]),
+    );
+    write_task_file(&repo_root, "1", &task);
+
+    let output = run_ok(&repo_root, &["try", "branch", "auth", "idea"]);
+    assert!(output.contains("Current execution focus"));
+    assert!(output.contains("Task: 1 spec task"));
+    assert!(output.contains("Mode: try"));
+    assert!(output.contains("Local intent: branch auth idea"));
+    assert!(output.contains("Current jj change: "));
+    assert!(!output.contains("Task description:"));
+    assert!(!output.contains("Planned work:"));
+    assert!(!output.contains("Context refs:"));
+    assert!(!output.contains("Context guidance:"));
 }
 
 // @verifies LIFECYCLE.TASK_START.NON_HOME_WORKSPACE_CREATES_DEDICATED_TASK_HOME
@@ -215,7 +706,7 @@ fn task_start_from_non_home_workspace_creates_dedicated_task_home() {
 
     let create_output = run_ok_in(
         &sibling,
-        &["task", "create", "workspace", "two", "--no-parent"],
+        &["task", "create", "workspace", "two", "--root"],
     );
     assert!(create_output.contains("Created task 2: workspace two"));
 
@@ -235,14 +726,50 @@ fn task_start_from_non_home_workspace_creates_dedicated_task_home() {
     assert!(home_status.contains("Workspace: task-2"));
     assert!(home_status.contains("Active task: 2"));
 
-    let default_status = run_ok(&repo_root, &["task", "status"]);
-    assert!(default_status.contains("Workspace: default"));
-    assert!(default_status.contains("Paused task: 1"));
+    let paused_status = combined_output(&run_ok_with_owned_env(
+        &repo_root,
+        &["task", "status"],
+        &[(String::from("KIMURA_WORKSPACE_NAME"), String::from("task-1"))],
+    ));
+    assert!(paused_status.contains("Workspace: task-1"));
+    assert!(paused_status.contains("Paused task: 1"));
 
     let task_two = task_file(&repo_root, "2");
     assert_eq!(
         task_two["jj"]["workspace"].as_str().unwrap_or_default(),
         "task-2"
+    );
+}
+
+// @verifies TASK_WORKSPACE.PATH.MANAGED_TASK_WORKSPACES_LIVE_IN_REPO_LOCAL_ROOT
+#[test]
+fn managed_task_workspaces_live_under_repo_local_kimura_workspaces_root() {
+    let repo_root = unique_temp_dir("managed-workspace-root");
+    init_started_task(&repo_root, "1");
+
+    let sibling = repo_root.join("sibling");
+    let add_output = run_jj(&repo_root, &["workspace", "add", "sibling"]);
+    assert!(
+        add_output.status.success(),
+        "jj workspace add failed: {}",
+        combined_output(&add_output)
+    );
+    run_ok_in(
+        &sibling,
+        &["task", "create", "workspace", "two", "--root"],
+    );
+
+    let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
+    let rendered_workspace_root = PathBuf::from(
+        start_output
+            .lines()
+            .find_map(|line| line.strip_prefix("Workspace root: "))
+            .unwrap_or_else(|| panic!("missing workspace root in output:\n{start_output}")),
+    );
+
+    assert_eq!(
+        normalized_path_string(&rendered_workspace_root),
+        normalized_path_string(&repo_root.join(".kimura-workspaces").join("task-2"))
     );
 }
 
@@ -261,20 +788,31 @@ fn task_start_reuses_existing_task_home_instead_of_rebinding_current_workspace()
         combined_output(&add_output)
     );
 
+    let task_one_home = managed_workspace_path(&repo_root, "1");
     let start_output = run_ok_in(&sibling, &["task", "start", "1"]);
-    assert!(start_output.contains("Started task 1 in workspace default"));
+    assert!(start_output.contains("Started task 1 in workspace task-1"));
     assert!(start_output.contains("Workspace root:"));
     assert!(start_output.contains("Session credential path:"));
+    let rendered_workspace_root = PathBuf::from(
+        start_output
+            .lines()
+            .find_map(|line| line.strip_prefix("Workspace root: "))
+            .unwrap_or_else(|| panic!("missing workspace root in output:\n{start_output}")),
+    );
+    assert_eq!(
+        normalized_path_string(&rendered_workspace_root),
+        normalized_path_string(&task_one_home)
+    );
 
-    let default_status = run_ok(&repo_root, &["task", "status"]);
-    assert!(default_status.contains("Workspace: default"));
-    assert!(default_status.contains("Active task: 1"));
+    let task_status = run_ok_in(&task_one_home, &["task", "status"]);
+    assert!(task_status.contains("Workspace: task-1"));
+    assert!(task_status.contains("Active task: 1"));
 
     let sibling_status = run_ok_in(&sibling, &["task", "status"]);
     assert!(sibling_status.contains("No active kimura task for workspace: sibling"));
 
     assert_eq!(
-        read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "default")),
+        read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "task-1")),
         "1"
     );
     assert_eq!(
@@ -285,7 +823,7 @@ fn task_start_reuses_existing_task_home_instead_of_rebinding_current_workspace()
     let task = task_file(&repo_root, "1");
     assert_eq!(
         task["jj"]["workspace"].as_str().unwrap_or_default(),
-        "default"
+        "task-1"
     );
 }
 
@@ -385,7 +923,7 @@ fn task_start_emits_execution_brief_with_task_context() {
     ));
     assert!(output
         .contains("- [review] review: human review required reviewer=maintainer status=pending"));
-    assert!(output.contains("Workspace: default"));
+    assert!(output.contains("Workspace: task-1"));
     assert!(output.contains("Change: "));
 }
 
@@ -401,7 +939,42 @@ fn do_auto_resolves_current_session_authority_from_xdg_state() {
         &[("KIMURA_SESSION_CREDENTIAL_PATH".to_string(), String::new())],
     ));
     assert!(output.contains("Started active do"));
-    assert!(output.contains("Local retrieval packet"));
+    assert!(output.contains("Current execution focus"));
+}
+
+// @verifies LOCAL.DO.CHECKPOINT_IDS_ARE_MONOTONIC_PER_TASK
+#[test]
+fn do_checkpoint_ids_are_monotonic_per_task() {
+    let repo_root = unique_temp_dir("do-checkpoint-ids");
+    init_started_task(&repo_root, "1");
+
+    run_ok(&repo_root, &["do", "first", "scope"]);
+    run_ok(&repo_root, &["done"]);
+    run_ok(&repo_root, &["do", "second", "scope"]);
+    run_ok(&repo_root, &["done"]);
+
+    let task_one = task_file(&repo_root, "1");
+    let history = task_one["do_history"]
+        .as_array()
+        .expect("do_history should be an array");
+    assert_eq!(history[0]["id"].as_str().unwrap_or_default(), "1");
+    assert_eq!(history[1]["id"].as_str().unwrap_or_default(), "2");
+
+    run_ok(
+        &repo_root,
+        &["task", "create", "second", "task", "--root"],
+    );
+    run_ok(&repo_root, &["task", "pause", "1"]);
+    write_workspace_task_id(&repo_root, "default", "");
+    run_ok(&repo_root, &["task", "start", "2"]);
+    run_ok(&repo_root, &["do", "fresh", "scope"]);
+    run_ok(&repo_root, &["done"]);
+
+    let task_two = task_file(&repo_root, "2");
+    let history = task_two["do_history"]
+        .as_array()
+        .expect("do_history should be an array");
+    assert_eq!(history[0]["id"].as_str().unwrap_or_default(), "1");
 }
 
 // @verifies TASK_WORKSPACE.CREDENTIALS.IMPLICIT_SESSION_AUTHORITY
@@ -418,7 +991,7 @@ fn task_start_establishes_implicit_session_authority_for_follow_on_do() {
     assert!(output.contains("Started active do"));
 }
 
-// @verifies TASK_WORKSPACE.CREDENTIALS.LIVE_AUTHORITY_LIVES_IN_USER_LOCAL_XDG_STATE
+// @verifies TASK_WORKSPACE.CREDENTIALS.ACTIVE_AUTHORITY_STATE_LIVES_IN_USER_LOCAL_XDG_STATE
 #[test]
 fn task_workspace_authority_artifacts_live_in_user_local_xdg_state() {
     let repo_root = unique_temp_dir("task-workspace-authority-in-xdg");
@@ -436,18 +1009,19 @@ fn task_workspace_authority_artifacts_live_in_user_local_xdg_state() {
     assert!(active_lease_path.exists());
 }
 
-// @verifies TASK_WORKSPACE.CREDENTIALS.DISTINCT_FROM_REVIEW_SIGNOFF_SECRET
+// @verifies TASK_WORKSPACE.CREDENTIALS.DISTINCT_FROM_TASK_APPROVAL_SECRET
 #[test]
-fn task_workspace_session_authority_is_distinct_from_review_signoff_secret() {
-    let repo_root = unique_temp_dir("task-workspace-vs-signoff-secret");
+fn task_workspace_session_authority_is_distinct_from_task_approval_secret() {
+    let repo_root = unique_temp_dir("task-workspace-vs-task-approval-secret");
     init_started_task(&repo_root, "1");
 
     let start_output = run_ok(&repo_root, &["task", "start", "1"]);
     let session_credential_path = PathBuf::from(session_credential_path(&start_output));
     let review_secret_path = signoff_secret_path(&repo_root);
+    write_secret(&repo_root, "signoff-secret\n");
 
     assert!(session_credential_path.exists());
-    assert!(!review_secret_path.exists());
+    assert!(review_secret_path.exists());
     assert_ne!(session_credential_path, review_secret_path);
 
     let output = combined_output(&run_ok_with_owned_env(
@@ -456,6 +1030,33 @@ fn task_workspace_session_authority_is_distinct_from_review_signoff_secret() {
         &[("KIMURA_SESSION_CREDENTIAL_PATH".to_string(), String::new())],
     ));
     assert!(output.contains("Started active do"));
+    run_ok(&repo_root, &["undo"]);
+
+    let approval_only_state_home = unique_temp_dir("approval-only-state-home");
+    let approval_only_secret = approval_only_state_home
+        .join("kimura")
+        .join("signoff-secret");
+    std::fs::create_dir_all(
+        approval_only_secret
+            .parent()
+            .expect("approval secret should have parent dir"),
+    )
+    .expect("failed to create approval-only XDG state root");
+    std::fs::write(&approval_only_secret, "signoff-secret\n")
+        .expect("failed to write approval-only signoff secret");
+
+    let approval_only = run_err_with_owned_env(
+        &repo_root,
+        &["try", "approval", "is", "not", "execution"],
+        &[
+            ("KIMURA_SESSION_CREDENTIAL_PATH".to_string(), String::new()),
+            (
+                "XDG_STATE_HOME".to_string(),
+                approval_only_state_home.display().to_string(),
+            ),
+        ],
+    );
+    assert!(approval_only.contains("workspace requires an active task-workspace session credential"));
 }
 
 // @verifies LOCAL.DONE.RECORDS_DURABLE_CHECKPOINT
@@ -486,7 +1087,7 @@ fn done_records_durable_checkpoint_and_keeps_task_open() {
     );
     assert_eq!(
         checkpoint["workspace"].as_str().unwrap_or_default(),
-        "default"
+        "task-1"
     );
     assert_eq!(
         checkpoint["change_id"].as_str().unwrap_or_default(),
@@ -498,12 +1099,12 @@ fn done_records_durable_checkpoint_and_keeps_task_open() {
         .is_empty());
 
     assert_eq!(
-        read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "default")),
+        read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "task-1")),
         "1"
     );
     let reopened_do = run_ok(&repo_root, &["do", "second", "checkpoint"]);
     assert!(reopened_do.contains("Started active do"));
-    assert!(reopened_do.contains("Local retrieval packet"));
+    assert!(reopened_do.contains("Current execution focus"));
 
     let task_show = run_ok(&repo_root, &["task", "show", "1"]);
     assert!(task_show.contains("Do checkpoints: 1"));
@@ -528,8 +1129,27 @@ fn done_preserves_task_workspace_authority_for_follow_on_work() {
         credential_path.exists(),
         "done should preserve the active task-workspace credential"
     );
+    let active_lease_path = active_task_workspace_lease_path(&repo_root);
     assert!(
-        !lease_state_path(&repo_root, "default").exists(),
+        active_lease_path.exists(),
+        "done should preserve the surrounding active task-workspace lease"
+    );
+    let active_lease = std::fs::read_to_string(&active_lease_path).unwrap_or_else(|err| {
+        panic!(
+            "failed to read active task-workspace lease {}: {err}",
+            active_lease_path.display()
+        )
+    });
+    let active_lease: JsonValue = serde_json::from_str(&active_lease).unwrap_or_else(|err| {
+        panic!(
+            "failed to parse active task-workspace lease {}: {err}",
+            active_lease_path.display()
+        )
+    });
+    assert_eq!(active_lease["task_id"].as_str().unwrap_or_default(), "1");
+    assert_eq!(active_lease["workspace"].as_str().unwrap_or_default(), "task-1");
+    assert!(
+        !execution_authorization_path(&repo_root, "task-1").exists(),
         "done should clear only the active local authorization"
     );
     let reopened = combined_output(&run_ok_with_owned_env(
@@ -538,7 +1158,32 @@ fn done_preserves_task_workspace_authority_for_follow_on_work() {
         &[("KIMURA_SESSION_CREDENTIAL_PATH".to_string(), String::new())],
     ));
     assert!(reopened.contains("Started active do"));
-    assert!(reopened.contains("Local retrieval packet"));
+    assert!(reopened.contains("Current execution focus"));
+}
+
+// @verifies LOCAL.DONE.REQUIRES_VALID_SIGNED_AUTHORIZATION
+#[test]
+fn done_requires_valid_signed_authorization() {
+    let repo_root = unique_temp_dir("done-requires-valid-signed-authorization");
+    init_started_task(&repo_root, "1");
+    run_ok(&repo_root, &["do", "signed", "lease"]);
+
+    let mut authorization =
+        std::fs::read_to_string(execution_authorization_path(&repo_root, "task-1"))
+        .expect("failed to read active local execution authorization state")
+        .parse::<Value>()
+        .expect("failed to parse active local execution authorization state");
+    let authorization_table = authorization
+        .as_table_mut()
+        .expect("authorization state should be a TOML table");
+    authorization_table.insert(
+        "signature".to_string(),
+        Value::String("tampered-signature".to_string()),
+    );
+    write_execution_authorization_value(&repo_root, "task-1", &authorization);
+
+    let output = run_err(&repo_root, &["done"]);
+    assert!(output.contains("active task-workspace authorization state is invalid: task-1"));
 }
 
 // @verifies LOCAL.DO.REQUIRES_ACTIVE_SESSION_CREDENTIAL
@@ -555,6 +1200,28 @@ fn do_requires_active_session_credential() {
             (
                 "XDG_STATE_HOME".to_string(),
                 unique_temp_dir("missing-session-state-home")
+                    .display()
+                    .to_string(),
+            ),
+        ],
+    );
+    assert!(output.contains("workspace requires an active task-workspace session credential"));
+}
+
+// @verifies LOCAL.TRY.REQUIRES_ACTIVE_SESSION_CREDENTIAL
+#[test]
+fn try_requires_active_session_credential() {
+    let repo_root = unique_temp_dir("try-requires-session-credential");
+    init_started_task(&repo_root, "1");
+
+    let output = run_err_with_owned_env(
+        &repo_root,
+        &["try", "missing", "credential"],
+        &[
+            ("KIMURA_SESSION_CREDENTIAL_PATH".to_string(), String::new()),
+            (
+                "XDG_STATE_HOME".to_string(),
+                unique_temp_dir("missing-try-session-state-home")
                     .display()
                     .to_string(),
             ),
@@ -580,7 +1247,7 @@ fn do_rejects_session_credentials_from_other_task_workspaces_or_repos() {
     );
     run_ok_in(
         &sibling,
-        &["task", "create", "workspace", "two", "--no-parent"],
+        &["task", "create", "workspace", "two", "--root"],
     );
     let sibling_start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     let sibling_credential_path = sibling_start_output
@@ -605,7 +1272,7 @@ fn do_rejects_session_credentials_from_other_task_workspaces_or_repos() {
         )],
     );
     assert!(wrong_workspace.contains(
-        "task-workspace session credential does not match workspace/task context: default"
+        "task-workspace session credential does not match workspace/task context: task-1"
     ));
 
     let other_repo = unique_temp_dir("credential-scope-other-repo");
@@ -625,7 +1292,7 @@ fn do_rejects_session_credentials_from_other_task_workspaces_or_repos() {
         ],
     );
     assert!(wrong_repo.contains(
-        "task-workspace session credential does not match workspace/task context: default"
+        "task-workspace session credential does not match workspace/task context: task-1"
     ));
 }
 
@@ -644,7 +1311,7 @@ fn task_pause_releases_task_workspace_lease_and_keeps_workspace_home() {
     );
     run_ok_in(
         &sibling,
-        &["task", "create", "workspace", "two", "--no-parent"],
+        &["task", "create", "workspace", "two", "--root"],
     );
     let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     let workspace_root = managed_workspace_path(&repo_root, "2");
@@ -668,7 +1335,7 @@ fn task_pause_releases_task_workspace_lease_and_keeps_workspace_home() {
         "2"
     );
     assert!(
-        !lease_state_path(&repo_root, "task-2").exists(),
+        !execution_authorization_path(&repo_root, "task-2").exists(),
         "pause should release the active local authorization lease"
     );
 }
@@ -695,7 +1362,7 @@ fn task_pause_requires_the_current_session_credential() {
     assert!(output.contains("workspace requires an active task-workspace session credential"));
 }
 
-// @verifies WATCH.LEASE_GIVEUP_REQUIRES_SIGNED_TRANSITION
+// @verifies WATCH.PAUSE_REJECTS_FOREIGN_SESSION_CREDENTIAL
 #[test]
 fn task_pause_rejects_a_foreign_session_credential() {
     let repo_root = unique_temp_dir("task-pause-rejects-foreign-credential");
@@ -710,7 +1377,7 @@ fn task_pause_rejects_a_foreign_session_credential() {
     );
     run_ok_in(
         &sibling,
-        &["task", "create", "workspace", "two", "--no-parent"],
+        &["task", "create", "workspace", "two", "--root"],
     );
     let sibling_start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     let copied_sibling_credential_path = repo_root.join("copied-sibling-pause-credential.json");
@@ -730,7 +1397,7 @@ fn task_pause_rejects_a_foreign_session_credential() {
         )],
     );
     assert!(output.contains(
-        "task-workspace session credential does not match workspace/task context: default"
+        "task-workspace session credential does not match workspace/task context: task-1"
     ));
 }
 
@@ -743,7 +1410,7 @@ fn task_start_rejects_paused_tasks_with_resume_guidance() {
     run_ok(&repo_root, &["task", "pause", "1"]);
 
     let output = run_err(&repo_root, &["task", "start", "1"]);
-    assert!(output.contains("Task 1 is paused in workspace default"));
+    assert!(output.contains("Task 1 is paused in workspace task-1"));
     assert!(output.contains("kimura task resume 1"));
 }
 
@@ -769,7 +1436,7 @@ fn task_start_records_the_active_task_workspace_lease() {
         )
     });
     assert_eq!(value["task_id"].as_str().unwrap_or_default(), "1");
-    assert_eq!(value["workspace"].as_str().unwrap_or_default(), "default");
+    assert_eq!(value["workspace"].as_str().unwrap_or_default(), "task-1");
     assert_eq!(
         value["repo_root"].as_str().unwrap_or_default(),
         normalized_path_string(&repo_root)
@@ -788,7 +1455,7 @@ fn task_resume_is_the_explicit_path_for_paused_tasks() {
     assert!(start_output.contains("kimura task resume 1"));
 
     let resume_output = run_ok(&repo_root, &["task", "resume", "1"]);
-    assert!(resume_output.contains("Resumed task 1 in workspace default"));
+    assert!(resume_output.contains("Resumed task 1 in workspace task-1"));
 }
 
 // @verifies LIFECYCLE.TASK_RESUME.REUSES_EXISTING_TASK_WORKSPACE
@@ -806,7 +1473,7 @@ fn task_resume_reuses_the_existing_task_workspace_home() {
     );
     run_ok_in(
         &sibling,
-        &["task", "create", "workspace", "two", "--no-parent"],
+        &["task", "create", "workspace", "two", "--root"],
     );
     let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     let original_workspace_root = PathBuf::from(
@@ -835,7 +1502,7 @@ fn task_resume_records_the_active_task_workspace_lease() {
     run_ok(&repo_root, &["task", "pause", "1"]);
 
     let resume_output = run_ok(&repo_root, &["task", "resume", "1"]);
-    assert!(resume_output.contains("Resumed task 1 in workspace default"));
+    assert!(resume_output.contains("Resumed task 1 in workspace task-1"));
 
     let active_lease_path = active_task_workspace_lease_path(&repo_root);
     let raw = std::fs::read_to_string(&active_lease_path).unwrap_or_else(|err| {
@@ -851,7 +1518,7 @@ fn task_resume_records_the_active_task_workspace_lease() {
         )
     });
     assert_eq!(value["task_id"].as_str().unwrap_or_default(), "1");
-    assert_eq!(value["workspace"].as_str().unwrap_or_default(), "default");
+    assert_eq!(value["workspace"].as_str().unwrap_or_default(), "task-1");
 }
 
 // @verifies LIFECYCLE.TASK_RESUME.MINTS_FRESH_SESSION_CREDENTIAL
@@ -868,6 +1535,109 @@ fn task_resume_mints_a_fresh_session_credential() {
     let resumed_credential = PathBuf::from(session_credential_path(&resume_output));
     assert_ne!(resumed_credential, original_credential);
     assert!(resumed_credential.exists());
+}
+
+// @verifies LIFECYCLE.TASK_RESUME.EMITS_EXECUTION_BRIEF_WITH_TASK_CONTEXT
+#[test]
+fn task_resume_emits_execution_brief_with_task_context() {
+    let repo_root = unique_temp_dir("task-resume-execution-brief");
+    init_started_task(&repo_root, "1");
+
+    let mut task = task_file(&repo_root, "1");
+    {
+        let root = task
+            .as_table_mut()
+            .expect("task root should be a TOML table");
+        root.insert(
+            "description".to_string(),
+            Value::String("Resume should replay the full task brief".to_string()),
+        );
+        root.insert(
+            "planned_work".to_string(),
+            Value::Array(vec![
+                Value::String("re-establish context".to_string()),
+                Value::String("continue from paused state".to_string()),
+            ]),
+        );
+    }
+    let context = ensure_table(&mut task, "context");
+    context.insert(
+        "refs".to_string(),
+        Value::Array(vec![
+            Value::String("specs/bootstrap_and_tasks.rs".to_string()),
+            Value::String("src/cli/src/render/task.rs".to_string()),
+        ]),
+    );
+    context.insert(
+        "guidance".to_string(),
+        Value::Array(vec![
+            Value::String("Resumption should be self-explanatory".to_string()),
+            Value::String("Do not make the operator re-query the task".to_string()),
+        ]),
+    );
+    {
+        let root = task
+            .as_table_mut()
+            .expect("task root should be a TOML table");
+        root.insert(
+            "acceptance".to_string(),
+            Value::Array(vec![
+                Value::Table(Map::from_iter([
+                    ("id".to_string(), Value::String("check".to_string())),
+                    ("type".to_string(), Value::String("check".to_string())),
+                    (
+                        "description".to_string(),
+                        Value::String("clippy stays green".to_string()),
+                    ),
+                    (
+                        "command".to_string(),
+                        Value::String("scripts/verify-rust-clippy.sh".to_string()),
+                    ),
+                    ("status".to_string(), Value::String("pending".to_string())),
+                ])),
+                Value::Table(Map::from_iter([
+                    ("id".to_string(), Value::String("review".to_string())),
+                    ("type".to_string(), Value::String("review".to_string())),
+                    (
+                        "description".to_string(),
+                        Value::String("human review required".to_string()),
+                    ),
+                    (
+                        "reviewer_profile".to_string(),
+                        Value::String("maintainer".to_string()),
+                    ),
+                    ("status".to_string(), Value::String("pending".to_string())),
+                ])),
+            ]),
+        );
+    }
+    write_task_file(&repo_root, "1", &task);
+
+    run_ok(&repo_root, &["task", "pause", "1"]);
+    let output = run_ok(&repo_root, &["task", "resume", "1"]);
+
+    assert!(output.contains("Resumed task 1 in workspace task-1"));
+    assert!(output.contains("Execution brief"));
+    assert!(output.contains("Task: 1 spec task"));
+    assert!(output.contains("Description:"));
+    assert!(output.contains("- Resume should replay the full task brief"));
+    assert!(output.contains("Planned work:"));
+    assert!(output.contains("- re-establish context"));
+    assert!(output.contains("- continue from paused state"));
+    assert!(output.contains("Context refs:"));
+    assert!(output.contains("- specs/bootstrap_and_tasks.rs"));
+    assert!(output.contains("- src/cli/src/render/task.rs"));
+    assert!(output.contains("Context guidance:"));
+    assert!(output.contains("- Resumption should be self-explanatory"));
+    assert!(output.contains("- Do not make the operator re-query the task"));
+    assert!(output.contains("Acceptance contract:"));
+    assert!(output.contains(
+        "- [check] check: clippy stays green command=scripts/verify-rust-clippy.sh status=pending"
+    ));
+    assert!(output
+        .contains("- [review] review: human review required reviewer=maintainer status=pending"));
+    assert!(output.contains("Workspace: task-1"));
+    assert!(output.contains("Change: "));
 }
 
 // @verifies TASK_WORKSPACE.CREDENTIALS.PAUSE_OR_RESUME_ROTATES_SESSION_AUTHORITY
@@ -913,7 +1683,7 @@ fn paused_tasks_can_be_resumed_from_a_fresh_session_entrypoint() {
         &[("KIMURA_SESSION_CREDENTIAL_PATH".to_string(), String::new())],
     );
     let output = combined_output(&resume_output);
-    assert!(output.contains("Resumed task 1 in workspace default"));
+    assert!(output.contains("Resumed task 1 in workspace task-1"));
     let resumed_credential = PathBuf::from(session_credential_path(&output));
     assert_ne!(resumed_credential, original_credential);
     assert!(resumed_credential.exists());
@@ -924,13 +1694,16 @@ fn paused_tasks_can_be_resumed_from_a_fresh_session_entrypoint() {
 fn task_status_renders_paused_task_instead_of_no_active_message() {
     let repo_root = unique_temp_dir("paused-task-status");
     init_started_task(&repo_root, "1");
-
     run_ok(&repo_root, &["task", "pause", "1"]);
 
-    let status = run_ok(&repo_root, &["task", "status"]);
-    assert!(status.contains("Workspace: default"));
+    let status = combined_output(&run_ok_with_owned_env(
+        &repo_root,
+        &["task", "status"],
+        &[(String::from("KIMURA_WORKSPACE_NAME"), String::from("task-1"))],
+    ));
+    assert!(status.contains("Workspace: task-1"));
     assert!(status.contains("Paused task: 1"));
-    assert!(!status.contains("No active kimura task for workspace: default"));
+    assert!(!status.contains("No active kimura task for workspace: task-1"));
 }
 
 // @verifies WATCH.SWITCHING_TASK_AUTO_PAUSES_PRIOR_LEASE
@@ -948,23 +1721,101 @@ fn starting_a_different_task_auto_pauses_the_prior_idle_task_workspace() {
     );
     run_ok_in(
         &sibling,
-        &["task", "create", "workspace", "two", "--no-parent"],
+        &["task", "create", "workspace", "two", "--root"],
     );
 
     let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     assert!(start_output.contains("Started task 2 in workspace task-2"));
-    assert!(workspace_paused(&repo_root, "default"));
+    assert!(workspace_paused(&repo_root, "task-1"));
     assert_eq!(
-        read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "default")),
+        read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "task-1")),
         "1"
     );
 
-    let default_status = run_ok(&repo_root, &["task", "status"]);
-    assert!(default_status.contains("Paused task: 1"));
+    let paused_status = combined_output(&run_ok_with_owned_env(
+        &repo_root,
+        &["task", "status"],
+        &[(String::from("KIMURA_WORKSPACE_NAME"), String::from("task-1"))],
+    ));
+    assert!(paused_status.contains("Paused task: 1"));
 
     let task_two_home = managed_workspace_path(&repo_root, "2");
     let task_two_status = run_ok_in(&task_two_home, &["task", "status"]);
     assert!(task_two_status.contains("Active task: 2"));
+}
+
+// @verifies WATCH.SINGLE_ACTIVE_LEASE_HOLDER
+#[test]
+fn active_task_workspace_lease_has_one_current_holder_per_repo() {
+    let repo_root = unique_temp_dir("single-active-lease-holder");
+    init_started_task(&repo_root, "1");
+
+    let first = active_lease_binding(&repo_root);
+    assert_eq!(first["task_id"].as_str().unwrap_or_default(), "1");
+    assert_eq!(first["workspace"].as_str().unwrap_or_default(), "task-1");
+    let first_session_id = first["session_id"].as_str().unwrap_or_default().to_string();
+    assert!(!first_session_id.is_empty());
+
+    let sibling = repo_root.join("sibling");
+    let add_output = run_jj(&repo_root, &["workspace", "add", "sibling"]);
+    assert!(
+        add_output.status.success(),
+        "jj workspace add failed: {}",
+        combined_output(&add_output)
+    );
+    run_ok_in(
+        &sibling,
+        &["task", "create", "workspace", "two", "--root"],
+    );
+    run_ok_in(&sibling, &["task", "start", "2"]);
+
+    let second = active_lease_binding(&repo_root);
+    assert_eq!(second["task_id"].as_str().unwrap_or_default(), "2");
+    assert_eq!(second["workspace"].as_str().unwrap_or_default(), "task-2");
+    let second_session_id = second["session_id"].as_str().unwrap_or_default();
+    assert!(!second_session_id.is_empty());
+    assert_ne!(second_session_id, first_session_id);
+    assert!(workspace_paused(&repo_root, "task-1"));
+}
+
+// @verifies WATCH.ONE_SESSION_CANNOT_HOLD_MULTIPLE_TASK_LEASES
+#[test]
+fn starting_a_new_task_revokes_the_prior_task_lease_for_that_session() {
+    let repo_root = unique_temp_dir("one-session-cannot-hold-multiple-leases");
+    init_started_task(&repo_root, "1");
+
+    let original_credential =
+        session_credential_for_workspace(&repo_root).expect("expected active session credential");
+    assert!(original_credential.exists());
+
+    let sibling = repo_root.join("sibling");
+    let add_output = run_jj(&repo_root, &["workspace", "add", "sibling"]);
+    assert!(
+        add_output.status.success(),
+        "jj workspace add failed: {}",
+        combined_output(&add_output)
+    );
+    run_ok_in(
+        &sibling,
+        &["task", "create", "workspace", "two", "--root"],
+    );
+    let task_two_start = run_ok_in(&sibling, &["task", "start", "2"]);
+
+    assert!(
+        !original_credential.exists(),
+        "starting task 2 should revoke the prior task 1 session credential"
+    );
+    assert!(workspace_paused(&repo_root, "task-1"));
+    assert_eq!(
+        active_lease_binding(&repo_root)["task_id"]
+            .as_str()
+            .unwrap_or_default(),
+        "2"
+    );
+    assert!(
+        !session_credential_path(&task_two_start).is_empty(),
+        "starting task 2 should mint a replacement session credential"
+    );
 }
 
 // @verifies WATCH.SWITCHING_TASK_REJECTS_PRIOR_ACTIVE_LOCAL_EXECUTION
@@ -983,11 +1834,11 @@ fn switching_tasks_rejects_when_the_prior_task_has_active_local_execution() {
     );
     run_ok_in(
         &sibling,
-        &["task", "create", "workspace", "two", "--no-parent"],
+        &["task", "create", "workspace", "two", "--root"],
     );
 
     let output = run_err_in(&sibling, &["task", "start", "2"]);
-    assert!(output.contains("cannot switch away from task 1 in workspace default"));
+    assert!(output.contains("cannot switch away from task 1 in workspace task-1"));
     assert!(output.contains("close the current do/try first"));
 }
 
@@ -1007,7 +1858,7 @@ fn pausing_and_resuming_a_managed_workspace_toggles_permission_friction() {
     );
     run_ok_in(
         &sibling,
-        &["task", "create", "workspace", "two", "--no-parent"],
+        &["task", "create", "workspace", "two", "--root"],
     );
     run_ok_in(&sibling, &["task", "start", "2"]);
 
@@ -1018,5 +1869,42 @@ fn pausing_and_resuming_a_managed_workspace_toggles_permission_friction() {
     assert_eq!(workspace_mode(&task_two_home), 0o000);
 
     run_ok(&repo_root, &["task", "resume", "2"]);
+    assert_ne!(workspace_mode(&task_two_home), 0o000);
+}
+
+#[cfg(unix)]
+// @verifies WATCH.LEASED_WORKSPACES_ALLOW_ORDINARY_READS
+#[test]
+fn leased_managed_workspaces_keep_ordinary_reads_available() {
+    let repo_root = unique_temp_dir("leased-workspace-reads");
+    init_started_task(&repo_root, "1");
+
+    let sibling = repo_root.join("sibling");
+    let add_output = run_jj(&repo_root, &["workspace", "add", "sibling"]);
+    assert!(
+        add_output.status.success(),
+        "jj workspace add failed: {}",
+        combined_output(&add_output)
+    );
+    run_ok_in(
+        &sibling,
+        &["task", "create", "workspace", "two", "--root"],
+    );
+    run_ok_in(&sibling, &["task", "start", "2"]);
+
+    let task_two_home = managed_workspace_path(&repo_root, "2");
+    let readable = task_two_home.join("leased.txt");
+    std::fs::write(&readable, "leased workspace\n").unwrap_or_else(|err| {
+        panic!("failed to seed readable file {}: {err}", readable.display())
+    });
+    establish_jj_baseline_in(&task_two_home, &["leased.txt"]);
+
+    let contents = std::fs::read_to_string(&readable).unwrap_or_else(|err| {
+        panic!(
+            "failed to read leased workspace file {}: {err}",
+            readable.display()
+        )
+    });
+    assert_eq!(contents, "leased workspace\n");
     assert_ne!(workspace_mode(&task_two_home), 0o000);
 }

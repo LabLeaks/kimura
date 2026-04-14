@@ -16,14 +16,22 @@ Repository bootstrap adopts an existing Git repo into colocated jj state.
 */
 
 /**
+@group LIFECYCLE.SHELL_INIT
+Shell integration bootstrap behavior.
+
+@spec LIFECYCLE.SHELL_INIT.WRITES_ONLY_SHELL_CODE_TO_STDOUT
+`kimura shell init` writes only shell integration code to stdout and keeps setup guidance off stdout.
+*/
+
+/**
 @group LIFECYCLE.TASK_CREATE
 Task-creation behavior.
 
 @spec LIFECYCLE.TASK_CREATE.INFERS_ACTIVE_PARENT_AND_INHERITS_CONTEXT
 Task creation infers the active task as parent and inherits that parent's context by default.
 
-@spec LIFECYCLE.TASK_CREATE.NO_PARENT_FORCES_ROOT_TASK
-Task creation honors no-parent mode even when another task is active.
+@spec LIFECYCLE.TASK_CREATE.ROOT_MODE_FORCES_TOP_LEVEL_TASK
+Task creation honors root mode even when another task is active.
 
 @spec LIFECYCLE.TASK_CREATE.EXPLICIT_PARENT_OVERRIDES_ACTIVE_TASK
 Task creation honors an explicit parent selection instead of the current active task.
@@ -38,6 +46,9 @@ Task-start behavior.
 
 @spec LIFECYCLE.TASK_START.NON_HOME_WORKSPACE_CREATES_DEDICATED_TASK_HOME
 Starting an unbound task from a non-home workspace creates a dedicated managed task home.
+
+@spec LIFECYCLE.TASK_START.CHILD_TASK_HOME_STARTS_FROM_PARENT_CHANGE
+Starting a child task seeds its dedicated task workspace from the parent task's current jj change instead of from the default or base workspace.
 
 @spec LIFECYCLE.TASK_START.REUSES_EXISTING_TASK_HOME
 Starting a task with an existing managed home reuses that home instead of rebinding the current workspace.
@@ -74,6 +85,11 @@ Pausing a stranded failed-open task with `--force` and a valid recovery key on s
 */
 
 /**
+@spec LIFECYCLE.TASK_PAUSE.SHELL_HANDOFF_EXITS_CURRENT_TASK_WORKSPACE
+Task pause can emit a shell handoff that exits the current task workspace and clears ordinary task-session routing before the paused workspace is locked down.
+*/
+
+/**
 @group LIFECYCLE.TASK_RESUME
 Task-resume behavior.
 */
@@ -99,23 +115,28 @@ Resuming a paused task mints a fresh task-workspace session credential instead o
 */
 
 /**
-@group LIFECYCLE.TASK_CLONE
-Task-clone behavior.
+@spec LIFECYCLE.TASK_RESUME.EMITS_EXECUTION_BRIEF_WITH_TASK_CONTEXT
+Resuming a task emits the same full execution brief as task start, including task description, planned work, context, acceptance contract, and current jj binding.
 */
 
 /**
-@spec LIFECYCLE.TASK_CLONE.CREATES_DISTINCT_TASK_WITH_EXACT_CONTRACT_COPY
-Cloning a task creates a distinct task id with the same immutable task contract as the source task.
+@group LIFECYCLE.TASK_FORK
+Task-fork behavior.
 */
 
 /**
-@spec LIFECYCLE.TASK_CLONE.CREATES_FRESH_TASK_WORKSPACE_FROM_SOURCE_CHANGE
-Cloning a task creates a fresh task workspace seeded from the source task's current jj change instead of reusing the source workspace.
+@spec LIFECYCLE.TASK_FORK.CREATES_DISTINCT_TASK_IDENTITY
+Forking a task creates a distinct task id instead of reusing the source task identity.
 */
 
 /**
-@spec LIFECYCLE.TASK_CLONE.RECORDS_DISTRIBUTED_PROVENANCE_ON_TASKS
-Cloning a task records distributed provenance on the source and cloned task files instead of relying on centralized lineage state.
+@spec LIFECYCLE.TASK_FORK.CREATES_FRESH_TASK_WORKSPACE_FROM_CURRENT_SOURCE_STATE
+Forking a task creates a fresh task workspace seeded from the source task's current workspace state, including dirty contents, instead of reusing the source workspace.
+*/
+
+/**
+@spec LIFECYCLE.TASK_FORK.RECORDS_DISTRIBUTED_PROVENANCE_ON_TASKS
+Forking a task records distributed provenance on the source and forked task files instead of relying on centralized lineage state.
 */
 
 /**
@@ -127,6 +148,21 @@ Task status renders a clean no-active-task message for a workspace with no activ
 
 @spec LIFECYCLE.TASK_VIEW.PAUSED_TASK_MESSAGE
 Task status renders the paused task instead of a no-active-task message when the current workspace is paused on a task.
+
+@spec LIFECYCLE.TASK_VIEW.TOP_LEVEL_STATUS_ALIASES_ACTIVE_TASK_STATUS
+Top-level `kimura status` reuses the active task-status surface instead of introducing a second status model beside `kimura task status`.
+
+@spec LIFECYCLE.TASK_VIEW.STATUS_SURFACES_CURRENT_EXECUTION_NODE
+Task status surfaces the current active do or try node for the active task when local execution is open.
+
+@spec LIFECYCLE.TASK_VIEW.STATUS_LISTS_MAINLINE_DO_HISTORY
+Task status lists the task's mainline do checkpoints as a flat history with task-scoped do ids.
+
+@spec LIFECYCLE.TASK_VIEW.STATUS_LISTS_ARCHIVED_TRIES_WITH_PARENT_POINTERS
+Task status lists archived tries as a flat history with each try's explicit parent-node pointer.
+
+@spec LIFECYCLE.TASK_VIEW.STATUS_SURFACES_REDOABLE_UNDONE_DO
+Task status surfaces the one redoable undone do when it exists.
 
 @spec LIFECYCLE.TASK_VIEW.LIVE_SUBTASKS_AND_ACCEPTANCE_SUMMARY
 Task views surface live subtasks together with the acceptance-contract summary.
@@ -154,12 +190,18 @@ Canceling a task cascades through descendant tasks.
 @spec LIFECYCLE.TASK_CANCEL.ARCHIVES_PARENT_WHEN_DESCENDANT_HAS_HISTORY
 Canceling a parent archives the parent when any descendant has execution history.
 
-@spec LIFECYCLE.TASK_CANCEL.ARCHIVES_CLONE_SOURCE_TASKS
-Canceling a task that has been cloned archives it instead of deleting it even when it has no local execution history.
+@spec LIFECYCLE.TASK_CANCEL.ARCHIVES_FORK_SOURCE_TASKS
+Canceling a task that has been forked archives it instead of deleting it even when it has no local execution history.
 
-@spec LIFECYCLE.TASK_CANCEL.NO_ARCHIVE_REQUIRES_FORCE_TO_BREAK_CLONE_PROVENANCE
-Canceling a clone-source task with `--no-archive` requires an explicit force override before deleting provenance-bearing task state.
+@spec LIFECYCLE.TASK_CANCEL.NO_ARCHIVE_REQUIRES_FORCE_TO_BREAK_FORK_PROVENANCE
+Canceling a fork-source task with `--no-archive` requires an explicit force override before deleting provenance-bearing task state.
 
 @spec LIFECYCLE.TASK_CANCEL.FORCE_WITH_RECOVERY_KEY_CLEANS_STRANDED_RUNTIME_BEFORE_CANCEL
 Canceling a stranded failed-open task with `--force` and a valid recovery key on stdin force-closes stranded runtime state before applying ordinary cancel semantics.
+
+@spec LIFECYCLE.TASK_CANCEL.REMOVES_MANAGED_TASK_WORKSPACE_HOME
+Canceling a task removes its dedicated managed task workspace from jj and from disk instead of leaving dead task workspaces behind.
+
+@spec LIFECYCLE.TASK_CANCEL.SHELL_HANDOFF_EXITS_REMOVED_TASK_WORKSPACE
+Task cancel can emit a shell handoff that exits the current task workspace and clears ordinary task-session routing before the task workspace is removed.
 */

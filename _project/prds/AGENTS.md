@@ -16,6 +16,11 @@ PRDs should not become shadow specs for exact command behavior, exact lifecycle 
 or exact enforcement semantics. Once that level of behavior is concrete, it belongs in
 `../specs/`.
 
+PRDs should also avoid becoming mutable implementation-status dashboards for exact
+live versus `@planned` claims. Current status should be read from `mise exec -- special spec`
+and `mise exec -- special spec --all`, and any still-underspecified gap should live in
+`../BACKLOG.md` instead of being tracked here as pseudo-spec status.
+
 Use this folder when a single slice needs tighter framing than the global spec, for example:
 - a self-hosting milestone
 - task-home creation/reuse behavior
@@ -26,6 +31,7 @@ PRDs may reference `specs/` informally, but they do not override or replace the 
 
 Current PRDs:
 - `close-contract-review-model.md`
+- `git-jj-interop-adoption.md`
 - `self-hosting-rollout.md`
 - `task-workspace-session-credential.md`
 - `task-workspace-runtime.md`

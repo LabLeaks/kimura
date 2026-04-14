@@ -1,37 +1,35 @@
 use std::process::ExitCode;
 
-use clap::{Args, Subcommand, ValueEnum};
+use clap::{Args, Subcommand};
 
 use crate::config::{find_repo_root, load_repo_config};
 use crate::error::Result;
-use crate::model::ReviewVerdict;
+use crate::local::inspect_local_state;
 use crate::render::{
     render_accept_result, render_active_task_status, render_cancel_result, render_check_result,
-    render_no_active_task_status, render_paused_task_status, render_review_packet,
-    render_signoff_result, render_task_clone_result, render_task_create_result,
-    render_task_pause_result, render_task_resume_result, render_task_show,
-    render_task_start_result,
+    render_no_active_task_status, render_paused_task_status, render_task_create_result,
+    render_task_fork_result, render_task_pause_result, render_task_resume_result,
+    render_task_show, render_task_start_result,
 };
+use crate::shell::{render_task_shell_enter, render_task_shell_exit, shell_handoff_enabled};
 use crate::task::{
-    accept_existing_task, check_existing_task, clone_task, create_task, review_task, signoff_task,
-    CreateTaskRequest,
+    accept_existing_task, check_existing_task, create_task, fork_task, CreateTaskRequest,
 };
 use crate::task_graph::{cancel_task, load_descendant_tasks, load_rolled_up_descendant_tasks};
 use crate::task_store::load_task;
-use crate::task_workspace::{active_task, pause_task, paused_task, resume_task, start_task};
+use crate::workspace_lifecycle::{active_task, pause_task, paused_task, resume_task, start_task};
+use crate::workspace::{current_workspace_root, workspace_root_for};
 
 #[derive(Debug, Subcommand)]
 pub enum TaskCommand {
     Create(TaskCreateArgs),
-    Clone(TaskCloneArgs),
+    Fork(TaskForkArgs),
     Start(TaskStartArgs),
     Pause(TaskPauseArgs),
     Resume(TaskResumeArgs),
     Status,
     Show(TaskShowArgs),
     Check(TaskCheckArgs),
-    Review(TaskReviewArgs),
-    Signoff(TaskSignoffArgs),
     Cancel(TaskCancelArgs),
     Accept(TaskAcceptArgs),
 }
@@ -41,11 +39,11 @@ pub struct TaskCreateArgs {
     #[arg(long = "title", hide = true, conflicts_with = "title_parts")]
     pub explicit_title: Option<String>,
 
-    #[arg(long = "parent", conflicts_with = "no_parent")]
+    #[arg(long = "parent", conflicts_with = "root")]
     pub parent_task: Option<String>,
 
-    #[arg(long = "no-parent")]
-    pub no_parent: bool,
+    #[arg(long = "root")]
+    pub root: bool,
 
     #[arg(long = "template")]
     pub template: Option<String>,
@@ -70,7 +68,7 @@ impl TaskCreateArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct TaskCloneArgs {
+pub struct TaskForkArgs {
     #[arg(value_name = "task-id")]
     pub task_id: String,
 }
@@ -129,33 +127,6 @@ pub struct TaskCheckArgs {
     pub task_id: String,
 }
 
-#[derive(Debug, Args)]
-pub struct TaskReviewArgs {
-    #[arg(value_name = "task-id")]
-    pub task_id: String,
-
-    #[arg(value_name = "review-id")]
-    pub review_id: String,
-}
-
-#[derive(Debug, Args)]
-pub struct TaskSignoffArgs {
-    #[arg(value_name = "task-id")]
-    pub task_id: String,
-
-    #[arg(value_name = "review-id")]
-    pub review_id: String,
-
-    #[arg(long = "summary")]
-    pub summary: String,
-
-    #[arg(long = "verdict", value_enum, default_value_t = ReviewVerdictArg::Pass)]
-    pub verdict: ReviewVerdictArg,
-
-    #[arg(long = "reviewer-profile")]
-    pub reviewer_profile: Option<String>,
-}
-
 fn run_create(args: TaskCreateArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
@@ -165,7 +136,7 @@ fn run_create(args: TaskCreateArgs) -> Result<ExitCode> {
         .unwrap_or_default();
     let title = args.title();
 
-    let parent_task = if args.no_parent {
+    let parent_task = if args.root {
         String::new()
     } else if let Some(parent) = args.parent_task {
         parent
@@ -194,44 +165,87 @@ fn run_start(args: TaskStartArgs) -> Result<ExitCode> {
     let workspace_name = crate::workspace::current_workspace_name();
     let result = start_task(&repo_root, &config, &workspace_name, &args.task_id)?;
 
-    println!("{}", render_task_start_result(&result));
+    if shell_handoff_enabled() {
+        eprintln!("{}", render_task_start_result(&result));
+        println!(
+            "{}",
+            render_task_shell_enter(
+                &result.workspace_root,
+                &result.task.jj.workspace,
+                &result.session_credential_path,
+            )
+        );
+    } else {
+        println!("{}", render_task_start_result(&result));
+    }
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_clone(args: TaskCloneArgs) -> Result<ExitCode> {
+fn run_fork(args: TaskForkArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
-    let result = clone_task(&repo_root, &config, &args.task_id)?;
-    println!("{}", render_task_clone_result(&result));
+    let result = fork_task(&repo_root, &config, &args.task_id)?;
+    println!("{}", render_task_fork_result(&result));
     Ok(ExitCode::SUCCESS)
 }
 
 fn run_pause(args: TaskPauseArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
+    let current_root = current_workspace_root();
     let result = pause_task(&repo_root, &args.task_id, args.force)?;
-    println!("{}", render_task_pause_result(&result));
+    if shell_handoff_enabled() {
+        let leave_workspace = current_root
+            .as_ref()
+            .is_some_and(|current| current == &result.workspace_root);
+        let clear_session_env = leave_workspace
+            || std::env::var("KIMURA_WORKSPACE_NAME")
+                .ok()
+                .as_deref()
+                == Some(result.task.jj.workspace.as_str());
+        eprintln!("{}", render_task_pause_result(&result));
+        println!(
+            "{}",
+            render_task_shell_exit(&repo_root, leave_workspace, clear_session_env)
+        );
+    } else {
+        println!("{}", render_task_pause_result(&result));
+    }
     Ok(ExitCode::SUCCESS)
 }
 
 fn run_resume(args: TaskResumeArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let result = resume_task(&repo_root, &args.task_id)?;
-    println!("{}", render_task_resume_result(&result));
+    if shell_handoff_enabled() {
+        eprintln!("{}", render_task_resume_result(&result));
+        println!(
+            "{}",
+            render_task_shell_enter(
+                &result.workspace_root,
+                &result.task.jj.workspace,
+                &result.session_credential_path,
+            )
+        );
+    } else {
+        println!("{}", render_task_resume_result(&result));
+    }
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_status() -> Result<ExitCode> {
+pub fn run_status() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let workspace_name = crate::workspace::current_workspace_name();
     let Some(task) = active_task(&repo_root, &workspace_name)? else {
         if let Some(task) = paused_task(&repo_root, &workspace_name)? {
             let live_descendants = load_descendant_tasks(&repo_root, &task.id)?;
             let rolled_up_descendants = load_rolled_up_descendant_tasks(&repo_root, &task.id)?;
+            let local_status = inspect_local_state(&repo_root, &workspace_name)?;
             println!(
                 "{}",
                 render_paused_task_status(
                     &workspace_name,
                     &task,
+                    local_status.state.as_ref(),
                     &live_descendants,
                     &rolled_up_descendants
                 )
@@ -243,12 +257,14 @@ fn run_status() -> Result<ExitCode> {
     };
     let live_descendants = load_descendant_tasks(&repo_root, &task.id)?;
     let rolled_up_descendants = load_rolled_up_descendant_tasks(&repo_root, &task.id)?;
+    let local_status = inspect_local_state(&repo_root, &workspace_name)?;
 
     println!(
         "{}",
         render_active_task_status(
             &workspace_name,
             &task,
+            local_status.state.as_ref(),
             &live_descendants,
             &rolled_up_descendants
         )
@@ -270,20 +286,14 @@ fn run_show(args: TaskShowArgs) -> Result<ExitCode> {
 
 fn run_check(args: TaskCheckArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
-    let result = check_existing_task(&repo_root, &args.task_id)?;
+    let config = load_repo_config(&repo_root)?;
+    let result = check_existing_task(&repo_root, &config, &args.task_id)?;
     println!("{}", render_check_result(&result));
-    Ok(if result.failed_checks.is_empty() {
+    Ok(if result.ready_to_accept {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
     })
-}
-
-fn run_review(args: TaskReviewArgs) -> Result<ExitCode> {
-    let repo_root = find_repo_root()?;
-    let packet = review_task(&repo_root, &args.task_id, &args.review_id)?;
-    println!("{}", render_review_packet(&packet));
-    Ok(ExitCode::SUCCESS)
 }
 
 fn run_accept(args: TaskAcceptArgs) -> Result<ExitCode> {
@@ -306,6 +316,13 @@ fn run_accept(args: TaskAcceptArgs) -> Result<ExitCode> {
 fn run_cancel(args: TaskCancelArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
+    let current_root = current_workspace_root();
+    let task = load_task(&repo_root, &args.task_id)?;
+    let target_workspace_root = if task.jj.workspace.trim().is_empty() {
+        repo_root.clone()
+    } else {
+        workspace_root_for(&repo_root, &task.jj.workspace).unwrap_or_else(|_| repo_root.clone())
+    };
     let result = cancel_task(
         &repo_root,
         &config,
@@ -313,53 +330,35 @@ fn run_cancel(args: TaskCancelArgs) -> Result<ExitCode> {
         args.no_archive,
         args.force,
     )?;
-    println!("{}", render_cancel_result(&result));
-    Ok(ExitCode::SUCCESS)
-}
-
-fn run_signoff(args: TaskSignoffArgs) -> Result<ExitCode> {
-    let repo_root = find_repo_root()?;
-    let config = load_repo_config(&repo_root)?;
-    let result = signoff_task(
-        &repo_root,
-        &config,
-        &args.task_id,
-        &args.review_id,
-        args.verdict.into(),
-        &args.summary,
-        args.reviewer_profile.as_deref(),
-    )?;
-    println!("{}", render_signoff_result(&result));
+    if shell_handoff_enabled() {
+        let leave_workspace = current_root
+            .as_ref()
+            .is_some_and(|current| current == &target_workspace_root);
+        let clear_session_env = leave_workspace
+            || std::env::var("KIMURA_WORKSPACE_NAME").ok().as_deref()
+                == Some(task.jj.workspace.as_str());
+        eprintln!("{}", render_cancel_result(&result));
+        println!(
+            "{}",
+            render_task_shell_exit(&repo_root, leave_workspace, clear_session_env)
+        );
+    } else {
+        println!("{}", render_cancel_result(&result));
+    }
     Ok(ExitCode::SUCCESS)
 }
 
 pub fn run(command: TaskCommand) -> Result<ExitCode> {
     match command {
         TaskCommand::Create(args) => run_create(args),
-        TaskCommand::Clone(args) => run_clone(args),
+        TaskCommand::Fork(args) => run_fork(args),
         TaskCommand::Start(args) => run_start(args),
         TaskCommand::Pause(args) => run_pause(args),
         TaskCommand::Resume(args) => run_resume(args),
         TaskCommand::Status => run_status(),
         TaskCommand::Show(args) => run_show(args),
         TaskCommand::Check(args) => run_check(args),
-        TaskCommand::Review(args) => run_review(args),
-        TaskCommand::Signoff(args) => run_signoff(args),
         TaskCommand::Cancel(args) => run_cancel(args),
         TaskCommand::Accept(args) => run_accept(args),
-    }
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum ReviewVerdictArg {
-    Pass,
-    Fail,
-}
-
-impl From<ReviewVerdictArg> for ReviewVerdict {
-    fn from(value: ReviewVerdictArg) -> Self {
-        match value {
-            ReviewVerdictArg::Pass => ReviewVerdict::Pass,
-            ReviewVerdictArg::Fail => ReviewVerdict::Fail,
-        }
     }
 }

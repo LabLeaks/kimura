@@ -5,12 +5,6 @@ use thiserror::Error;
 pub type Result<T> = std::result::Result<T, KimuraError>;
 
 #[derive(Debug, Error)]
-pub enum UsageError {
-    #[error("{command} requires at least one matcher")]
-    WatchRequiresMatcher { command: &'static str },
-}
-
-#[derive(Debug, Error)]
 pub enum TaskStateError {
     #[error("task file not found for id: {task_id}")]
     NotFound { task_id: String },
@@ -21,12 +15,6 @@ pub enum TaskStateError {
     #[error("workspace task id set but task file missing: {task_id}")]
     WorkspaceTaskFileMissing { task_id: String },
 
-    #[error("review item not found: {review_id}")]
-    ReviewNotFound { review_id: String },
-
-    #[error("item is not a review: {review_id}")]
-    ItemNotReview { review_id: String },
-
     #[error("duplicate rollup task id: {task_id}")]
     DuplicateRollupTask { task_id: String },
 
@@ -36,8 +24,8 @@ pub enum TaskStateError {
     #[error("task {task_id} has no recorded jj change to roll up")]
     TaskMissingJjChange { task_id: String },
 
-    #[error("task {task_id} has no task workspace home to clone from")]
-    TaskMissingWorkspaceForClone { task_id: String },
+    #[error("task {task_id} has no task workspace home to fork from")]
+    TaskMissingWorkspaceForFork { task_id: String },
 
     #[error("task {task_id} still has live descendant tasks that must be rolled up first: {descendant_ids}")]
     UnrolledDescendants {
@@ -51,14 +39,14 @@ pub enum TaskStateError {
         descendant_id: String,
     },
 
-    #[error("rollup selection cannot include multiple tasks from clone lineage {lineage_id}: {task_ids}")]
-    RollupSelectionCloneLineageConflict {
+    #[error("rollup selection cannot include multiple tasks from fork lineage {lineage_id}: {task_ids}")]
+    RollupSelectionForkLineageConflict {
         lineage_id: String,
         task_ids: String,
     },
 
-    #[error("task {task_id} is a clone source; deleting it with --no-archive requires --force while clone provenance still points to it")]
-    CloneSourceNoArchiveRequiresForce { task_id: String },
+    #[error("task {task_id} is a fork source; deleting it with --no-archive requires --force while fork provenance still points to it")]
+    ForkSourceNoArchiveRequiresForce { task_id: String },
 
     #[error("cannot roll accepted descendants into already-accepted parent task {parent_task_id}")]
     RollupIntoAcceptedParent { parent_task_id: String },
@@ -91,11 +79,11 @@ pub enum TaskStateError {
     #[error("task {task_id} is accepted and cannot accept new local execution")]
     TaskAcceptedForExecution { task_id: String },
 
-    #[error("workspace already has an active do lease: {workspace}")]
-    LeaseAlreadyActive { workspace: String },
+    #[error("workspace already has an active local execution authorization: {workspace}")]
+    ExecutionAuthorizationAlreadyActive { workspace: String },
 
-    #[error("workspace has no active do lease: {workspace}")]
-    NoActiveLease { workspace: String },
+    #[error("workspace has no active local execution authorization: {workspace}")]
+    NoActiveExecutionAuthorization { workspace: String },
 
     #[error("workspace requires an active task-workspace session credential: {workspace}")]
     MissingSessionCredential { workspace: String },
@@ -124,8 +112,17 @@ pub enum TaskStateError {
     #[error("workspace has no active local state: {workspace}")]
     NoActiveLocalState { workspace: String },
 
+    #[error("workspace has no redoable undone do for task {task_id}")]
+    NoRedoableUndoneDo { task_id: String },
+
     #[error("workspace has active local execution; close the current do/try before pausing: {workspace}")]
     PauseWhileLocalExecutionActive { workspace: String },
+
+    #[error("workspace is already in active local execution; close the current do/try before using `kimura redo`: {workspace}")]
+    RedoWhileLocalExecutionActive { workspace: String },
+
+    #[error("workspace is in try mode; use `kimura do`, `kimura do --this`, or `kimura do --try <id>` instead of `kimura undo`: {workspace}")]
+    UndoWhileTryActive { workspace: String },
 
     #[error("cannot switch away from task {task_id} in workspace {workspace} while local execution is active; close the current do/try first")]
     SwitchTaskWhileLocalExecutionActive { workspace: String, task_id: String },
@@ -165,9 +162,6 @@ pub enum CommandError {
 
 #[derive(Debug, Error)]
 pub enum KimuraError {
-    #[error(transparent)]
-    Usage(#[from] UsageError),
-
     #[error("could not find repo root containing .kimura.toml")]
     RepoRootNotFound,
 

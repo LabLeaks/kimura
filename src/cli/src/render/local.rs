@@ -1,12 +1,15 @@
 use crate::model::{
-    DoCheckpoint, DoCommandResult, DoneCommandResult, LeaseStatusResult, LocalMode,
-    LocalRetrievalPacket, LocalStatusResult, TryArchiveResult, TryCommandResult,
+    DoCheckpoint, DoCommandResult, DoneCommandResult, ExecutionAuthorizationStatusResult, LocalMode,
+    LocalExecutionHeader, LocalStatusResult, TryArchiveResult, TryCommandResult,
+    UndoCommandResult,
 };
 
-pub fn render_lease_status(result: &LeaseStatusResult) -> String {
+pub fn render_execution_authorization_status(
+    result: &ExecutionAuthorizationStatusResult,
+) -> String {
     let mut lines = vec![
         format!("Workspace: {}", result.workspace),
-        format!("Authorization file: {}", result.lease_path.display()),
+        format!("Authorization file: {}", result.authorization_path.display()),
         format!(
             "Active task: {}",
             if result.active_task_id.is_empty() {
@@ -16,7 +19,7 @@ pub fn render_lease_status(result: &LeaseStatusResult) -> String {
             }
         ),
         format!(
-            "Protected writes authorized: {}",
+            "Workspace writes authorized: {}",
             if result.writes_authorized {
                 "yes"
             } else {
@@ -29,29 +32,29 @@ pub fn render_lease_status(result: &LeaseStatusResult) -> String {
         ),
     ];
 
-    if let Some(lease) = &result.lease {
+    if let Some(authorization) = &result.authorization {
         lines.push("Active task-workspace authorization: yes".to_string());
-        if !lease.task_id.is_empty() {
-            lines.push(format!("Authorized task: {}", lease.task_id));
+        if !authorization.task_id.is_empty() {
+            lines.push(format!("Authorized task: {}", authorization.task_id));
         }
-        if !lease.session_id.is_empty() {
-            lines.push(format!("Session id: {}", lease.session_id));
+        if !authorization.session_id.is_empty() {
+            lines.push(format!("Session id: {}", authorization.session_id));
         }
-        if !lease.workspace_root.is_empty() {
-            lines.push(format!("Workspace root: {}", lease.workspace_root));
+        if !authorization.workspace_root.is_empty() {
+            lines.push(format!("Workspace root: {}", authorization.workspace_root));
         }
         lines.push(format!(
             "Authorized mode: {}",
-            match lease.mode {
+            match authorization.mode {
                 LocalMode::Do => "do",
                 LocalMode::Try => "try",
             }
         ));
-        if !lease.description.is_empty() {
-            lines.push(format!("Authorization description: {}", lease.description));
+        if !authorization.description.is_empty() {
+            lines.push(format!("Authorization description: {}", authorization.description));
         }
-        if !lease.authorized_at.is_empty() {
-            lines.push(format!("Authorized at: {}", lease.authorized_at));
+        if !authorization.authorized_at.is_empty() {
+            lines.push(format!("Authorized at: {}", authorization.authorized_at));
         }
     } else {
         lines.push("Active task-workspace authorization: no".to_string());
@@ -88,8 +91,8 @@ pub fn render_local_status(result: &LocalStatusResult) -> String {
         if !state.started_at.is_empty() {
             lines.push(format!("Local started at: {}", state.started_at));
         }
-        if !state.try_origin_commit_id.is_empty() {
-            lines.push(format!("Try origin: {}", state.try_origin_commit_id));
+        if !state.origin_commit_id.is_empty() {
+            lines.push(format!("Origin commit: {}", state.origin_commit_id));
         }
     } else {
         lines.push("Active local mode: (none)".to_string());
@@ -109,79 +112,40 @@ pub fn render_try_archive_result(result: &TryArchiveResult) -> String {
     lines.join("\n")
 }
 
-pub fn render_local_retrieval_packet(packet: &LocalRetrievalPacket) -> String {
-    let mut lines = vec![
-        "Local retrieval packet".to_string(),
-        format!("Task: {} {}", packet.task_id, packet.task_title),
-        format!("Workspace: {}", packet.workspace),
+pub fn render_local_execution_header(header: &LocalExecutionHeader) -> String {
+    let lines = [
+        "Current execution focus".to_string(),
+        format!("Task: {} {}", header.task_id, header.task_title),
+        format!(
+            "Mode: {}",
+            match header.mode {
+                LocalMode::Do => "do",
+                LocalMode::Try => "try",
+            }
+        ),
+        format!("Workspace: {}", header.workspace),
         format!(
             "Current jj change: {}",
-            if packet.task_change_id.is_empty() {
+            if header.task_change_id.is_empty() {
                 "(unset)".to_string()
             } else {
-                packet.task_change_id.clone()
+                header.task_change_id.clone()
             }
         ),
         format!(
             "Local intent: {}",
-            if packet.local_intent.is_empty() {
+            if header.local_intent.is_empty() {
                 "(none)".to_string()
             } else {
-                packet.local_intent.clone()
+                header.local_intent.clone()
             }
         ),
-        "Seed files:".to_string(),
     ];
-    if packet.seed_files.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        for item in &packet.seed_files {
-            lines.push(format!("- {item}"));
-        }
-    }
-    lines.push("Seed symbols:".to_string());
-    if packet.seed_symbols.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        for item in &packet.seed_symbols {
-            lines.push(format!("- {item}"));
-        }
-    }
-    lines.push("Task description:".to_string());
-    if packet.task_description.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        lines.push(format!("- {}", packet.task_description));
-    }
-    lines.push("Planned work:".to_string());
-    if packet.planned_work.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        for item in &packet.planned_work {
-            lines.push(format!("- {item}"));
-        }
-    }
-    lines.push("Context refs:".to_string());
-    if packet.context_refs.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        for item in &packet.context_refs {
-            lines.push(format!("- {item}"));
-        }
-    }
-    lines.push("Context guidance:".to_string());
-    if packet.context_guidance.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        for item in &packet.context_guidance {
-            lines.push(format!("- {item}"));
-        }
-    }
     lines.join("\n")
 }
 
 pub fn render_do_checkpoint(checkpoint: &DoCheckpoint) -> String {
-    let mut lines = vec!["Recorded do checkpoint".to_string()];
+    let mut lines = vec![format!("Recorded do checkpoint: {}", checkpoint.id)];
     if !checkpoint.description.is_empty() {
         lines.push(format!("Description: {}", checkpoint.description));
     }
@@ -203,7 +167,7 @@ pub fn render_do_command_result(result: &DoCommandResult) -> String {
         sections.push(render_try_archive_result(archived_try));
     }
     sections.push(result.message.clone());
-    sections.push(render_local_retrieval_packet(&result.retrieval_packet));
+    sections.push(render_local_execution_header(&result.execution_header));
     sections.push(render_local_status(&result.local_status));
     sections.join("\n\n")
 }
@@ -214,6 +178,7 @@ pub fn render_try_command_result(result: &TryCommandResult) -> String {
         sections.push(render_try_archive_result(archived_try));
     }
     sections.push(result.message.clone());
+    sections.push(render_local_execution_header(&result.execution_header));
     sections.push(render_local_status(&result.local_status));
     sections.join("\n\n")
 }
@@ -223,7 +188,34 @@ pub fn render_done_command_result(result: &DoneCommandResult) -> String {
         "Closed active do".to_string(),
         render_do_checkpoint(&result.checkpoint),
         render_local_status(&result.local_status),
-        render_lease_status(&result.lease_status),
+        render_execution_authorization_status(&result.execution_authorization_status),
     ]
     .join("\n\n")
+}
+
+pub fn render_undo_command_result(result: &UndoCommandResult) -> String {
+    let mut lines = vec![
+        format!("Undid active do: {}", result.undone_do.id),
+        format!(
+            "Recovered title: {}",
+            if result.undone_do.description.is_empty() {
+                "(none)".to_string()
+            } else {
+                result.undone_do.description.clone()
+            }
+        ),
+    ];
+    if !result.undone_do.origin_commit_id.is_empty() {
+        lines.push(format!(
+            "Restored origin commit: {}",
+            result.undone_do.origin_commit_id
+        ));
+    }
+    lines.push(String::new());
+    lines.push(render_local_status(&result.local_status));
+    lines.push(String::new());
+    lines.push(render_execution_authorization_status(
+        &result.execution_authorization_status,
+    ));
+    lines.join("\n")
 }

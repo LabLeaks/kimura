@@ -45,8 +45,6 @@ struct RepoConfig {
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
 struct EnforcementConfig {
-    protected_paths: Vec<String>,
-    ignored_paths: Vec<String>,
     poll_interval_ms: u64,
 }
 
@@ -59,32 +57,6 @@ struct RepoConfigFile {
     auditors: AuditorsConfig,
     defaults: DefaultsConfig,
     enforcement: EnforcementConfig,
-}
-
-fn normalize_scope_entry(value: &str) -> String {
-    let mut normalized = value.trim().replace('\\', "/");
-    while normalized.starts_with("./") {
-        normalized = normalized[2..].to_string();
-    }
-    normalized
-}
-
-pub fn normalize_scope(value: &str) -> String {
-    normalize_scope_entry(value)
-}
-
-pub fn normalize_scope_entries(values: &[String]) -> Vec<String> {
-    values
-        .iter()
-        .map(|value| normalize_scope_entry(value))
-        .filter(|value| !value.is_empty())
-        .collect()
-}
-
-fn ensure_ignored_scope(values: &mut Vec<String>, scope: &str) {
-    if !values.iter().any(|value| value == scope) {
-        values.push(scope.to_string());
-    }
 }
 
 fn is_kimura_repo_root(path: &Path) -> bool {
@@ -154,8 +126,6 @@ pub fn load_repo_config(repo_root: &Path) -> Result<KimuraConfig> {
         source,
     })?;
 
-    let mut ignored_paths = normalize_scope_entries(&parsed.enforcement.ignored_paths);
-    ensure_ignored_scope(&mut ignored_paths, ".kimura/runtime/");
     let reviewer_profile = if !parsed.reviewers.default_profile.is_empty() {
         parsed.reviewers.default_profile
     } else if parsed.auditors.default_profile.is_empty() {
@@ -196,8 +166,6 @@ pub fn load_repo_config(repo_root: &Path) -> Result<KimuraConfig> {
         } else {
             parsed.repo.rollup_base
         },
-        protected_paths: normalize_scope_entries(&parsed.enforcement.protected_paths),
-        ignored_paths,
         default_watch_poll_ms: if parsed.enforcement.poll_interval_ms == 0 {
             750
         } else {
@@ -211,79 +179,6 @@ pub fn load_repo_config(repo_root: &Path) -> Result<KimuraConfig> {
 
 fn repo_config_path(repo_root: &Path) -> PathBuf {
     repo_root.join(".kimura.toml")
-}
-
-fn load_repo_config_value(repo_root: &Path) -> Result<toml::Value> {
-    let config_path = repo_config_path(repo_root);
-    let raw = fs::read_to_string(&config_path).map_err(|source| KimuraError::Io {
-        context: format!("reading {}", config_path.display()),
-        source,
-    })?;
-    toml::from_str::<toml::Value>(&raw).map_err(|source| KimuraError::TomlParse {
-        path: config_path,
-        source,
-    })
-}
-
-fn write_repo_config_value(repo_root: &Path, value: &toml::Value) -> Result<()> {
-    let config_path = repo_config_path(repo_root);
-    let rendered = toml::to_string(value).map_err(|source| KimuraError::TomlSerialize {
-        context: format!("repo config {}", config_path.display()),
-        source,
-    })?;
-    fs::write(&config_path, rendered).map_err(|source| KimuraError::Io {
-        context: format!("writing {}", config_path.display()),
-        source,
-    })
-}
-
-fn dedupe_scope_entries(values: Vec<String>) -> Vec<String> {
-    let mut deduped = Vec::new();
-    for value in values {
-        if !deduped.iter().any(|existing| existing == &value) {
-            deduped.push(value);
-        }
-    }
-    deduped
-}
-
-pub fn update_protected_scopes<F>(repo_root: &Path, update: F) -> Result<Vec<String>>
-where
-    F: FnOnce(&mut Vec<String>),
-{
-    let mut root = load_repo_config_value(repo_root)?;
-    let root_table = root
-        .as_table_mut()
-        .ok_or_else(|| KimuraError::ConfigShape("root config is not a table".to_string()))?;
-    let enforcement_value = root_table
-        .entry("enforcement")
-        .or_insert_with(|| toml::Value::Table(toml::map::Map::new()));
-    let enforcement_table = enforcement_value
-        .as_table_mut()
-        .ok_or_else(|| KimuraError::ConfigShape("[enforcement] is not a table".to_string()))?;
-    let protected_value = enforcement_table
-        .entry("protected_paths")
-        .or_insert_with(|| toml::Value::Array(Vec::new()));
-    let protected_array = protected_value.as_array_mut().ok_or_else(|| {
-        KimuraError::ConfigShape("[enforcement].protected_paths is not an array".to_string())
-    })?;
-
-    let existing = protected_array
-        .iter()
-        .filter_map(|value| value.as_str().map(ToOwned::to_owned))
-        .collect::<Vec<_>>();
-    let mut protected_paths = dedupe_scope_entries(normalize_scope_entries(&existing));
-    update(&mut protected_paths);
-    protected_paths = dedupe_scope_entries(normalize_scope_entries(&protected_paths));
-
-    *protected_array = protected_paths
-        .iter()
-        .cloned()
-        .map(toml::Value::String)
-        .collect();
-
-    write_repo_config_value(repo_root, &root)?;
-    Ok(protected_paths)
 }
 
 #[cfg(test)]
@@ -333,8 +228,6 @@ artifact_directory = ".kimura/reviews"
 canonical_refs = []
 
 [enforcement]
-protected_paths = []
-ignored_paths = []
 poll_interval_ms = 750
 "#,
         )

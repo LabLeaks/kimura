@@ -1,6 +1,6 @@
 use crate::model::{
-    AcceptResult, AcceptanceStatus, CancelResult, CheckResult, ReviewPacket, RollupResult,
-    SignoffResult, TaskCloneResult, TaskFile, TaskPauseResult, TaskStartResult,
+    AcceptResult, AcceptanceStatus, CancelResult, CheckResult, LocalMode, LocalRuntimeState,
+    ReviewPacket, RollupResult, TaskFile, TaskForkResult, TaskPauseResult, TaskStartResult,
 };
 
 fn render_task_list_section(lines: &mut Vec<String>, heading: &str, tasks: &[TaskFile]) {
@@ -124,10 +124,10 @@ pub fn render_task_pause_result(result: &TaskPauseResult) -> String {
     .join("\n")
 }
 
-pub fn render_task_clone_result(result: &TaskCloneResult) -> String {
+pub fn render_task_fork_result(result: &TaskForkResult) -> String {
     [
         format!(
-            "Cloned task {} into task {}",
+            "Forked task {} into task {}",
             result.source_task_id, result.task.id
         ),
         format!("Workspace root: {}", result.workspace_root.display()),
@@ -157,6 +157,7 @@ pub fn render_task_resume_result(result: &TaskStartResult) -> String {
 pub fn render_active_task_status(
     workspace_name: &str,
     task: &TaskFile,
+    current_execution: Option<&LocalRuntimeState>,
     live_descendants: &[TaskFile],
     rolled_up_descendants: &[TaskFile],
 ) -> String {
@@ -164,7 +165,12 @@ pub fn render_active_task_status(
         format!("Workspace: {workspace_name}"),
         format!("Active task: {}", task.id),
         String::new(),
-        render_task_status(task, live_descendants, rolled_up_descendants),
+        render_task_status(
+            task,
+            current_execution,
+            live_descendants,
+            rolled_up_descendants,
+        ),
     ]
     .join("\n")
 }
@@ -176,6 +182,7 @@ pub fn render_no_active_task_status(workspace_name: &str) -> String {
 pub fn render_paused_task_status(
     workspace_name: &str,
     task: &TaskFile,
+    current_execution: Option<&LocalRuntimeState>,
     live_descendants: &[TaskFile],
     rolled_up_descendants: &[TaskFile],
 ) -> String {
@@ -183,13 +190,98 @@ pub fn render_paused_task_status(
         format!("Workspace: {workspace_name}"),
         format!("Paused task: {}", task.id),
         String::new(),
-        render_task_status(task, live_descendants, rolled_up_descendants),
+        render_task_status(
+            task,
+            current_execution,
+            live_descendants,
+            rolled_up_descendants,
+        ),
     ]
     .join("\n")
 }
 
+fn render_current_execution_node(lines: &mut Vec<String>, state: &LocalRuntimeState) {
+    lines.push("Current execution node:".to_string());
+    let label = match state.mode {
+        LocalMode::Do => format!("do:{}", state.node_id),
+        LocalMode::Try => format!("try:{}", state.node_id),
+    };
+    let mut line = format!(
+        "- {} {}",
+        label,
+        if state.description.is_empty() {
+            "(none)"
+        } else {
+            &state.description
+        }
+    );
+    if state.mode == LocalMode::Try && !state.parent_node_id.is_empty() {
+        line.push_str(&format!(" parent={}", state.parent_node_id));
+    }
+    lines.push(line);
+}
+
+fn render_do_history(lines: &mut Vec<String>, task: &TaskFile) {
+    lines.push("Mainline do history:".to_string());
+    if task.do_history.is_empty() {
+        lines.push("- (none)".to_string());
+        return;
+    }
+    for checkpoint in &task.do_history {
+        lines.push(format!(
+            "- do:{} {}",
+            checkpoint.id,
+            if checkpoint.description.is_empty() {
+                "(none)"
+            } else {
+                &checkpoint.description
+            }
+        ));
+    }
+}
+
+fn render_archived_tries(lines: &mut Vec<String>, task: &TaskFile) {
+    lines.push("Archived tries:".to_string());
+    if task.archived_tries.is_empty() {
+        lines.push("- (none)".to_string());
+        return;
+    }
+    for archived in &task.archived_tries {
+        let mut line = format!(
+            "- try:{} {}",
+            archived.id,
+            if archived.description.is_empty() {
+                "(none)"
+            } else {
+                &archived.description
+            }
+        );
+        if !archived.parent_node_id.is_empty() {
+            line.push_str(&format!(" parent={}", archived.parent_node_id));
+        }
+        lines.push(line);
+    }
+}
+
+fn render_redoable_undone_do(lines: &mut Vec<String>, task: &TaskFile) {
+    if task.redoable_undone_do.id.is_empty() {
+        return;
+    }
+    lines.push("Redoable undone do:".to_string());
+    lines.push(format!(
+        "- do:{} {}",
+        task.redoable_undone_do.id,
+        if task.redoable_undone_do.description.is_empty() {
+            "(none)"
+        } else {
+            &task.redoable_undone_do.description
+        }
+    ));
+}
+
 pub fn render_task_status(
     task: &TaskFile,
+    current_execution: Option<&LocalRuntimeState>,
     live_descendants: &[TaskFile],
     rolled_up_descendants: &[TaskFile],
 ) -> String {
@@ -233,8 +325,12 @@ pub fn render_task_status(
     if !task.depends_on.is_empty() {
         lines.push(format!("Depends on: {}", task.depends_on.join(", ")));
     }
-    lines.push(format!("Do checkpoints: {}", task.do_history.len()));
-    lines.push(format!("Archived tries: {}", task.archived_tries.len()));
+    if let Some(state) = current_execution {
+        render_current_execution_node(&mut lines, state);
+    }
+    render_do_history(&mut lines, task);
+    render_archived_tries(&mut lines, task);
+    render_redoable_undone_do(&mut lines, task);
 
     lines.extend([
         "Acceptance contract summary:".to_string(),
@@ -430,6 +526,10 @@ pub fn render_rollup_result(result: &RollupResult) -> String {
 pub fn render_check_result(result: &CheckResult) -> String {
     let mut lines = vec![
         format!("Task check result: {}", result.task_id),
+        format!(
+            "Ready to accept: {}",
+            if result.ready_to_accept { "yes" } else { "no" }
+        ),
         "Checks:".to_string(),
     ];
     if result.passed_checks.is_empty() && result.failed_checks.is_empty() {
@@ -442,6 +542,29 @@ pub fn render_check_result(result: &CheckResult) -> String {
             lines.push(format!("- failed: {id}"));
         }
     }
+
+    if !result.attested_reviews.is_empty() {
+        lines.push("Attested reviews:".to_string());
+        for id in &result.attested_reviews {
+            lines.push(format!("- {id}"));
+        }
+    }
+
+    if !result.pending_reviews.is_empty() {
+        lines.push("Pending privileged approval:".to_string());
+        for id in &result.pending_reviews {
+            lines.push(format!("- {id}"));
+        }
+    }
+
+    if !result.check_packets.is_empty() {
+        lines.push("Check packets:".to_string());
+        for packet in &result.check_packets {
+            lines.push(String::new());
+            lines.push(render_review_packet(packet));
+        }
+    }
+
     lines.join("\n")
 }
 
@@ -453,6 +576,13 @@ pub fn render_accept_result(result: &AcceptResult) -> String {
 
     if !result.note.is_empty() {
         lines.push(format!("Accept note: {}", result.note));
+    }
+
+    if result.check_required {
+        lines.push("Task check required: rerun `kimura task check` before accepting.".to_string());
+    }
+    if result.stale_check {
+        lines.push("Checked task state is stale: rerun `kimura task check` before accepting.".to_string());
     }
 
     lines.push("Checks:".to_string());
@@ -468,17 +598,9 @@ pub fn render_accept_result(result: &AcceptResult) -> String {
     }
 
     if !result.pending_reviews.is_empty() {
-        lines.push("Missing reviews:".to_string());
+        lines.push("Missing privileged approvals:".to_string());
         for id in &result.pending_reviews {
             lines.push(format!("- {id}"));
-        }
-    }
-
-    if !result.review_packets.is_empty() {
-        lines.push("Review packets:".to_string());
-        for packet in &result.review_packets {
-            lines.push(String::new());
-            lines.push(render_review_packet(packet));
         }
     }
 
@@ -487,7 +609,7 @@ pub fn render_accept_result(result: &AcceptResult) -> String {
 
 pub fn render_review_packet(result: &ReviewPacket) -> String {
     let mut lines = vec![
-        format!("Task review packet: {}", result.task_id),
+        format!("Task check packet: {}", result.task_id),
         format!("Task: {} {}", result.task_id, result.task_title),
         format!("Task status: {}", result.task_status),
         format!("Review: {}", result.review_id),
@@ -534,39 +656,6 @@ pub fn render_review_packet(result: &ReviewPacket) -> String {
             lines.push(format!("- {item}"));
         }
     }
-    lines.join("\n")
-}
-
-pub fn render_signoff_result(result: &SignoffResult) -> String {
-    let mut lines = render_review_packet(&ReviewPacket {
-        task_id: result.task_id.clone(),
-        task_title: result.task_title.clone(),
-        task_status: result.task_status,
-        review_id: result.review_id.clone(),
-        review_description: result.review_description.clone(),
-        reviewer_profile: result.reviewer_profile.clone(),
-        jj_change_id: result.jj_change_id.clone(),
-        git_commit: result.git_commit.clone(),
-        reviewed_refs: result.reviewed_refs.clone(),
-        context_guidance: result.context_guidance.clone(),
-        planned_work: result.planned_work.clone(),
-    })
-    .lines()
-    .map(str::to_string)
-    .collect::<Vec<_>>();
-    lines[0] = format!("Task signoff result: {}", result.task_id);
-    lines.push(format!("Verdict: {}", result.verdict));
-    lines.push(format!("Created at: {}", result.created_at));
-    lines.push("Reviewer summary:".to_string());
-    lines.push(format!(
-        "- {}",
-        if result.summary.is_empty() {
-            "(none)"
-        } else {
-            &result.summary
-        }
-    ));
-    lines.push(format!("Artifact: {}", result.artifact_path.display()));
     lines.join("\n")
 }
 

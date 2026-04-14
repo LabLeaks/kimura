@@ -11,23 +11,18 @@ Accepted tasks reject new do and try execution.
 @spec LIFECYCLE.TASK_ACCEPT.DESCENDANTS_MUST_ROLL_UP_BEFORE_PARENT_ACCEPTS
 Accepting a task is blocked until accepted descendants are rolled up into the parent chain.
 
-@spec LIFECYCLE.TASK_ACCEPT.RUNS_REQUIRED_CHECKS
-Accepting a task runs required checks and records them as passed when they succeed.
+@spec LIFECYCLE.TASK_ACCEPT.REQUIRES_CURRENT_TASK_CHECK
+Accepting a task with an acceptance contract requires a prior task check for the current task state.
 
-@spec LIFECYCLE.TASK_ACCEPT.FAILED_CHECKS_BLOCK_ACCEPTANCE
-Accepting a task fails without closing the task when a required check fails.
+@spec LIFECYCLE.TASK_ACCEPT.REJECTS_STALE_TASK_CHECK_AFTER_TASK_STATE_CHANGE
+Accepting a task rejects a previously checked state when the task state changes afterward.
 
-@spec LIFECYCLE.TASK_ACCEPT.REQUIRES_SIGNED_REVIEWS
-Accepting a task stays pending until each required review has a valid signed pass artifact.
+@spec LIFECYCLE.TASK_ACCEPT.REQUIRES_PRIVILEGED_APPROVAL_FOR_REVIEW_ITEMS
+Accepting a task stays pending until each required review item has a valid privileged approval for the current checked state.
 
-@spec LIFECYCLE.TASK_ACCEPT.REJECTS_TAMPERED_REVIEW_SIGNOFF
-Accepting a task rejects a tampered review signoff artifact.
+@spec LIFECYCLE.TASK_ACCEPT.REJECTS_TAMPERED_PRIVILEGED_APPROVAL
+Accepting a task rejects a tampered privileged approval artifact.
 
-@spec LIFECYCLE.TASK_ACCEPT.REJECTS_STALE_SIGNOFF_AFTER_TASK_STATE_CHANGE
-Accepting a task rejects a pass signoff when the task state changes after review.
-
-@spec LIFECYCLE.TASK_ACCEPT.REJECTS_SIGNOFF_AFTER_REVIEW_CONTRACT_DRIFT
-Accepting a task rejects a pass signoff when the reviewed task contract drifts after review.
 */
 
 /**
@@ -35,29 +30,19 @@ Accepting a task rejects a pass signoff when the reviewed task contract drifts a
 Task-check behavior.
 
 @spec LIFECYCLE.TASK_CHECK.RUNS_WITHOUT_ACCEPTING
-Running task checks evaluates the declared checks without accepting the task.
-*/
+Running task check evaluates the declared checks without accepting the task.
 
-/**
-@group LIFECYCLE.TASK_REVIEW
-Task-review behavior.
+@spec LIFECYCLE.TASK_CHECK.RENDERS_CHECK_PACKETS_FOR_REVIEW_ITEMS
+Running task check renders check packets for required review items.
 
-@spec LIFECYCLE.TASK_REVIEW.RENDERS_PACKET_WITHOUT_SIGNING
-Running task review renders the review packet without signing or accepting the task.
+@spec LIFECYCLE.TASK_CHECK.RECORDS_CURRENT_TASK_STATE_DIGEST
+Running task check records a digest for the current task state so later acceptance can require the exact checked state.
 
-@spec LIFECYCLE.TASK_REVIEW.REJECTS_NON_REVIEW_ITEMS
-Running task review rejects acceptance items that are not reviews.
-*/
+@spec LIFECYCLE.TASK_CHECK.PRIVILEGED_PATH_ATTESTS_REVIEW_ITEMS
+Running task check from a privileged approval path attests required review items for the current checked state.
 
-/**
-@group LIFECYCLE.TASK_SIGNOFF
-Task-signoff behavior.
-
-@spec LIFECYCLE.TASK_SIGNOFF.FAIL_VERDICTS_WRITE_SEPARATE_FEEDBACK
-Fail review signoffs write feedback into a separate failure archive instead of the pass artifact path.
-
-@spec LIFECYCLE.TASK_SIGNOFF.REJECTS_NON_REVIEW_ITEMS
-Task signoff rejects acceptance items that are not reviews.
+@spec LIFECYCLE.TASK_CHECK.ORDINARY_PATH_LEAVES_PRIVILEGED_APPROVAL_PENDING
+Running task check without privileged approval access leaves review items pending instead of attesting them.
 */
 
 /**
@@ -66,18 +51,17 @@ Direct mutation of an immutable task contract is rejected by the task surface.
 */
 
 /**
-@group REVIEW.SIGNOFF_SECRET
-Privileged review-signing secret model.
-
-@spec REVIEW.SIGNOFF_SECRET.LIVES_IN_USER_LOCAL_XDG_STATE
-Privileged review-signing secret lives in the user-local XDG `kimura` state root rather than repo-local state.
-
-@planned
+@group APPROVAL
+Privileged approval model.
 */
 
 /**
-@spec REVIEW.SIGNOFF_REQUIRES_SEPARATE_PRIVILEGED_EXECUTION_PATH
-Emitting a signed review artifact requires a separately privileged execution path from ordinary coding sessions.
+@group APPROVAL.SECRET
+Privileged task-approval secret model.
 
-@planned
+@spec APPROVAL.SECRET.LIVES_IN_USER_LOCAL_XDG_STATE
+Privileged task-approval secret lives in the user-local XDG `kimura` state root rather than repo-local state.
+
+@spec APPROVAL.REQUIRES_PRIVILEGED_APPROVAL_PATH
+Attesting required review items during task check requires a privileged approval path with access to the approval secret instead of an ordinary coding path.
 */

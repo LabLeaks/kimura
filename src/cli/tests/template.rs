@@ -11,11 +11,21 @@ fn template_list_renders_available_templates_and_marks_default() {
     run_ok(&repo_root, &["init", "--vcs", "jj"]);
 
     run_ok(&repo_root, &["template", "create", "review"]);
+    let config_path = repo_root.join(".kimura.toml");
+    let config = fs::read_to_string(&config_path)
+        .unwrap_or_else(|err| panic!("failed to read config {}: {err}", config_path.display()));
+    let updated = config.replace(
+        "default_template = \".kimura/templates/default.toml\"",
+        "default_template = \".kimura/templates/review.toml\"",
+    );
+    assert_ne!(updated, config, "expected to rewrite default template setting");
+    fs::write(&config_path, updated)
+        .unwrap_or_else(|err| panic!("failed to write config {}: {err}", config_path.display()));
 
     let output = run_ok(&repo_root, &["template", "list"]);
     assert!(output.contains("Templates:"));
     assert!(output.contains(&format!(
-        "- default (default): {}",
+        "- default: {}",
         normalized_path_string(
             &repo_root
                 .join(".kimura")
@@ -24,7 +34,7 @@ fn template_list_renders_available_templates_and_marks_default() {
         )
     )));
     assert!(output.contains(&format!(
-        "- review: {}",
+        "- review (default): {}",
         normalized_path_string(
             &repo_root
                 .join(".kimura")

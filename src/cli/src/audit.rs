@@ -7,9 +7,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::{KimuraError, Result};
-use crate::model::{
-    AcceptanceItem, KimuraConfig, ReviewPacket, ReviewVerdict, SignoffResult, TaskFile,
-};
+use crate::model::{AcceptanceItem, KimuraConfig, ReviewPacket, ReviewVerdict, TaskFile};
 use crate::vcs::{current_git_commit, current_jj_change_id};
 
 type HmacSha256 = Hmac<Sha256>;
@@ -235,6 +233,13 @@ fn signing_secret_path() -> Result<PathBuf> {
     Ok(kimura_state_root()?.join("signoff-secret"))
 }
 
+pub fn signing_secret_available() -> bool {
+    let Ok(path) = signing_secret_path() else {
+        return false;
+    };
+    fs::read(&path).is_ok()
+}
+
 fn created_at_slug(created_at: &str) -> String {
     created_at
         .chars()
@@ -399,7 +404,7 @@ pub fn create_signoff_artifact(
     verdict: ReviewVerdict,
     summary: &str,
     reviewer_profile_override: Option<&str>,
-) -> Result<SignoffResult> {
+) -> Result<PathBuf> {
     let reviewer_profile = reviewer_profile_override
         .filter(|value| !value.trim().is_empty())
         .map(str::to_string)
@@ -465,21 +470,5 @@ pub fn create_signoff_artifact(
         source,
     })?;
 
-    Ok(SignoffResult {
-        task_id: task.id.clone(),
-        task_title: task.title.clone(),
-        task_status: task.status,
-        review_id: review.id.clone(),
-        review_description: review.description.clone(),
-        verdict,
-        reviewer_profile,
-        jj_change_id: artifact.target.jj_change_id.clone(),
-        git_commit: artifact.target.git_commit.clone(),
-        reviewed_refs: artifact.reviewed_refs.clone(),
-        context_guidance: task.context.guidance.clone(),
-        planned_work: task.planned_work.clone(),
-        summary: artifact.summary.clone(),
-        created_at: artifact.created_at.clone(),
-        artifact_path: path,
-    })
+    Ok(path)
 }

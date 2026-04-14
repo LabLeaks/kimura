@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{LeaseRuntimeState, LocalMode, LocalRuntimeState, WatchRuntimeState};
+use crate::model::{ExecutionAuthorizationState, LocalMode, LocalRuntimeState, WatchRuntimeState};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -11,10 +11,6 @@ pub struct WatchRuntimeStateDto {
     pub poll_interval_ms: u64,
     pub started_at: String,
     pub heartbeat_at: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub session_additions: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub session_ignores: Vec<String>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub last_restore_at: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -30,8 +26,6 @@ impl From<WatchRuntimeStateDto> for WatchRuntimeState {
             poll_interval_ms: value.poll_interval_ms,
             started_at: value.started_at,
             heartbeat_at: value.heartbeat_at,
-            session_additions: value.session_additions,
-            session_ignores: value.session_ignores,
             last_restore_at: value.last_restore_at,
             last_restore_paths: value.last_restore_paths,
         }
@@ -47,8 +41,6 @@ impl From<&WatchRuntimeState> for WatchRuntimeStateDto {
             poll_interval_ms: value.poll_interval_ms,
             started_at: value.started_at.clone(),
             heartbeat_at: value.heartbeat_at.clone(),
-            session_additions: value.session_additions.clone(),
-            session_ignores: value.session_ignores.clone(),
             last_restore_at: value.last_restore_at.clone(),
             last_restore_paths: value.last_restore_paths.clone(),
         }
@@ -57,7 +49,7 @@ impl From<&WatchRuntimeState> for WatchRuntimeStateDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
-pub struct LeaseRuntimeStateDto {
+pub struct ExecutionAuthorizationStateDto {
     pub workspace: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub workspace_root: String,
@@ -74,8 +66,8 @@ pub struct LeaseRuntimeStateDto {
     pub signature: String,
 }
 
-impl From<LeaseRuntimeStateDto> for LeaseRuntimeState {
-    fn from(value: LeaseRuntimeStateDto) -> Self {
+impl From<ExecutionAuthorizationStateDto> for ExecutionAuthorizationState {
+    fn from(value: ExecutionAuthorizationStateDto) -> Self {
         Self {
             workspace: value.workspace,
             workspace_root: value.workspace_root,
@@ -90,8 +82,8 @@ impl From<LeaseRuntimeStateDto> for LeaseRuntimeState {
     }
 }
 
-impl From<&LeaseRuntimeState> for LeaseRuntimeStateDto {
-    fn from(value: &LeaseRuntimeState) -> Self {
+impl From<&ExecutionAuthorizationState> for ExecutionAuthorizationStateDto {
+    fn from(value: &ExecutionAuthorizationState) -> Self {
         Self {
             workspace: value.workspace.clone(),
             workspace_root: value.workspace_root.clone(),
@@ -112,11 +104,15 @@ pub struct LocalRuntimeStateDto {
     pub workspace: String,
     pub task_id: String,
     pub mode: LocalMode,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub node_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub parent_node_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
     pub started_at: String,
     #[serde(skip_serializing_if = "String::is_empty")]
-    pub try_origin_commit_id: String,
+    pub origin_commit_id: String,
 }
 
 impl From<LocalRuntimeStateDto> for LocalRuntimeState {
@@ -125,9 +121,11 @@ impl From<LocalRuntimeStateDto> for LocalRuntimeState {
             workspace: value.workspace,
             task_id: value.task_id,
             mode: value.mode,
+            node_id: value.node_id,
+            parent_node_id: value.parent_node_id,
             description: value.description,
             started_at: value.started_at,
-            try_origin_commit_id: value.try_origin_commit_id,
+            origin_commit_id: value.origin_commit_id,
         }
     }
 }
@@ -138,9 +136,11 @@ impl From<&LocalRuntimeState> for LocalRuntimeStateDto {
             workspace: value.workspace.clone(),
             task_id: value.task_id.clone(),
             mode: value.mode.clone(),
+            node_id: value.node_id.clone(),
+            parent_node_id: value.parent_node_id.clone(),
             description: value.description.clone(),
             started_at: value.started_at.clone(),
-            try_origin_commit_id: value.try_origin_commit_id.clone(),
+            origin_commit_id: value.origin_commit_id.clone(),
         }
     }
 }

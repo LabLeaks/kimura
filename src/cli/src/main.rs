@@ -5,9 +5,9 @@ mod audit;
 mod cli;
 mod commands;
 mod config;
+mod execution_auth;
 mod error;
 mod init;
-mod lease;
 mod lease_registry;
 mod lease_session;
 mod local;
@@ -26,6 +26,7 @@ mod vcs;
 mod watch;
 mod wire;
 mod workspace;
+mod workspace_lifecycle;
 
 fn main() -> ExitCode {
     cli::run_from_env()

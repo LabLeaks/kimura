@@ -6,8 +6,12 @@ use sha2::{Digest, Sha256};
 
 use crate::config::load_repo_config;
 use crate::error::{KimuraError, Result, TaskStateError};
-use crate::model::{CloseoutState, JjBinding, KimuraConfig, TaskContext, TaskFile, TaskStatus};
+use crate::model::{
+    CheckState, CloseoutState, JjBinding, KimuraConfig, RedoableUndoneDoState, TaskContext,
+    TaskFile, TaskStatus,
+};
 use crate::task_runtime::clear_task_runtime_bindings;
+use crate::task_workspace::cleanup_managed_workspace;
 use crate::wire::{TaskFileDto, TaskIdStateDto};
 
 fn task_id_runtime_dir(repo_root: &Path) -> PathBuf {
@@ -165,8 +169,8 @@ pub(crate) fn create_task_file(
         path: task_path,
         id: task_id,
         contract_digest: String::new(),
-        cloned_from_task: String::new(),
-        has_clones: false,
+        forked_from_task: String::new(),
+        has_forks: false,
         title,
         status: TaskStatus::Planned,
         parent_task,
@@ -179,7 +183,9 @@ pub(crate) fn create_task_file(
         },
         jj: JjBinding::default(),
         do_history: Vec::new(),
+        redoable_undone_do: RedoableUndoneDoState::default(),
         archived_tries: Vec::new(),
+        check: CheckState::default(),
         acceptance: Vec::new(),
         closeout: CloseoutState::default(),
     }
@@ -217,7 +223,7 @@ pub(crate) fn load_task_or_archived(repo_root: &Path, task_id: &str) -> Result<T
 pub(crate) fn task_has_execution_history(task: &TaskFile) -> bool {
     !task.jj.change_id.is_empty()
         || !task.jj.workspace.is_empty()
-        || task.has_clones
+        || task.has_forks
         || !task.do_history.is_empty()
         || !task.archived_tries.is_empty()
         || !task.closeout.accepted_at.is_empty()
@@ -253,6 +259,9 @@ pub(crate) fn archive_task_for_rollup(
     let task_path = resolve_task_path(repo_root, task_id)?;
     let mut task = parse_task_file(&task_path)?;
     clear_task_runtime_bindings(repo_root, &task.id)?;
+    if !task.jj.workspace.trim().is_empty() {
+        cleanup_managed_workspace(repo_root, &task.jj.workspace)?;
+    }
 
     let archive_dir = archived_tasks_dir(tasks_dir);
     fs::create_dir_all(&archive_dir).map_err(|source| KimuraError::Io {

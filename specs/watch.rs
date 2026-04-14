@@ -1,45 +1,50 @@
 /**
-@spec WATCH.RESTORES_UNAUTHORIZED_PROTECTED_CHANGES
-The watcher restores unauthorized writes to protected paths and records the restored paths.
+@group WATCH.COMMAND
+Watcher command-surface behavior.
 
-@spec WATCH.ALLOWS_PROTECTED_CHANGES_WITH_MATCHING_TASK_LEASE
-The watcher allows protected writes when the active authorization matches the leased task.
+@spec WATCH.COMMAND.START_REPORTS_RUNNING_WATCHER_STATUS
+`kimura watch start` starts the watcher for the current workspace and renders the running watcher status for that workspace.
 
-@spec WATCH.DENIES_PROTECTED_CHANGES_ON_LEASE_MISMATCH
-The watcher restores protected writes when the leased active task does not match the authorization.
+@spec WATCH.COMMAND.STATUS_REPORTS_RUNNING_AND_STOPPED_STATES
+`kimura watch status` renders the current watcher state for the workspace and exits nonzero when the watcher is not running.
+
+@spec WATCH.COMMAND.STOP_STOPS_THE_RUNNING_WATCHER
+`kimura watch stop` requests watcher shutdown for the current workspace and renders the stopped watcher state after shutdown.
+*/
+
+/**
+@spec WATCH.RESTORES_WORKSPACE_WRITES_WITHOUT_ACTIVE_LOCAL_EXECUTION
+The watcher restores JJ-visible task-workspace writes when no active signed `do` or `try` authorization is present and records the restored paths.
+
+@spec WATCH.ALLOWS_WORKSPACE_WRITES_WITH_ACTIVE_LOCAL_EXECUTION
+The watcher allows JJ-visible task-workspace writes when the active signed `do` or `try` authorization matches the current task workspace.
+
+@spec WATCH.DENIES_WORKSPACE_WRITES_ON_AUTHORIZATION_TASK_MISMATCH
+The watcher restores JJ-visible task-workspace writes when the current workspace task does not match the active local execution authorization.
 
 @spec WATCH.DENIES_TAMPERED_AUTHORIZATION_SIGNATURES
-The watcher fails closed when the task workspace authorization signature is tampered.
+The watcher fails closed when the active local execution authorization signature is tampered.
 
-@spec WATCH.APPLIES_SESSION_ADDITIONS_AND_IGNORES
-The watcher applies per-session scope additions and ignores on top of the stored watch scope.
-
-@spec WATCH.SCOPE_COMMANDS_RENDER_EXPLICIT_SCOPE
-Watch scope commands render the explicit protected scope after updates and listing.
+@spec WATCH.IGNORES_JJ_IGNORED_PATHS
+The watcher ignores files that JJ itself ignores instead of inventing a separate watch-scope model.
 
 @spec WATCH.FAILS_CLOSED_AFTER_STATE_DIRECTORY_DELETION
-The watcher keeps restoring protected paths after the runtime state directory is deleted during an active watch session.
+The watcher keeps restoring JJ-visible task-workspace writes after the runtime state directory is deleted during an active watch session.
 */
 
 /**
 @spec WATCH.SINGLE_ACTIVE_LEASE_HOLDER
-Exactly one session holds the active lease for a task workspace at a time.
-
-@planned
+Kimura records exactly one active ordinary task-workspace lease holder per repo at a time.
 */
 
 /**
 @spec WATCH.ONE_SESSION_CANNOT_HOLD_MULTIPLE_TASK_LEASES
-One ordinary task-workspace session cannot hold active leases for multiple tasks at the same time.
-
-@planned
+Starting or resuming a different task rotates the ordinary session's active task-workspace lease instead of retaining multiple active task leases at once.
 */
 
 /**
-@spec WATCH.LEASED_WORKSPACES_ALLOW_ORDINARY_READ_WRITE
-Once a task workspace is actively leased for execution, ordinary reads and writes are allowed in that workspace while signed lifecycle transitions still gate protected task state.
-
-@planned
+@spec WATCH.LEASED_WORKSPACES_ALLOW_ORDINARY_READS
+Once a task workspace is actively leased, ordinary reads remain available in that workspace even when writes are rolled back outside an active `do` or `try`.
 */
 
 /**
@@ -48,8 +53,8 @@ Pausing a task workspace requires the current task-workspace session credential 
 */
 
 /**
-@spec WATCH.LEASE_GIVEUP_REQUIRES_SIGNED_TRANSITION
-Giving up or pausing a task-workspace lease requires the current session authority rather than an unauthenticated repo-local state edit.
+@spec WATCH.PAUSE_REJECTS_FOREIGN_SESSION_CREDENTIAL
+Pausing a task workspace rejects a foreign session credential instead of accepting unauthenticated or mismatched authority.
 */
 
 /**

@@ -7,32 +7,29 @@ use chrono::Utc;
 use crate::config::load_repo_config;
 use crate::error::{KimuraError, Result, TaskStateError};
 use crate::model::{KimuraConfig, RollupRecord, RollupResult, TaskFile, TaskStatus};
-use crate::task_graph::{clone_family_root_id, load_descendant_tasks};
+use crate::task_graph::{fork_family_root_id, load_descendant_tasks};
 use crate::task_store::{archive_task_for_rollup, load_task};
-use crate::task_workspace::ensure_task_home_binding;
+use crate::task_workspace::{
+    cleanup_managed_workspace, ensure_managed_workspace_ignore_entry,
+    managed_workspace_path_for_name,
+};
+use crate::workspace_lifecycle::ensure_task_home_binding;
 use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
     jj_new_change, jj_squash_into, jj_workspace_add,
 };
 use crate::wire::RollupRecordDto;
+use crate::workspace::{
+    apply_workspace_permission_friction, clear_workspace_permission_friction, read_workspace_state,
+    workspace_state_path,
+};
 
 fn rollups_dir(repo_root: &Path) -> PathBuf {
     repo_root.join(".kimura").join("rollups")
 }
 
-fn managed_rollup_workspace_root_dir(repo_root: &Path) -> PathBuf {
-    let repo_name = repo_root
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or("repo");
-    repo_root
-        .parent()
-        .unwrap_or(repo_root)
-        .join(format!(".{repo_name}-kimura-workspaces"))
-}
-
 fn managed_rollup_workspace_path(repo_root: &Path, rollup_id: &str) -> PathBuf {
-    managed_rollup_workspace_root_dir(repo_root).join(format!("rollup-{rollup_id}"))
+    managed_workspace_path_for_name(repo_root, &format!("rollup-{rollup_id}"))
 }
 
 fn new_rollup_id(task_ids: &[String]) -> String {
@@ -96,19 +93,19 @@ fn validate_rollup_selection(repo_root: &Path, tasks: &[TaskFile]) -> Result<()>
         .collect::<BTreeSet<_>>();
     let mut selected_by_lineage: BTreeSet<String> = BTreeSet::new();
     for task in tasks {
-        let lineage_id = clone_family_root_id(repo_root, &task.id)?;
+        let lineage_id = fork_family_root_id(repo_root, &task.id)?;
         let selected_in_lineage = tasks
             .iter()
             .filter(|candidate| {
                 selected_ids.contains(&candidate.id)
-                    && clone_family_root_id(repo_root, &candidate.id)
+                    && fork_family_root_id(repo_root, &candidate.id)
                         .map(|candidate_lineage| candidate_lineage == lineage_id)
                         .unwrap_or(false)
             })
             .map(|candidate| candidate.id.clone())
             .collect::<Vec<_>>();
         if selected_in_lineage.len() > 1 && selected_by_lineage.insert(lineage_id.clone()) {
-            return Err(TaskStateError::RollupSelectionCloneLineageConflict {
+            return Err(TaskStateError::RollupSelectionForkLineageConflict {
                 lineage_id,
                 task_ids: selected_in_lineage.join(", "),
             }
@@ -222,6 +219,8 @@ fn rollup_into_parent(
             ))
         })?;
 
+    let parent_workspace_state = read_workspace_state(&workspace_state_path(repo_root, &parent.jj.workspace));
+    clear_workspace_permission_friction(repo_root, &workspace_root)?;
     roll_into_revision(&workspace_root, &parent.jj.change_id, tasks)?;
     let result_change_id = current_jj_change_id_in(&workspace_root)?;
     let result_commit_id = current_jj_commit_id_in(&workspace_root)?;
@@ -238,6 +237,9 @@ fn rollup_into_parent(
     };
     let record_path = write_rollup_record(repo_root, &record)?;
     let archived_task_ids = archive_selected_tasks(repo_root, &tasks_dir, task_ids, rollup_id)?;
+    if parent_workspace_state.paused {
+        apply_workspace_permission_friction(repo_root, &workspace_root)?;
+    }
 
     Ok(RollupResult {
         rollup_id: rollup_id.to_string(),
@@ -264,6 +266,7 @@ fn rollup_onto_base(
     let tasks_dir = repo_root.join(&config.tasks_directory);
     let workspace_name = format!("rollup-{rollup_id}");
     let workspace_root = managed_rollup_workspace_path(repo_root, rollup_id);
+    ensure_managed_workspace_ignore_entry(repo_root)?;
     jj_workspace_add(repo_root, &workspace_root, &workspace_name)?;
     jj_new_change(
         &workspace_root,
@@ -285,6 +288,7 @@ fn rollup_onto_base(
         workspace_root: workspace_root.display().to_string(),
         created_at: Utc::now().to_rfc3339(),
     };
+    cleanup_managed_workspace(repo_root, &workspace_name)?;
     let record_path = write_rollup_record(repo_root, &record)?;
     let archived_task_ids = archive_selected_tasks(repo_root, &tasks_dir, task_ids, rollup_id)?;
 

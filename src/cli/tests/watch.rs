@@ -5,38 +5,209 @@ use std::time::Duration;
 
 use common::*;
 
-// @verifies WATCH.RESTORES_UNAUTHORIZED_PROTECTED_CHANGES
+// @verifies WATCH.COMMAND.START_REPORTS_RUNNING_WATCHER_STATUS
 #[test]
-fn watcher_restores_unauthorized_protected_changes_and_records_restore() {
+fn watch_start_reports_running_watcher_status() {
+    let repo_root = unique_temp_dir("watch-start-command");
+    init_started_task(&repo_root, "1");
+
+    let output = run_cli(&repo_root, &["watch", "start", "--poll-ms", "50"]);
+    assert!(output.status.success(), "{}", combined_output(&output));
+
+    let rendered = combined_output(&output);
+    assert!(rendered.contains("Started watcher for workspace task-1"));
+    assert!(rendered.contains("Watcher running: yes"));
+    assert!(rendered.contains("Workspace: task-1"));
+
+    let _ = run_cli(&repo_root, &["watch", "stop"]);
+}
+
+// @verifies WATCH.COMMAND.STATUS_REPORTS_RUNNING_AND_STOPPED_STATES
+#[test]
+fn watch_status_reports_running_and_stopped_states() {
+    let repo_root = unique_temp_dir("watch-status-command");
+    init_started_task(&repo_root, "1");
+
+    let stopped = run_cli(&repo_root, &["watch", "status"]);
+    assert!(!stopped.status.success(), "{}", combined_output(&stopped));
+    let stopped_rendered = combined_output(&stopped);
+    assert!(stopped_rendered.contains("Workspace: task-1"));
+    assert!(stopped_rendered.contains("Watcher running: no"));
+
+    let started = run_cli(&repo_root, &["watch", "start", "--poll-ms", "50"]);
+    assert!(started.status.success(), "{}", combined_output(&started));
+
+    let running = run_cli(&repo_root, &["watch", "status"]);
+    assert!(running.status.success(), "{}", combined_output(&running));
+    let running_rendered = combined_output(&running);
+    assert!(running_rendered.contains("Workspace: task-1"));
+    assert!(running_rendered.contains("Watcher running: yes"));
+
+    let stop_output = run_cli(&repo_root, &["watch", "stop"]);
+    assert!(stop_output.status.success(), "{}", combined_output(&stop_output));
+}
+
+// @verifies WATCH.COMMAND.STOP_STOPS_THE_RUNNING_WATCHER
+#[test]
+fn watch_stop_stops_the_running_watcher() {
+    let repo_root = unique_temp_dir("watch-stop-command");
+    init_started_task(&repo_root, "1");
+
+    let start_output = run_cli(&repo_root, &["watch", "start", "--poll-ms", "50"]);
+    assert!(start_output.status.success(), "{}", combined_output(&start_output));
+
+    let stop_output = run_cli(&repo_root, &["watch", "stop"]);
+    assert!(stop_output.status.success(), "{}", combined_output(&stop_output));
+    let rendered = combined_output(&stop_output);
+    assert!(rendered.contains("Stopped watcher for workspace task-1"));
+    assert!(rendered.contains("Watcher running: no"));
+}
+
+// @verifies WATCH.RESTORES_WORKSPACE_WRITES_WITHOUT_ACTIVE_LOCAL_EXECUTION
+#[test]
+fn watcher_restores_jj_visible_workspace_writes_without_active_local_execution() {
     let repo_root = unique_temp_dir("watch-unauthorized-restore");
     init_started_task(&repo_root, "1");
-    write_file(&repo_root, "protected.txt", "base\n");
-    establish_jj_baseline(&repo_root, &["protected.txt"]);
+    let task_one_home = managed_workspace_path(&repo_root, "1");
+    fs::write(task_one_home.join("protected.txt"), "base\n")
+        .expect("failed to write protected baseline");
+    establish_jj_baseline_in(&task_one_home, &["protected.txt"]);
 
-    run_ok(&repo_root, &["watch", "add", "protected.txt"]);
     let watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
 
-    write_file(&repo_root, "protected.txt", "unauthorized\n");
-    write_file(&repo_root, "notes.txt", "unprotected\n");
+    fs::write(task_one_home.join("protected.txt"), "unauthorized\n")
+        .expect("failed to write unauthorized protected content");
+    fs::write(task_one_home.join("notes.txt"), "unprotected\n")
+        .expect("failed to write unprotected content");
 
     wait_until(
-        "watcher to restore protected path",
+        "watcher to restore jj-visible workspace paths",
         Duration::from_secs(5),
-        || try_read_file(&repo_root, "protected.txt").as_deref() == Some("base\n"),
+        || {
+            fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref() == Some("base\n")
+                && !task_one_home.join("notes.txt").exists()
+        },
     );
 
-    assert_eq!(read_file(&repo_root, "notes.txt"), "unprotected\n");
+    assert_eq!(
+        fs::read_to_string(task_one_home.join("protected.txt"))
+            .expect("failed to read protected.txt"),
+        "base\n"
+    );
+    assert!(!task_one_home.join("notes.txt").exists());
 
     let status = watch.status();
     assert!(status.contains("Watcher running: yes"));
-    assert!(status.contains("Protected writes authorized: no"));
-    assert!(status.contains("Last restore paths: protected.txt"));
+    assert!(status.contains("Workspace writes authorized: no"));
 
-    let state = watch_runtime_state(&repo_root, "default");
-    assert!(!state["last_restore_at"]
+    wait_until(
+        "watcher to record restored workspace paths",
+        Duration::from_secs(5),
+        || {
+            let state = watch_runtime_state(&repo_root, "task-1");
+            state.get("last_restore_at")
+                .and_then(Value::as_str)
+                .map(|value| !value.is_empty())
+                .unwrap_or(false)
+        },
+    );
+    let state = watch_runtime_state(&repo_root, "task-1");
+    let last_restore_at = state
+        .get("last_restore_at")
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("missing last_restore_at in watch state: {state}"));
+    assert!(!last_restore_at.is_empty());
+    let mut restored = state
+        .get("last_restore_paths")
+        .and_then(Value::as_array)
+        .unwrap_or_else(|| panic!("missing last_restore_paths in watch state: {state}"))
+        .iter()
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>();
+    restored.sort_unstable();
+    assert_eq!(restored, vec!["notes.txt", "protected.txt"]);
+}
+
+// @verifies WATCH.ALLOWS_WORKSPACE_WRITES_WITH_ACTIVE_LOCAL_EXECUTION
+#[test]
+fn watcher_allows_jj_visible_workspace_writes_with_active_local_execution() {
+    let repo_root = unique_temp_dir("watch-authorized-lease");
+    init_started_task(&repo_root, "1");
+    let task_one_home = managed_workspace_path(&repo_root, "1");
+    fs::write(task_one_home.join("protected.txt"), "base\n")
+        .expect("failed to write protected baseline");
+    establish_jj_baseline_in(&task_one_home, &["protected.txt"]);
+
+    run_ok(&repo_root, &["do", "authorized", "write"]);
+    let watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
+    let heartbeat_before = watch_runtime_state(&repo_root, "task-1")["heartbeat_at"]
         .as_str()
         .unwrap_or_default()
-        .is_empty());
+        .to_string();
+
+    fs::write(task_one_home.join("protected.txt"), "authorized\n")
+        .expect("failed to write authorized protected content");
+    wait_until(
+        "watcher to complete a heartbeat after authorized protected write",
+        Duration::from_secs(5),
+        || {
+            let state = watch_runtime_state(&repo_root, "task-1");
+            state["heartbeat_at"].as_str().unwrap_or_default() != heartbeat_before
+                && fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref()
+                    == Some("authorized\n")
+        },
+    );
+
+    assert_eq!(
+        fs::read_to_string(task_one_home.join("protected.txt"))
+            .expect("failed to read protected.txt"),
+        "authorized\n"
+    );
+
+    let status = watch.status();
+    assert!(status.contains("Watcher running: yes"));
+    assert!(status.contains("Workspace writes authorized: yes"));
+    assert!(status.contains("Authorization signature valid: yes"));
+    assert!(status.contains("Authorized task: 1"));
+    assert!(!status.contains("Last restore paths: protected.txt"));
+}
+
+// @verifies WATCH.DENIES_WORKSPACE_WRITES_ON_AUTHORIZATION_TASK_MISMATCH
+#[test]
+fn watcher_denies_workspace_writes_when_authorization_task_mismatches_active_task() {
+    let repo_root = unique_temp_dir("watch-lease-mismatch");
+    init_started_task(&repo_root, "1");
+    let task_one_home = managed_workspace_path(&repo_root, "1");
+    fs::write(task_one_home.join("protected.txt"), "base\n")
+        .expect("failed to write protected baseline");
+    establish_jj_baseline_in(&task_one_home, &["protected.txt"]);
+
+    run_ok(&repo_root, &["do", "mismatched", "lease"]);
+    write_workspace_task_id(&repo_root, "task-1", "2");
+    let watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
+
+    fs::write(task_one_home.join("protected.txt"), "should restore\n")
+        .expect("failed to write mismatched protected content");
+
+    wait_until(
+        "watcher to restore mismatched protected path",
+        Duration::from_secs(5),
+        || fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref() == Some("base\n"),
+    );
+
+    assert_eq!(
+        fs::read_to_string(task_one_home.join("protected.txt"))
+            .expect("failed to read protected.txt"),
+        "base\n"
+    );
+
+    let status = watch.status();
+    assert!(status.contains("Watcher running: yes"));
+    assert!(status.contains("Active task: 2"));
+    assert!(status.contains("Workspace writes authorized: no"));
+    assert!(status.contains("Authorization signature valid: yes"));
+    assert!(status.contains("Authorized task: 1"));
+    let state = watch_runtime_state(&repo_root, "task-1");
     assert_eq!(
         state["last_restore_paths"]
             .as_array()
@@ -48,177 +219,107 @@ fn watcher_restores_unauthorized_protected_changes_and_records_restore() {
     );
 }
 
-// @verifies WATCH.ALLOWS_PROTECTED_CHANGES_WITH_MATCHING_TASK_LEASE
-#[test]
-fn watcher_allows_protected_changes_with_matching_task_lease() {
-    let repo_root = unique_temp_dir("watch-authorized-lease");
-    init_started_task(&repo_root, "1");
-    write_file(&repo_root, "protected.txt", "base\n");
-    establish_jj_baseline(&repo_root, &["protected.txt"]);
-
-    run_ok(&repo_root, &["watch", "add", "protected.txt"]);
-    run_ok(&repo_root, &["do", "authorized", "write"]);
-    let watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
-    let heartbeat_before = watch_runtime_state(&repo_root, "default")["heartbeat_at"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string();
-
-    write_file(&repo_root, "protected.txt", "authorized\n");
-    wait_until(
-        "watcher to complete a heartbeat after authorized protected write",
-        Duration::from_secs(5),
-        || {
-            let state = watch_runtime_state(&repo_root, "default");
-            state["heartbeat_at"].as_str().unwrap_or_default() != heartbeat_before
-                && try_read_file(&repo_root, "protected.txt").as_deref() == Some("authorized\n")
-        },
-    );
-
-    assert_eq!(read_file(&repo_root, "protected.txt"), "authorized\n");
-
-    let status = watch.status();
-    assert!(status.contains("Watcher running: yes"));
-    assert!(status.contains("Protected writes authorized: yes"));
-    assert!(status.contains("Authorization signature valid: yes"));
-    assert!(status.contains("Authorized task: 1"));
-    assert!(!status.contains("Last restore paths: protected.txt"));
-}
-
-// @verifies WATCH.DENIES_PROTECTED_CHANGES_ON_LEASE_MISMATCH
-#[test]
-fn watcher_denies_protected_changes_when_lease_task_mismatches_active_task() {
-    let repo_root = unique_temp_dir("watch-lease-mismatch");
-    init_started_task(&repo_root, "1");
-    write_file(&repo_root, "protected.txt", "base\n");
-    establish_jj_baseline(&repo_root, &["protected.txt"]);
-
-    run_ok(&repo_root, &["watch", "add", "protected.txt"]);
-    run_ok(&repo_root, &["do", "mismatched", "lease"]);
-    write_workspace_task_id(&repo_root, "default", "2");
-    let watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
-
-    write_file(&repo_root, "protected.txt", "should restore\n");
-
-    wait_until(
-        "watcher to restore mismatched protected path",
-        Duration::from_secs(5),
-        || try_read_file(&repo_root, "protected.txt").as_deref() == Some("base\n"),
-    );
-
-    assert_eq!(read_file(&repo_root, "protected.txt"), "base\n");
-
-    let status = watch.status();
-    assert!(status.contains("Watcher running: yes"));
-    assert!(status.contains("Active task: 2"));
-    assert!(status.contains("Protected writes authorized: no"));
-    assert!(status.contains("Authorization signature valid: yes"));
-    assert!(status.contains("Authorized task: 1"));
-    assert!(status.contains("Last restore paths: protected.txt"));
-}
-
 // @verifies WATCH.DENIES_TAMPERED_AUTHORIZATION_SIGNATURES
 #[test]
-fn watcher_denies_protected_changes_when_authorization_signature_is_tampered() {
+fn watcher_denies_workspace_writes_when_authorization_signature_is_tampered() {
     let repo_root = unique_temp_dir("watch-tampered-authorization");
     init_started_task(&repo_root, "1");
-    write_file(&repo_root, "protected.txt", "base\n");
-    establish_jj_baseline(&repo_root, &["protected.txt"]);
+    let task_one_home = managed_workspace_path(&repo_root, "1");
+    fs::write(task_one_home.join("protected.txt"), "base\n")
+        .expect("failed to write protected baseline");
+    establish_jj_baseline_in(&task_one_home, &["protected.txt"]);
 
-    run_ok(&repo_root, &["watch", "add", "protected.txt"]);
     run_ok(&repo_root, &["do", "authorized", "write"]);
 
-    let mut lease = fs::read_to_string(lease_state_path(&repo_root, "default"))
+    let mut authorization = fs::read_to_string(execution_authorization_path(&repo_root, "task-1"))
         .expect("failed to read authorization state")
         .parse::<Value>()
         .expect("failed to parse authorization state");
-    let root = lease
+    let root = authorization
         .as_table_mut()
         .expect("authorization state should be a TOML table");
     root.insert(
         "signature".to_string(),
         Value::String("tampered-signature".to_string()),
     );
-    write_lease_state_value(&repo_root, "default", &lease);
+    write_execution_authorization_value(&repo_root, "task-1", &authorization);
 
     let watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
-    write_file(
-        &repo_root,
-        "protected.txt",
+    fs::write(
+        task_one_home.join("protected.txt"),
         "tampered authorization write\n",
-    );
+    )
+    .expect("failed to write tampered protected content");
 
     wait_until(
         "watcher to restore protected path after authorization tamper",
         Duration::from_secs(5),
-        || try_read_file(&repo_root, "protected.txt").as_deref() == Some("base\n"),
+        || fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref() == Some("base\n"),
     );
 
     let status = watch.status();
-    assert!(status.contains("Protected writes authorized: no"));
+    assert!(status.contains("Workspace writes authorized: no"));
     assert!(status.contains("Authorization signature valid: no"));
-    assert!(status.contains("Last restore paths: protected.txt"));
+    let state = watch_runtime_state(&repo_root, "task-1");
+    assert_eq!(
+        state["last_restore_paths"]
+            .as_array()
+            .expect("last_restore_paths should be an array")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>(),
+        vec!["protected.txt"]
+    );
 }
 
-// @verifies WATCH.APPLIES_SESSION_ADDITIONS_AND_IGNORES
+// @verifies WATCH.IGNORES_JJ_IGNORED_PATHS
 #[test]
-fn watcher_applies_session_additions_and_ignores() {
-    let repo_root = unique_temp_dir("watch-session-overlays");
+fn watcher_ignores_jj_ignored_paths() {
+    let repo_root = unique_temp_dir("watch-jj-ignored-paths");
     init_started_task(&repo_root, "1");
-    write_file(&repo_root, "added.txt", "base add\n");
-    write_file(&repo_root, "ignored.txt", "base ignore\n");
-    establish_jj_baseline(&repo_root, &["added.txt", "ignored.txt"]);
+    let task_one_home = managed_workspace_path(&repo_root, "1");
+    fs::write(task_one_home.join("tracked.txt"), "base tracked\n")
+        .expect("failed to write tracked baseline");
+    fs::write(task_one_home.join(".gitignore"), "ignored.txt\n")
+        .expect("failed to write gitignore");
+    establish_jj_baseline_in(&task_one_home, &["tracked.txt", ".gitignore"]);
 
-    run_ok(&repo_root, &["watch", "add", "ignored.txt"]);
-    let watch = WatchGuard::start(
-        &repo_root,
-        &[
-            "--poll-ms",
-            "50",
-            "--add",
-            "added.txt",
-            "--ignore",
-            "ignored.txt",
-        ],
-    );
+    let watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
 
-    write_file(&repo_root, "added.txt", "restore me\n");
-    write_file(&repo_root, "ignored.txt", "keep me\n");
+    fs::write(task_one_home.join("tracked.txt"), "restore me\n")
+        .expect("failed to write tracked content");
+    fs::write(task_one_home.join("ignored.txt"), "keep me\n")
+        .expect("failed to write ignored content");
 
     wait_until(
-        "watcher to restore session-added protected path",
+        "watcher to restore tracked path but ignore jj-ignored path",
         Duration::from_secs(5),
-        || try_read_file(&repo_root, "added.txt").as_deref() == Some("base add\n"),
+        || fs::read_to_string(task_one_home.join("tracked.txt")).ok().as_deref()
+            == Some("base tracked\n"),
     );
 
-    assert_eq!(read_file(&repo_root, "ignored.txt"), "keep me\n");
+    assert_eq!(
+        fs::read_to_string(task_one_home.join("ignored.txt"))
+            .expect("failed to read ignored.txt"),
+        "keep me\n"
+    );
 
+    wait_until(
+        "watcher to record restored tracked path",
+        Duration::from_secs(5),
+        || {
+            let state = watch_runtime_state(&repo_root, "task-1");
+            state.get("last_restore_paths")
+                .and_then(Value::as_array)
+                .map(|paths| {
+                    paths.iter().filter_map(Value::as_str).any(|path| path == "tracked.txt")
+                })
+                .unwrap_or(false)
+        },
+    );
     let status = watch.status();
     assert!(status.contains("Watcher running: yes"));
-    assert!(status.contains("Session additions: added.txt"));
-    assert!(status.contains("Session ignores: ignored.txt"));
-    assert!(status.contains("Last restore paths: added.txt"));
-}
-
-// @verifies WATCH.SCOPE_COMMANDS_RENDER_EXPLICIT_SCOPE
-#[test]
-fn watch_scope_commands_use_explicit_scope_rendering() {
-    let repo_root = unique_temp_dir("watch-scope-rendering");
-    run_ok(&repo_root, &["init", "--vcs", "jj"]);
-
-    let add_output = run_ok(&repo_root, &["watch", "add", "protected.txt"]);
-    assert!(add_output.contains("Updated protected watch scopes."));
-    assert!(add_output.contains("Protected watch scopes:"));
-    assert!(add_output.contains("- protected.txt"));
-
-    let list_output = run_ok(&repo_root, &["watch", "list"]);
-    assert!(list_output.contains("Protected watch scopes:"));
-    assert!(list_output.contains("- protected.txt"));
-
-    let remove_output = run_ok(&repo_root, &["watch", "remove", "protected.txt"]);
-    assert!(remove_output.contains("Updated protected watch scopes."));
-    assert!(remove_output.contains("Protected watch scopes:"));
-    assert!(remove_output.contains("- (none)"));
+    assert!(status.contains("Workspace writes authorized: no"));
 }
 
 // @verifies WATCH.FAILS_CLOSED_AFTER_STATE_DIRECTORY_DELETION
@@ -226,10 +327,11 @@ fn watch_scope_commands_use_explicit_scope_rendering() {
 fn watcher_fails_closed_when_kimura_state_directory_is_deleted() {
     let repo_root = unique_temp_dir("watch-fail-closed");
     init_started_task(&repo_root, "1");
-    write_file(&repo_root, "protected.txt", "base\n");
-    establish_jj_baseline(&repo_root, &["protected.txt"]);
+    let task_one_home = managed_workspace_path(&repo_root, "1");
+    fs::write(task_one_home.join("protected.txt"), "base\n")
+        .expect("failed to write protected baseline");
+    establish_jj_baseline_in(&task_one_home, &["protected.txt"]);
 
-    run_ok(&repo_root, &["watch", "add", "protected.txt"]);
     let watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
     wait_until(
         "watcher to report running before .kimura deletion",
@@ -241,22 +343,26 @@ fn watcher_fails_closed_when_kimura_state_directory_is_deleted() {
         &repo_root.join(".kimura"),
         "removing .kimura while watcher is active",
     );
-    write_file(&repo_root, "protected.txt", "unauthorized after delete\n");
+    fs::write(
+        task_one_home.join("protected.txt"),
+        "unauthorized after delete\n",
+    )
+    .expect("failed to write unauthorized content after delete");
 
     wait_until(
-        "watcher to restore protected path after .kimura deletion",
+        "watcher to restore workspace path after .kimura deletion",
         Duration::from_secs(5),
-        || try_read_file(&repo_root, "protected.txt").as_deref() == Some("base\n"),
+        || fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref() == Some("base\n"),
     );
 
-    write_file(
-        &repo_root,
-        "protected.txt",
+    fs::write(
+        task_one_home.join("protected.txt"),
         "second unauthorized after delete\n",
-    );
+    )
+    .expect("failed to write second unauthorized content after delete");
     wait_until(
         "watcher to keep restoring after .kimura deletion",
         Duration::from_secs(5),
-        || try_read_file(&repo_root, "protected.txt").as_deref() == Some("base\n"),
+        || fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref() == Some("base\n"),
     );
 }
