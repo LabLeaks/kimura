@@ -1,13 +1,18 @@
 use std::path::Path;
 
 use crate::error::{Result, TaskStateError};
-use crate::lease_registry::load_active_task_workspace_lease;
-use crate::model::{KimuraConfig, TaskForkResult};
+use crate::model::{CancelResult, KimuraConfig, TaskForkResult};
 use crate::task_contract::fork_task_contract_copy;
-use crate::task_store::{load_task, next_task_id, write_task_file};
-use crate::task_workspace::{
-    default_task_workspace_name, ensure_managed_workspace_ignore_entry, managed_workspace_path,
+use crate::task_runtime::clear_task_runtime_bindings_for_cancel;
+use crate::task_store::{
+    archive_task_file, delete_task_file, load_task, next_task_id, parse_task_file,
+    resolve_task_path, task_has_execution_history, write_task_file,
 };
+use crate::task_workspace::{
+    cleanup_managed_workspace, default_task_workspace_name, ensure_managed_workspace_ignore_entry,
+    managed_workspace_path,
+};
+use crate::task_graph::load_fork_descendant_task_ids;
 use crate::vcs::{
     current_jj_change_id_in, jj_duplicate_change, jj_edit_change, jj_restore_from_revision,
 };
@@ -15,6 +20,7 @@ use crate::workspace::{
     apply_workspace_permission_friction, clear_workspace_permission_friction,
     mirror_workspace_contents, workspace_root_for,
 };
+use crate::lease_registry::load_active_task_workspace_lease;
 
 pub fn fork_task(
     repo_root: &Path,
@@ -38,7 +44,8 @@ pub fn fork_task(
                         .to_string()
                 && binding.task_id == source.id
         });
-    let should_reapply_source_friction = source_workspace_root != repo_root && !source_is_active_lease_holder;
+    let should_reapply_source_friction =
+        source_workspace_root != repo_root && !source_is_active_lease_holder;
     if should_reapply_source_friction {
         clear_workspace_permission_friction(repo_root, &source_workspace_root)?;
     }
@@ -76,4 +83,80 @@ pub fn fork_task(
     }
 
     result
+}
+
+fn cancel_single_task(
+    repo_root: &Path,
+    tasks_dir: &Path,
+    task_id: &str,
+    no_archive: bool,
+    force: bool,
+    force_archive: bool,
+) -> Result<CancelResult> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    let fork_descendants = load_fork_descendant_task_ids(tasks_dir, &task.id)?;
+    if no_archive && !force && !fork_descendants.is_empty() {
+        return Err(TaskStateError::ForkSourceNoArchiveRequiresForce {
+            task_id: task.id.clone(),
+        }
+        .into());
+    }
+    let cleared_workspaces = clear_task_runtime_bindings_for_cancel(repo_root, &task.id, force)?;
+    for workspace_name in &cleared_workspaces {
+        cleanup_managed_workspace(repo_root, workspace_name)?;
+    }
+
+    let has_history = task_has_execution_history(&task);
+    let deleted = no_archive || (!has_history && !force_archive);
+    let archive_path = if deleted {
+        delete_task_file(&task_path)?;
+        None
+    } else {
+        Some(archive_task_file(tasks_dir, &mut task)?)
+    };
+
+    Ok(CancelResult {
+        task_id: task.id.clone(),
+        deleted,
+        archived: archive_path.is_some(),
+        task_path,
+        archive_path,
+        cleared_workspaces,
+        cascaded_task_ids: Vec::new(),
+    })
+}
+
+pub(crate) fn cancel_task(
+    repo_root: &Path,
+    config: &KimuraConfig,
+    task_id: &str,
+    no_archive: bool,
+    force: bool,
+) -> Result<CancelResult> {
+    let tasks_dir = repo_root.join(&config.tasks_directory);
+    let cascaded_task_ids = crate::task_graph::descendant_task_ids_postorder(&tasks_dir, task_id)?;
+    let mut descendant_archived = false;
+    for descendant_id in &cascaded_task_ids {
+        let descendant_result = cancel_single_task(
+            repo_root,
+            &tasks_dir,
+            descendant_id,
+            no_archive,
+            force,
+            false,
+        )?;
+        descendant_archived |= descendant_result.archived;
+    }
+
+    let mut result = cancel_single_task(
+        repo_root,
+        &tasks_dir,
+        task_id,
+        no_archive,
+        force,
+        descendant_archived,
+    )?;
+    result.cascaded_task_ids = cascaded_task_ids;
+    Ok(result)
 }

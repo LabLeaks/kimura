@@ -13,9 +13,9 @@ use crate::render::{
     render_task_show, render_task_start_result,
 };
 use crate::shell::{render_task_shell_enter, render_task_shell_exit, shell_handoff_enabled};
-use crate::task::fork_task;
 use crate::task_contract::{create_task, CreateTaskRequest};
-use crate::task_graph::{cancel_task, load_descendant_tasks, load_rolled_up_descendant_tasks};
+use crate::task_graph::{load_descendant_tasks, load_rolled_up_descendant_tasks};
+use crate::task_lifecycle::{cancel_task, fork_task};
 use crate::task_store::load_task;
 use crate::workspace_lifecycle::{active_task, pause_task, paused_task, resume_task, start_task};
 use crate::workspace::{current_workspace_root, workspace_root_for};
