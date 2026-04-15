@@ -2,6 +2,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Subcommand};
 
+use crate::acceptance::{accept_existing_task, check_existing_task};
 use crate::config::{find_repo_root, load_repo_config};
 use crate::error::Result;
 use crate::local::inspect_local_state;
@@ -12,9 +13,8 @@ use crate::render::{
     render_task_show, render_task_start_result,
 };
 use crate::shell::{render_task_shell_enter, render_task_shell_exit, shell_handoff_enabled};
-use crate::task::{
-    accept_existing_task, check_existing_task, create_task, fork_task, CreateTaskRequest,
-};
+use crate::task::fork_task;
+use crate::task_contract::{create_task, CreateTaskRequest};
 use crate::task_graph::{cancel_task, load_descendant_tasks, load_rolled_up_descendant_tasks};
 use crate::task_store::load_task;
 use crate::workspace_lifecycle::{active_task, pause_task, paused_task, resume_task, start_task};

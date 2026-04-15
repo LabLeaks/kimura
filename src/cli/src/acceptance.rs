@@ -12,6 +12,8 @@ use crate::model::{
     TaskStatus,
 };
 use crate::shell::program_shell;
+use crate::task_graph::ensure_no_live_descendants;
+use crate::task_store::{parse_task_file, resolve_task_path, write_task_file};
 
 fn run_check(command: &str) -> Result<()> {
     let shell = program_shell();
@@ -206,4 +208,31 @@ pub fn accept_task(
         check_required,
         stale_check,
     })
+}
+
+pub fn check_existing_task(
+    repo_root: &std::path::Path,
+    config: &KimuraConfig,
+    task_id: &str,
+) -> Result<CheckResult> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    let result = check_task(repo_root, config, &mut task)?;
+    write_task_file(&task)?;
+    Ok(result)
+}
+
+pub fn accept_existing_task(
+    repo_root: &std::path::Path,
+    config: &KimuraConfig,
+    task_id: &str,
+    note: String,
+) -> Result<AcceptResult> {
+    ensure_no_live_descendants(repo_root, config, task_id)?;
+
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    let result = accept_task(repo_root, config, &mut task, note)?;
+    write_task_file(&task)?;
+    Ok(result)
 }

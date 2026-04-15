@@ -18,6 +18,8 @@ mod rollup;
 mod shell;
 mod state;
 mod task;
+mod task_history;
+mod task_contract;
 mod task_graph;
 mod task_runtime;
 mod task_store;

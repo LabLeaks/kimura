@@ -16,7 +16,7 @@ use crate::model::{
     LocalRuntimeState, LocalStatusResult, RedoableUndoneDoState, TaskStatus,
     TryArchiveResult, TryCommandResult, UndoCommandResult,
 };
-use crate::task::{
+use crate::task_history::{
     append_archived_try, append_do_checkpoint, clear_redoable_undone_do,
     load_archived_try_for_task, load_redoable_undone_do, next_do_id, next_try_id,
     store_redoable_undone_do, ArchivedTryAppendInput,
