@@ -17,7 +17,7 @@ use crate::task_workspace::{
 use crate::workspace_lifecycle::ensure_task_home_binding;
 use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
-    jj_new_change, jj_squash_into, jj_workspace_add,
+    jj_new_change, jj_squash_into, jj_workspace_add, list_workspaces,
 };
 use crate::wire::RollupRecordDto;
 use crate::workspace::{
@@ -242,7 +242,7 @@ fn rollup_into_parent(
         .into());
     }
 
-    let workspace_root = crate::workspace::list_workspaces()
+    let workspace_root = list_workspaces()
         .into_iter()
         .find(|workspace| workspace.name == parent.jj.workspace)
         .map(|workspace| workspace.root)

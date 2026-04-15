@@ -7,7 +7,7 @@ use crate::model::{
     ArchivedTryState, DoCheckpoint, RedoableUndoneDoState, TryArchiveResult,
 };
 use crate::task_store::{load_task, parse_task_file, resolve_task_path, write_task_file};
-use crate::vcs::current_jj_change_id_in;
+use crate::vcs::{current_jj_change_id_in, workspace_root_for};
 
 #[derive(Debug, Clone)]
 pub struct ArchivedTryAppendInput {
@@ -30,7 +30,7 @@ pub fn append_do_checkpoint(
 ) -> Result<DoCheckpoint> {
     let task_path = resolve_task_path(repo_root, task_id)?;
     let mut task = parse_task_file(&task_path)?;
-    let workspace_root = crate::workspace::workspace_root_for(repo_root, workspace_name)?;
+    let workspace_root = workspace_root_for(repo_root, workspace_name)?;
     task.jj.workspace = workspace_name.to_string();
     task.jj.change_id = current_jj_change_id_in(&workspace_root)?;
     let checkpoint = DoCheckpoint {

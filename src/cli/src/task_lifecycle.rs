@@ -18,10 +18,11 @@ use crate::task_workspace::{
 };
 use crate::vcs::{
     current_jj_change_id_in, jj_duplicate_change, jj_edit_change, jj_restore_from_revision,
+    workspace_root_for,
 };
 use crate::workspace::{
     apply_workspace_permission_friction, clear_workspace_permission_friction,
-    mirror_workspace_contents, workspace_root_for,
+    mirror_workspace_contents,
 };
 
 pub fn fork_task(

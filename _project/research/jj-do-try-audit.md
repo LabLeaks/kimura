@@ -259,6 +259,52 @@ That preserves the spec while deleting the most VCS-like custom scaffolding.
 
 Prototype one narrowed redesign:
 
+## 2026-04-14 Implementation Audit Update
+
+The current codebase is using JJ reasonably well for graph and workspace mechanics, but there are
+still a few important substrate-boundary issues:
+
+### Good current JJ leverage
+
+- repo bootstrap/adoption lives on native JJ/Git commands in [src/cli/src/vcs.rs](/Users/gk/work/lableaks/projects/tjj/src/cli/src/vcs.rs)
+- JJ workspace/root queries now also live behind [src/cli/src/vcs.rs](/Users/gk/work/lableaks/projects/tjj/src/cli/src/vcs.rs) instead of being split through `workspace.rs`
+- task workspaces use native `jj workspace add` / `jj workspace forget`
+- rollup uses native JJ graph edits:
+  - `jj new`
+  - `jj duplicate`
+  - `jj edit`
+  - `jj squash`
+- try promotion/restore uses native JJ change duplication and restore rather than patch replay
+- the first active `do` now projects its intent into the current JJ change description instead of keeping that title only in local runtime metadata
+
+### Important current gaps
+
+- `jj duplicate` handling is brittle.
+  - [src/cli/src/vcs.rs](/Users/gk/work/lableaks/projects/tjj/src/cli/src/vcs.rs) parses human command output from `jj duplicate`
+  - that should move to a more stable substrate mechanism if JJ exposes one
+- live task binding still mirrors JJ state fairly aggressively.
+  - [src/cli/src/workspace_lifecycle.rs](/Users/gk/work/lableaks/projects/tjj/src/cli/src/workspace_lifecycle.rs)
+  - [src/cli/src/task_history.rs](/Users/gk/work/lableaks/projects/tjj/src/cli/src/task_history.rs)
+  - this is better than before, but we should keep checking whether each mirrored JJ field is truly needed as product state
+
+### Homegrown state that is still justified
+
+- task identity and task graph
+- acceptance/check/approval state
+- archived try ids and task-local try topology
+- watcher authorization policy
+- recovery authority and artifacts
+
+These are not JJ concepts and should remain `kimura` state even after a deeper substrate pass.
+
+### Recommended next substrate pass
+
+1. Reduce mirrored live JJ state where it is only acting as cached substrate detail rather than
+   durable product state.
+2. Replace brittle command-output parsing with more stable JJ-facing primitives wherever possible.
+3. Keep checking that task-local topology metadata is only preserving product meaning, not duplicating
+   native JJ history bookkeeping without a user-facing reason.
+
 1. represent archived tries by native `jj` change ids instead of `.patch` files
 2. keep task-scoped try ids in `kimura` metadata
 3. model promotion as native `jj` change movement

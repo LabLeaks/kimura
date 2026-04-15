@@ -23,10 +23,10 @@ use crate::task_history::{
 };
 use crate::task_store::{load_task, write_task_file};
 use crate::vcs::{
-    current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
-    jj_new_change, jj_restore_from_revision,
+    current_jj_change_id_in, current_jj_commit_id_in, jj_describe_change, jj_duplicate_change,
+    jj_edit_change, jj_new_change, jj_restore_from_revision, workspace_root_for,
 };
-use crate::workspace::{read_workspace_state, workspace_root_for, workspace_state_path};
+use crate::workspace::{read_workspace_state, workspace_state_path};
 use crate::workspace_lifecycle::sync_task_jj_binding;
 
 fn now_rfc3339() -> String {
@@ -343,6 +343,7 @@ pub fn execute_do(
                 description,
                 LocalMode::Do,
             )?;
+            jj_describe_change(&workspace_root, description)?;
             let do_id = next_do_id(repo_root, &active_task_id)?;
             let origin_commit_id = current_jj_commit_id_in(&workspace_root)?;
             let local_status = start_do_state(

@@ -15,8 +15,9 @@ use crate::lease_session::{
 use crate::model::{
     ExecutionAuthorizationState, ExecutionAuthorizationStatusResult, LocalMode,
 };
+use crate::vcs::workspace_root_for;
 use crate::wire::ExecutionAuthorizationStateDto;
-use crate::workspace::{read_workspace_task_id, workspace_root_for, workspace_state_path};
+use crate::workspace::{read_workspace_task_id, workspace_state_path};
 
 type HmacSha256 = Hmac<Sha256>;
 #[derive(Debug, Clone, Serialize)]

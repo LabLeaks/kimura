@@ -636,6 +636,21 @@ fn do_renders_lightweight_execution_header_without_replaying_task_context() {
     assert!(!output.contains("Context guidance:"));
 }
 
+// @verifies LOCAL.DO.PROJECTS_INTENT_INTO_JJ_DESCRIPTION
+#[test]
+fn first_do_projects_its_intent_into_the_current_jj_change_description() {
+    let repo_root = unique_temp_dir("do-jj-description");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    run_ok(&repo_root, &["do", "refine", "auth", "boundary"]);
+
+    assert_eq!(
+        run_jj_ok_in(&task_home, &["log", "-r", "@", "--no-graph", "-T", "description"]).trim(),
+        "refine auth boundary"
+    );
+}
+
 // @verifies LOCAL.TRY.RENDERS_LIGHTWEIGHT_EXECUTION_HEADER
 #[test]
 fn try_renders_lightweight_execution_header_without_replaying_task_context() {

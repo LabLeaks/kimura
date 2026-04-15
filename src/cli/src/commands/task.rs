@@ -16,8 +16,8 @@ use crate::task_contract::{create_task, CreateTaskRequest};
 use crate::task_lifecycle::{cancel_task, fork_task};
 use crate::task_store::load_task;
 use crate::task_view::{load_active_task_status_view, load_task_show_view, ActiveTaskStatusView};
+use crate::vcs::{current_workspace_name, current_workspace_root, workspace_root_for};
 use crate::workspace_lifecycle::{active_task, pause_task, resume_task, start_task};
-use crate::workspace::{current_workspace_root, workspace_root_for};
 
 #[derive(Debug, Subcommand)]
 pub enum TaskCommand {
@@ -129,7 +129,7 @@ pub struct TaskCheckArgs {
 fn run_create(args: TaskCreateArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
-    let workspace_name = crate::workspace::current_workspace_name();
+    let workspace_name = current_workspace_name();
     let active_task_id = active_task(&repo_root, &workspace_name)?
         .map(|task| task.id)
         .unwrap_or_default();
@@ -161,7 +161,7 @@ fn run_create(args: TaskCreateArgs) -> Result<ExitCode> {
 fn run_start(args: TaskStartArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let config = load_repo_config(&repo_root)?;
-    let workspace_name = crate::workspace::current_workspace_name();
+    let workspace_name = current_workspace_name();
     let result = start_task(&repo_root, &config, &workspace_name, &args.task_id)?;
 
     if shell_handoff_enabled() {
@@ -233,7 +233,7 @@ fn run_resume(args: TaskResumeArgs) -> Result<ExitCode> {
 
 pub fn run_status() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
-    let workspace_name = crate::workspace::current_workspace_name();
+    let workspace_name = current_workspace_name();
     match load_active_task_status_view(&repo_root, &workspace_name)? {
         ActiveTaskStatusView::None => {
             println!("{}", render_no_active_task_status(&workspace_name));

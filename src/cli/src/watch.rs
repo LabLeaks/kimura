@@ -16,8 +16,8 @@ use crate::execution_auth::{
 use crate::model::{
     KimuraConfig, WatchRuntimeState, WatchStartResult, WatchStatusResult, WatchStopResult,
 };
+use crate::vcs::{current_workspace_name, workspace_root_for};
 use crate::wire::WatchRuntimeStateDto;
-use crate::workspace::{current_workspace_name, workspace_root_for};
 use crate::workspace_lifecycle::active_task_id;
 
 const CHANGE_PREFIXES: [&str; 6] = ["A ", "M ", "D ", "R ", "C ", "? "];

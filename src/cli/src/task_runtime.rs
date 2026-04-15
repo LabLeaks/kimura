@@ -11,8 +11,9 @@ use crate::recovery::{
     ForcedTaskOperation, ensure_recovery_key_from_stdin, force_revoke_task_workspace_authority,
     write_recovery_artifact,
 };
+use crate::vcs::workspace_root_for;
 use crate::wire::WorkspaceStateDto;
-use crate::workspace::{read_workspace_state, workspace_root_for, write_workspace_state};
+use crate::workspace::{read_workspace_state, write_workspace_state};
 
 pub fn clear_task_runtime_bindings_except(
     repo_root: &Path,

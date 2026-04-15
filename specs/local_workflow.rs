@@ -17,6 +17,9 @@ Opening a do requires an active task workspace session credential.
 @spec LOCAL.DO.RENDERS_LIGHTWEIGHT_EXECUTION_HEADER
 Opening a do renders a lightweight execution header with task identity, mode, current local intent, and current jj binding instead of replaying the full task context brief.
 
+@spec LOCAL.DO.PROJECTS_INTENT_INTO_JJ_DESCRIPTION
+Opening the first active do in a leased task workspace projects that do intent into the current JJ change description.
+
 @spec LOCAL.DO.TITLE_IS_IMMUTABLE_WITHIN_OPEN_SCOPE
 An open do keeps its original title or intent; changing the mainline scope requires closing it and opening a new do.
 */

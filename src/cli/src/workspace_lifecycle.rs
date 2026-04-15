@@ -21,11 +21,11 @@ use crate::task_store::{
 use crate::task_workspace::{
     ensure_managed_task_workspace_home, ensure_task_workspace_home,
 };
-use crate::vcs::current_jj_change_id_in;
+use crate::vcs::{current_jj_change_id_in, workspace_root_for};
 use crate::wire::WorkspaceStateDto;
 use crate::workspace::{
     apply_workspace_permission_friction, clear_workspace_permission_friction,
-    read_workspace_state, workspace_root_for, workspace_state_path, write_workspace_state,
+    read_workspace_state, workspace_state_path, write_workspace_state,
     write_workspace_task_id,
 };
 
