@@ -247,8 +247,6 @@ pub struct ArchivedTryStateDto {
     pub change_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub commit_id: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub patch_file: String,
 }
 
 impl From<ArchivedTryStateDto> for ArchivedTryState {
@@ -263,7 +261,6 @@ impl From<ArchivedTryStateDto> for ArchivedTryState {
             created_at: value.created_at,
             change_id: value.change_id,
             commit_id: value.commit_id,
-            patch_file: value.patch_file,
         }
     }
 }
@@ -280,7 +277,6 @@ impl From<ArchivedTryState> for ArchivedTryStateDto {
             created_at: value.created_at,
             change_id: value.change_id,
             commit_id: value.commit_id,
-            patch_file: value.patch_file,
         }
     }
 }

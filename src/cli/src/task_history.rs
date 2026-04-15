@@ -112,7 +112,6 @@ pub fn append_archived_try(
         created_at: Utc::now().to_rfc3339(),
         change_id: input.change_id.clone(),
         commit_id: input.commit_id.clone(),
-        patch_file: String::new(),
     });
     write_task_file(&task)?;
     Ok(TryArchiveResult {

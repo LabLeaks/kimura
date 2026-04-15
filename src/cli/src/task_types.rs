@@ -92,7 +92,6 @@ pub struct ArchivedTryState {
     pub created_at: String,
     pub change_id: String,
     pub commit_id: String,
-    pub patch_file: String,
 }
 
 #[derive(Debug, Clone, Default)]
