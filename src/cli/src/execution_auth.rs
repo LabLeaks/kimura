@@ -1,5 +1,4 @@
 use std::fs;
-use std::io::{self, IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
@@ -7,8 +6,7 @@ use hmac::{Hmac, Mac};
 use serde::Serialize;
 use sha2::Sha256;
 
-use crate::error::{KimuraError, Result, TaskStateError};
-use crate::lease_registry::clear_active_task_workspace_lease_if_matches;
+use crate::error::{KimuraError, Result};
 pub(crate) use crate::lease_session::create_task_session_credential;
 use crate::lease_session::{
     current_session_credential_path, revoke_task_session_credentials, session_master_secret,
@@ -17,7 +15,6 @@ use crate::lease_session::{
 use crate::model::{
     ExecutionAuthorizationState, ExecutionAuthorizationStatusResult, LocalMode,
 };
-use crate::state::{read_or_create_secret, recovery_key_path};
 use crate::wire::ExecutionAuthorizationStateDto;
 use crate::workspace::{read_workspace_task_id, workspace_root_for, workspace_state_path};
 
@@ -64,12 +61,6 @@ pub fn normalized_path_string(path: &Path) -> String {
         .to_string()
 }
 
-fn recovery_key() -> Result<(PathBuf, Vec<u8>)> {
-    let path = recovery_key_path()?;
-    let key = read_or_create_secret(&path, "recovery key")?;
-    Ok((path, key))
-}
-
 fn sign_execution_authorization_state(
     secret: &[u8],
     state: &ExecutionAuthorizationState,
@@ -95,40 +86,6 @@ fn sign_execution_authorization_state(
         .map_err(|err| KimuraError::InvalidSigningKey(err.to_string()))?;
     mac.update(&payload);
     Ok(hex::encode(mac.finalize().into_bytes()))
-}
-
-pub fn ensure_recovery_key_from_stdin(command: &str) -> Result<()> {
-    let (path, expected) = recovery_key()?;
-    if io::stdin().is_terminal() {
-        return Err(TaskStateError::ForceRequiresRecoveryKey {
-            command: command.to_string(),
-            path,
-        }
-        .into());
-    }
-
-    let mut provided = Vec::new();
-    io::stdin()
-        .read_to_end(&mut provided)
-        .map_err(|source| KimuraError::Io {
-            context: "reading recovery key from stdin".to_string(),
-            source,
-        })?;
-    if provided.is_empty() {
-        return Err(TaskStateError::ForceRequiresRecoveryKey {
-            command: command.to_string(),
-            path,
-        }
-        .into());
-    }
-    if provided != expected {
-        return Err(TaskStateError::InvalidRecoveryKey {
-            command: command.to_string(),
-            path,
-        }
-        .into());
-    }
-    Ok(())
 }
 
 pub fn load_execution_authorization(path: &Path) -> Result<Option<ExecutionAuthorizationState>> {
@@ -303,21 +260,4 @@ pub fn release_execution_authorization(
     clear_execution_authorization_file(&execution_authorization_path(repo_root, workspace_name))?;
     revoke_task_session_credentials(repo_root, workspace_name, workspace_root, task_id)?;
     inspect_execution_authorization(repo_root, workspace_name)
-}
-
-pub fn force_revoke_task_workspace_authority(
-    repo_root: &Path,
-    workspace_name: &str,
-    workspace_root: &Path,
-    task_id: &str,
-) -> Result<()> {
-    clear_execution_authorization_file(&execution_authorization_path(repo_root, workspace_name))?;
-    revoke_task_session_credentials(repo_root, workspace_name, workspace_root, task_id)?;
-    clear_active_task_workspace_lease_if_matches(
-        repo_root,
-        workspace_name,
-        workspace_root,
-        task_id,
-    )?;
-    Ok(())
 }

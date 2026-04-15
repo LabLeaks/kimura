@@ -1,13 +1,8 @@
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use chrono::Utc;
-use serde::Serialize;
+use std::path::Path;
 
 use crate::error::{KimuraError, Result, TaskStateError};
 use crate::execution_auth::{
-    create_task_session_credential, ensure_recovery_key_from_stdin,
-    force_revoke_task_workspace_authority, release_execution_authorization,
+    create_task_session_credential, release_execution_authorization,
 };
 use crate::lease_registry::{
     clear_active_task_workspace_lease, require_active_session_id,
@@ -15,6 +10,10 @@ use crate::lease_registry::{
 };
 use crate::local::{clear_local_state, inspect_local_state, local_state_path};
 use crate::model::{KimuraConfig, TaskFile, TaskPauseResult, TaskStartResult};
+use crate::recovery::{
+    ForcedTaskOperation, ensure_recovery_key_from_stdin, force_revoke_task_workspace_authority,
+    write_recovery_artifact,
+};
 use crate::task_runtime::clear_task_runtime_bindings_except;
 use crate::task_store::{
     find_task_path_by_id, load_task, parse_task_file, resolve_task_path, write_task_file,
@@ -29,83 +28,6 @@ use crate::workspace::{
     read_workspace_state, workspace_root_for, workspace_state_path, write_workspace_state,
     write_workspace_task_id,
 };
-
-#[derive(Debug, Clone, Copy)]
-enum ForcedTaskOperation {
-    Pause,
-}
-
-impl ForcedTaskOperation {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Pause => "pause",
-        }
-    }
-
-    fn command_hint(self, task_id: &str) -> String {
-        format!("kimura task {} {} --force", self.as_str(), task_id)
-    }
-}
-
-#[derive(Debug, Serialize)]
-struct RecoveryArtifact<'a> {
-    task_id: &'a str,
-    workspace: &'a str,
-    workspace_root: String,
-    action: &'a str,
-    forced_at: String,
-    local_mode: &'a str,
-    local_description: &'a str,
-}
-
-fn recovery_artifacts_dir(repo_root: &Path) -> PathBuf {
-    repo_root.join(".kimura").join("runtime").join("recoveries")
-}
-
-fn write_recovery_artifact(
-    repo_root: &Path,
-    task_id: &str,
-    workspace_name: &str,
-    workspace_root: &Path,
-    operation: ForcedTaskOperation,
-    local_state: Option<&crate::model::LocalRuntimeState>,
-) -> Result<PathBuf> {
-    let recoveries_dir = recovery_artifacts_dir(repo_root);
-    fs::create_dir_all(&recoveries_dir).map_err(|source| KimuraError::Io {
-        context: format!("creating {}", recoveries_dir.display()),
-        source,
-    })?;
-    let timestamp = Utc::now().format("%Y%m%dT%H%M%S%.fZ").to_string();
-    let path = recoveries_dir.join(format!("{timestamp}-{task_id}-{}.json", operation.as_str()));
-    let (local_mode, local_description) = match local_state {
-        Some(state) => (
-            match state.mode {
-                crate::model::LocalMode::Do => "do",
-                crate::model::LocalMode::Try => "try",
-            },
-            state.description.as_str(),
-        ),
-        None => ("", ""),
-    };
-    let rendered = serde_json::to_string_pretty(&RecoveryArtifact {
-        task_id,
-        workspace: workspace_name,
-        workspace_root: crate::execution_auth::normalized_path_string(workspace_root),
-        action: operation.as_str(),
-        forced_at: Utc::now().to_rfc3339(),
-        local_mode,
-        local_description,
-    })
-    .map_err(|source| KimuraError::JsonSerialize {
-        context: format!("recovery artifact {}", path.display()),
-        source,
-    })?;
-    fs::write(&path, rendered).map_err(|source| KimuraError::Io {
-        context: format!("writing {}", path.display()),
-        source,
-    })?;
-    Ok(path)
-}
 
 fn force_pause_task_with_recovery(repo_root: &Path, task: &mut TaskFile) -> Result<TaskPauseResult> {
     if task.jj.workspace.trim().is_empty() {

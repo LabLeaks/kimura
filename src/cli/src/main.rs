@@ -16,6 +16,7 @@ mod model;
 mod acceptance_types;
 mod local_types;
 mod render;
+mod recovery;
 mod rollup;
 mod shell;
 mod state;
