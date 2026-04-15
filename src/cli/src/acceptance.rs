@@ -3,12 +3,12 @@ use std::process::Command;
 use chrono::Utc;
 use sha2::{Digest, Sha256};
 
-use crate::audit::{
-    build_review_packet, create_signoff_artifact, signing_secret_available, verify_review_signoff,
-};
 use crate::error::{CommandError, Result};
 use crate::model::{
     AcceptResult, AcceptanceStatus, CheckResult, KimuraConfig, ReviewVerdict, TaskFile, TaskStatus,
+};
+use crate::review_artifact::{
+    build_review_packet, create_signoff_artifact, signing_secret_available, verify_review_signoff,
 };
 use crate::shell::program_shell;
 use crate::task_graph::ensure_no_live_descendants;
@@ -93,7 +93,7 @@ pub fn check_task(
             continue;
         }
         let review = task.acceptance[index].clone();
-        let packet = build_review_packet(repo_root, &task_snapshot, &review)?;
+        let packet = build_review_packet(&task_snapshot, &review)?;
         check_packets.push(packet);
 
         if !failed_checks.is_empty() || !privileged_approval_available {

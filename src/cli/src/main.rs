@@ -2,7 +2,6 @@ use std::process::ExitCode;
 
 mod acceptance;
 mod acceptance_types;
-mod audit;
 mod cli;
 mod commands;
 mod config;
@@ -17,6 +16,7 @@ mod local_types;
 mod model;
 mod recovery;
 mod render;
+mod review_artifact;
 mod rollup;
 mod shell;
 mod state;

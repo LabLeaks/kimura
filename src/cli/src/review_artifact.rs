@@ -328,11 +328,7 @@ pub fn read_review_artifact(path: &Path) -> Result<ReviewArtifact> {
     review_artifact_from_dto(dto)
 }
 
-pub fn build_review_packet(
-    _repo_root: &Path,
-    task: &TaskFile,
-    review: &AcceptanceItem,
-) -> Result<ReviewPacket> {
+pub fn build_review_packet(task: &TaskFile, review: &AcceptanceItem) -> Result<ReviewPacket> {
     let target = artifact_target(task)?;
     Ok(ReviewPacket {
         task_id: task.id.clone(),

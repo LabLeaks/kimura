@@ -4,6 +4,7 @@ mod init;
 mod local;
 mod rollup;
 mod task;
+mod task_view;
 mod template;
 mod watch;
 
@@ -16,10 +17,12 @@ pub use local::{
 };
 pub use rollup::render_rollup_result;
 pub use task::{
+    render_task_create_result, render_task_fork_result, render_task_pause_result,
+    render_task_resume_result, render_task_start_result,
+};
+pub use task_view::{
     render_active_task_status, render_cancel_result, render_no_active_task_status,
-    render_paused_task_status, render_task_create_result, render_task_fork_result,
-    render_task_pause_result, render_task_resume_result, render_task_show,
-    render_task_start_result,
+    render_paused_task_status, render_task_show,
 };
 pub use template::{
     render_template_created_message, render_template_list, render_template_opening_message,
