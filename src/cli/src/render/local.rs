@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.RENDER.LOCAL_EXECUTION
+Renders local-execution command results for do, try, done, undo, and redo.
+*/
+// @implements KIMURA.EDGE.RENDER.LOCAL_EXECUTION
 use crate::model::{
     DoCheckpoint, DoCommandResult, DoneCommandResult, ExecutionAuthorizationStatusResult,
     LocalExecutionHeader, LocalMode, LocalStatusResult, TryArchiveResult, TryCommandResult,

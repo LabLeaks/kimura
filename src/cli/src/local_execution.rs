@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.LOCAL_EXECUTION
+Owns the `do` / `try` / `done` / `undo` / `redo` state machine, topology, and active execution authorization flow.
+*/
+// @implements KIMURA.RUNTIME.LOCAL_EXECUTION
 use std::path::Path;
 
 use chrono::Utc;

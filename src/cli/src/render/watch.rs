@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.RENDER.WATCH
+Renders watcher control and watcher-status outputs from runtime watch state.
+*/
+// @implements KIMURA.EDGE.RENDER.WATCH
 use crate::model::{WatchStartResult, WatchStatusResult, WatchStopResult};
 
 pub fn render_watch_status(result: &WatchStatusResult) -> String {

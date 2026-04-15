@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.ACCEPTANCE.REVIEW_ARTIFACTS
+Builds, signs, persists, and verifies privileged approval artifacts for task check and accept.
+*/
+// @implements KIMURA.RUNTIME.ACCEPTANCE.REVIEW_ARTIFACTS
 use std::fs;
 use std::path::{Path, PathBuf};
 

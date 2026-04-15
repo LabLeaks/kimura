@@ -1,3 +1,8 @@
+/**
+@module KIMURA.SUBSTRATE.VCS
+Provides JJ and Git substrate queries and graph/workspace operations without owning workflow policy.
+*/
+// @implements KIMURA.SUBSTRATE.VCS
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};

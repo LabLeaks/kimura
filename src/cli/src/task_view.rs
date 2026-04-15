@@ -1,3 +1,8 @@
+/**
+@module KIMURA.DOMAIN.TASK_VIEW
+Composes task status and show read models from task files, descendant state, and local runtime status.
+*/
+// @implements KIMURA.DOMAIN.TASK_VIEW
 use std::path::Path;
 
 use crate::error::Result;

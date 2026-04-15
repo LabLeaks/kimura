@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.ACCEPTANCE
+Owns task check, privileged approval flow, checked-state digesting, and accept decisions.
+*/
+// @implements KIMURA.RUNTIME.ACCEPTANCE
 use std::process::Command;
 
 use chrono::Utc;

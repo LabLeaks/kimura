@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.RECOVERY
+Owns recovery-key validation and the forced pause/cancel override path for stranded tasks.
+*/
+// @implements KIMURA.RUNTIME.RECOVERY
 use std::fs;
 use std::io::{self, IsTerminal, Read};
 use std::path::{Path, PathBuf};

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.RENDER.TASK_LIFECYCLE
+Renders task lifecycle entry and execution-brief surfaces for start, pause, resume, and fork.
+*/
+// @implements KIMURA.EDGE.RENDER.TASK_LIFECYCLE
 use crate::model::{TaskFile, TaskForkResult, TaskPauseResult, TaskStartResult};
 
 pub fn render_execution_brief(task: &TaskFile) -> String {

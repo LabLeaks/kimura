@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.RENDER.TASK_VIEW
+Renders task status, task show, and cancel outputs from task-view read models.
+*/
+// @implements KIMURA.EDGE.RENDER.TASK_VIEW
 use crate::model::{AcceptanceStatus, CancelResult, LocalMode, LocalRuntimeState, TaskFile};
 
 fn render_task_list_section(lines: &mut Vec<String>, heading: &str, tasks: &[TaskFile]) {

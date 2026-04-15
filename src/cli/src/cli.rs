@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.CLI
+Top-level CLI entrypoint that parses user input and dispatches to edge command handlers.
+*/
+// @implements KIMURA.EDGE.CLI
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};

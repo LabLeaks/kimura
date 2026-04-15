@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.LOCAL_EXECUTION.AUTHORIZATION
+Mints, stores, and verifies repo-local execution authorization for active local execution.
+*/
+// @implements KIMURA.RUNTIME.LOCAL_EXECUTION.AUTHORIZATION
 use std::fs;
 use std::path::{Path, PathBuf};
 

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.SUBSTRATE.TASK_WORKSPACES
+Provides managed task-workspace home creation, reuse, forgetting, and cleanup helpers.
+*/
+// @implements KIMURA.SUBSTRATE.TASK_WORKSPACES
 use std::fs;
 use std::path::{Path, PathBuf};
 

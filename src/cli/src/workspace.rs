@@ -1,3 +1,8 @@
+/**
+@module KIMURA.SUBSTRATE.WORKSPACE
+Provides managed workspace filesystem helpers and workspace-state persistence beneath runtime workflow policy.
+*/
+// @implements KIMURA.SUBSTRATE.WORKSPACE
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;

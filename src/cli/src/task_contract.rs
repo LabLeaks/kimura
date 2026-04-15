@@ -1,3 +1,8 @@
+/**
+@module KIMURA.DOMAIN.TASK_CONTRACT
+Owns task contract construction, template application, inherited context, and immutable contract copying for forks.
+*/
+// @implements KIMURA.DOMAIN.TASK_CONTRACT
 use std::fs;
 use std::path::{Path, PathBuf};
 

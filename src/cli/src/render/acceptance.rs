@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.RENDER.ACCEPTANCE
+Renders task check, accept, and review-packet outputs from acceptance read models.
+*/
+// @implements KIMURA.EDGE.RENDER.ACCEPTANCE
 use crate::model::{AcceptResult, CheckResult, ReviewPacket};
 
 pub fn render_check_result(result: &CheckResult) -> String {

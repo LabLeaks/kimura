@@ -31,7 +31,7 @@
   - PRDs own the product problem, why it matters, what "solved" looks like in user/business terms, and other pre-contract framing.
   - ADRs own code/infrastructure decision records, tradeoffs, and architectural rationale behind the chosen implementation.
 - Do not let PRDs or ADRs act as shadow specs.
-- Do not let PRDs or ADRs become hand-maintained status ledgers for which exact `specs/` claims are live or planned; derive current implementation status from `mise exec -- special spec` and `mise exec -- special spec --all` instead, and keep underdefined gaps in `_project/BACKLOG.md` until they are ready to become precise `@planned` claims.
+- Do not let PRDs or ADRs become hand-maintained status ledgers for which exact `specs/` claims are live or planned; derive current implementation status from `mise exec -- special specs` and `mise exec -- special specs --all` instead, and keep underdefined gaps in `_project/BACKLOG.md` until they are ready to become precise `@planned` claims.
 - If a PRD or ADR contains a concrete behavioral claim that matters, port that claim into `specs/` as a live or `@planned` claim and then demote the doc back to framing or rationale.
 - Keep permanent product truth out of session handoff docs.
 - Use session handoff docs only for temporary session context, open loops, and transfer notes that have not yet been digested into `_project/`.
@@ -44,8 +44,9 @@
 - Assign or reuse explicit spec IDs under `specs/` for any touched product surface.
 - Put canonical claims in `specs/` using `@group`, `@spec`, and local `@planned` markers only where needed.
 - Attach executable proof to honest command-boundary tests and scripts using `@verifies` or `@attests`.
-- Materialize and inspect the live contract with `mise exec -- special spec`.
-- Use `mise exec -- special spec --all` for planned work and `mise exec -- special lint` for structural checks.
+- Materialize and inspect the live contract with `mise exec -- special specs`.
+- Use `mise exec -- special specs --all` for planned work and `mise exec -- special lint` for structural checks.
+- Materialize and inspect the architecture overlay with `mise exec -- special modules`.
 - Put concrete groomed future product behavior in `specs/` as `@planned` claims rather than leaving it in `_project/BACKLOG.md`.
 - Treat `_project/BACKLOG.md` as an underspecified queue for work that is not yet ready to become a precise `@planned` product claim.
 - After implementing, explicitly verify the touched behavior against the spec and call out any remaining gaps.

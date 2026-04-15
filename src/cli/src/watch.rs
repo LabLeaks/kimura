@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.WATCH.RECONCILER
+Reconciles JJ-visible workspace writes against runtime lease and execution-authorization policy.
+*/
+// @implements KIMURA.RUNTIME.WATCH.RECONCILER
 use std::env;
 use std::fs;
 #[cfg(unix)]

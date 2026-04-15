@@ -1,3 +1,8 @@
+/**
+@module KIMURA.DOMAIN.ROLLUP
+Owns rollup planning, validation, JJ graph integration, and provenance recording for accepted tasks.
+*/
+// @implements KIMURA.DOMAIN.ROLLUP
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};

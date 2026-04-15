@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.RUNTIME_BINDINGS
+Clears and repairs per-workspace runtime bindings during cancel and recovery-sensitive lifecycle paths.
+*/
+// @implements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.RUNTIME_BINDINGS
 use std::fs;
 use std::path::Path;
 

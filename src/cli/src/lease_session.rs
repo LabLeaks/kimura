@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.SESSION_CREDENTIALS
+Mints, reads, and revokes task-workspace session credentials in user-local XDG state.
+*/
+// @implements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.SESSION_CREDENTIALS
 use std::fs;
 use std::path::{Path, PathBuf};
 

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.DOMAIN.TASK_HISTORY
+Owns durable do checkpoints, archived tries, redoable undone-do state, and per-task topology ids.
+*/
+// @implements KIMURA.DOMAIN.TASK_HISTORY
 use std::path::Path;
 
 use chrono::Utc;

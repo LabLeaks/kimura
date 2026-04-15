@@ -1,3 +1,8 @@
+/**
+@module KIMURA.DOMAIN.TASK_LIFECYCLE
+Owns task fork and cancel orchestration over the durable task graph and managed workspaces.
+*/
+// @implements KIMURA.DOMAIN.TASK_LIFECYCLE
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;

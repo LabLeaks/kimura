@@ -1,3 +1,8 @@
+/**
+@module KIMURA.SUBSTRATE.STATE
+Resolves XDG state roots and secret-file helpers for recovery, approval, and session credentials.
+*/
+// @implements KIMURA.SUBSTRATE.STATE
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};

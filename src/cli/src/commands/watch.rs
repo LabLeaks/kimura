@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.COMMANDS.WATCH
+Watcher command edge handlers that start, stop, inspect, and run the watcher loop.
+*/
+// @implements KIMURA.EDGE.COMMANDS.WATCH
 use std::process::ExitCode;
 
 use clap::{value_parser, Args, Subcommand};

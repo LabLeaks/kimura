@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.LEASE_REGISTRY
+Records the one active task-workspace lease holder per repo in user-local state.
+*/
+// @implements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.LEASE_REGISTRY
 use std::fs;
 use std::path::{Path, PathBuf};
 

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.DOMAIN.TASK_GRAPH
+Owns parentage, dependency, descendant, and fork-lineage queries across live and archived tasks.
+*/
+// @implements KIMURA.DOMAIN.TASK_GRAPH
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;

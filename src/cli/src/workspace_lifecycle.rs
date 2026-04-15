@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.WORKSPACE_LIFECYCLE
+Owns task-workspace occupancy, session routing, shell handoff, and pause/resume transitions.
+*/
+// @implements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE
 use std::path::Path;
 
 use crate::error::{KimuraError, Result, TaskStateError};

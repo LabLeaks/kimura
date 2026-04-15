@@ -1,3 +1,8 @@
+/**
+@module KIMURA.SUBSTRATE.TASK_STORE
+Persists, resolves, parses, and validates task files without owning task workflow policy.
+*/
+// @implements KIMURA.SUBSTRATE.TASK_STORE
 use std::fs;
 use std::path::{Path, PathBuf};
 
