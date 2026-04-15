@@ -1,0 +1,75 @@
+use std::path::Path;
+
+use crate::error::Result;
+use crate::local::inspect_local_state;
+use crate::model::{LocalStatusResult, TaskFile};
+use crate::task_graph::{load_descendant_tasks, load_rolled_up_descendant_tasks};
+use crate::task_store::load_task;
+use crate::workspace_lifecycle::{active_task, paused_task};
+
+pub(crate) struct TaskStatusView {
+    pub task: TaskFile,
+    pub local_status: LocalStatusResult,
+    pub live_descendants: Vec<TaskFile>,
+    pub rolled_up_descendants: Vec<TaskFile>,
+}
+
+pub(crate) enum ActiveTaskStatusView {
+    None,
+    Paused(TaskStatusView),
+    Active(TaskStatusView),
+}
+
+pub(crate) struct TaskShowView {
+    pub task: TaskFile,
+    pub live_descendants: Vec<TaskFile>,
+    pub rolled_up_descendants: Vec<TaskFile>,
+}
+
+fn load_task_context_view(
+    repo_root: &Path,
+    workspace_name: &str,
+    task: TaskFile,
+) -> Result<TaskStatusView> {
+    let live_descendants = load_descendant_tasks(repo_root, &task.id)?;
+    let rolled_up_descendants = load_rolled_up_descendant_tasks(repo_root, &task.id)?;
+    let local_status = inspect_local_state(repo_root, workspace_name)?;
+    Ok(TaskStatusView {
+        task,
+        local_status,
+        live_descendants,
+        rolled_up_descendants,
+    })
+}
+
+pub(crate) fn load_active_task_status_view(
+    repo_root: &Path,
+    workspace_name: &str,
+) -> Result<ActiveTaskStatusView> {
+    if let Some(task) = active_task(repo_root, workspace_name)? {
+        return Ok(ActiveTaskStatusView::Active(load_task_context_view(
+            repo_root,
+            workspace_name,
+            task,
+        )?));
+    }
+    if let Some(task) = paused_task(repo_root, workspace_name)? {
+        return Ok(ActiveTaskStatusView::Paused(load_task_context_view(
+            repo_root,
+            workspace_name,
+            task,
+        )?));
+    }
+    Ok(ActiveTaskStatusView::None)
+}
+
+pub(crate) fn load_task_show_view(repo_root: &Path, task_id: &str) -> Result<TaskShowView> {
+    let task = load_task(repo_root, task_id)?;
+    let live_descendants = load_descendant_tasks(repo_root, &task.id)?;
+    let rolled_up_descendants = load_rolled_up_descendant_tasks(repo_root, &task.id)?;
+    Ok(TaskShowView {
+        task,
+        live_descendants,
+        rolled_up_descendants,
+    })
+}

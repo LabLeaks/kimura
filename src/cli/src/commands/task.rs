@@ -5,7 +5,6 @@ use clap::{Args, Subcommand};
 use crate::acceptance::{accept_existing_task, check_existing_task};
 use crate::config::{find_repo_root, load_repo_config};
 use crate::error::Result;
-use crate::local::inspect_local_state;
 use crate::render::{
     render_accept_result, render_active_task_status, render_cancel_result, render_check_result,
     render_no_active_task_status, render_paused_task_status, render_task_create_result,
@@ -14,10 +13,10 @@ use crate::render::{
 };
 use crate::shell::{render_task_shell_enter, render_task_shell_exit, shell_handoff_enabled};
 use crate::task_contract::{create_task, CreateTaskRequest};
-use crate::task_graph::{load_descendant_tasks, load_rolled_up_descendant_tasks};
 use crate::task_lifecycle::{cancel_task, fork_task};
 use crate::task_store::load_task;
-use crate::workspace_lifecycle::{active_task, pause_task, paused_task, resume_task, start_task};
+use crate::task_view::{load_active_task_status_view, load_task_show_view, ActiveTaskStatusView};
+use crate::workspace_lifecycle::{active_task, pause_task, resume_task, start_task};
 use crate::workspace::{current_workspace_root, workspace_root_for};
 
 #[derive(Debug, Subcommand)]
@@ -235,51 +234,44 @@ fn run_resume(args: TaskResumeArgs) -> Result<ExitCode> {
 pub fn run_status() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let workspace_name = crate::workspace::current_workspace_name();
-    let Some(task) = active_task(&repo_root, &workspace_name)? else {
-        if let Some(task) = paused_task(&repo_root, &workspace_name)? {
-            let live_descendants = load_descendant_tasks(&repo_root, &task.id)?;
-            let rolled_up_descendants = load_rolled_up_descendant_tasks(&repo_root, &task.id)?;
-            let local_status = inspect_local_state(&repo_root, &workspace_name)?;
+    match load_active_task_status_view(&repo_root, &workspace_name)? {
+        ActiveTaskStatusView::None => {
+            println!("{}", render_no_active_task_status(&workspace_name));
+        }
+        ActiveTaskStatusView::Paused(view) => {
             println!(
                 "{}",
                 render_paused_task_status(
                     &workspace_name,
-                    &task,
-                    local_status.state.as_ref(),
-                    &live_descendants,
-                    &rolled_up_descendants
+                    &view.task,
+                    view.local_status.state.as_ref(),
+                    &view.live_descendants,
+                    &view.rolled_up_descendants
                 )
             );
-            return Ok(ExitCode::SUCCESS);
         }
-        println!("{}", render_no_active_task_status(&workspace_name));
-        return Ok(ExitCode::SUCCESS);
-    };
-    let live_descendants = load_descendant_tasks(&repo_root, &task.id)?;
-    let rolled_up_descendants = load_rolled_up_descendant_tasks(&repo_root, &task.id)?;
-    let local_status = inspect_local_state(&repo_root, &workspace_name)?;
-
-    println!(
-        "{}",
-        render_active_task_status(
-            &workspace_name,
-            &task,
-            local_status.state.as_ref(),
-            &live_descendants,
-            &rolled_up_descendants
-        )
-    );
+        ActiveTaskStatusView::Active(view) => {
+            println!(
+                "{}",
+                render_active_task_status(
+                    &workspace_name,
+                    &view.task,
+                    view.local_status.state.as_ref(),
+                    &view.live_descendants,
+                    &view.rolled_up_descendants
+                )
+            );
+        }
+    }
     Ok(ExitCode::SUCCESS)
 }
 
 fn run_show(args: TaskShowArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
-    let task = load_task(&repo_root, &args.task_id)?;
-    let live_descendants = load_descendant_tasks(&repo_root, &task.id)?;
-    let rolled_up_descendants = load_rolled_up_descendant_tasks(&repo_root, &task.id)?;
+    let view = load_task_show_view(&repo_root, &args.task_id)?;
     println!(
         "{}",
-        render_task_show(&task, &live_descendants, &rolled_up_descendants)
+        render_task_show(&view.task, &view.live_descendants, &view.rolled_up_descendants)
     );
     Ok(ExitCode::SUCCESS)
 }

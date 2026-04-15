@@ -27,6 +27,7 @@ mod task_lifecycle;
 mod task_runtime;
 mod task_store;
 mod task_types;
+mod task_view;
 mod task_workspace;
 mod template;
 mod vcs;
