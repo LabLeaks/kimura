@@ -331,6 +331,15 @@ pub(crate) fn active_task(repo_root: &Path, workspace_name: &str) -> Result<Opti
     load_workspace_task(repo_root, &workspace_state.task_id)
 }
 
+pub(crate) fn active_task_id(repo_root: &Path, workspace_name: &str) -> String {
+    let workspace_state = read_workspace_state(&workspace_state_path(repo_root, workspace_name));
+    if workspace_state.paused {
+        String::new()
+    } else {
+        workspace_state.task_id
+    }
+}
+
 pub(crate) fn paused_task(repo_root: &Path, workspace_name: &str) -> Result<Option<TaskFile>> {
     let workspace_state = read_workspace_state(&workspace_state_path(repo_root, workspace_name));
     if !workspace_state.paused {

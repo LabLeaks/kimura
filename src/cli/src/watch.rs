@@ -11,16 +11,14 @@ use chrono::{DateTime, Duration as ChronoDuration, Utc};
 
 use crate::error::{CommandError, KimuraError, Result};
 use crate::execution_auth::{
-    execution_authorization_path, inspect_execution_authorization,
-    load_execution_authorization, writes_are_authorized,
+    inspect_execution_authorization, inspect_execution_authorization_for_active_task,
 };
 use crate::model::{
     KimuraConfig, WatchRuntimeState, WatchStartResult, WatchStatusResult, WatchStopResult,
 };
 use crate::wire::WatchRuntimeStateDto;
-use crate::workspace::{
-    current_workspace_name, read_workspace_task_id, workspace_root_for, workspace_state_path,
-};
+use crate::workspace::{current_workspace_name, workspace_root_for};
+use crate::workspace_lifecycle::active_task_id;
 
 const CHANGE_PREFIXES: [&str; 6] = ["A ", "M ", "D ", "R ", "C ", "? "];
 
@@ -347,18 +345,13 @@ pub fn run_watch_loop(
             break;
         }
 
-        let active_task_id =
-            read_workspace_task_id(&workspace_state_path(repo_root, &options.workspace_name));
-        let authorization = load_execution_authorization(&execution_authorization_path(
+        let active_task_id = active_task_id(repo_root, &options.workspace_name);
+        let authorization_status = inspect_execution_authorization_for_active_task(
             repo_root,
             &options.workspace_name,
-        ))?;
-        if !writes_are_authorized(
-            repo_root,
-            &options.workspace_name,
-            authorization.as_ref(),
             &active_task_id,
-        ) {
+        )?;
+        if !authorization_status.writes_authorized {
             let paths = parse_changed_paths(&workspace_root)?;
             if !paths.is_empty() {
                 restore_paths(&workspace_root, &paths)?;

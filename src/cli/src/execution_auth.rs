@@ -215,29 +215,37 @@ pub fn writes_are_authorized(
     }
 }
 
-pub fn inspect_execution_authorization(
+pub fn inspect_execution_authorization_for_active_task(
     repo_root: &Path,
     workspace_name: &str,
+    active_task_id: &str,
 ) -> Result<ExecutionAuthorizationStatusResult> {
     ensure_execution_authorization_dir(repo_root)?;
     let authorization_path = execution_authorization_path(repo_root, workspace_name);
     let authorization = load_execution_authorization(&authorization_path)?;
-    let active_task_id = read_workspace_task_id(&workspace_state_path(repo_root, workspace_name));
     let signature_valid = match authorization.as_ref() {
         Some(state) => execution_authorization_signature_valid(state)?,
         None => false,
     };
     let writes_authorized =
-        writes_are_authorized(repo_root, workspace_name, authorization.as_ref(), &active_task_id);
+        writes_are_authorized(repo_root, workspace_name, authorization.as_ref(), active_task_id);
 
     Ok(ExecutionAuthorizationStatusResult {
         workspace: workspace_name.to_string(),
         authorization_path,
-        active_task_id,
+        active_task_id: active_task_id.to_string(),
         writes_authorized,
         signature_valid,
         authorization,
     })
+}
+
+pub fn inspect_execution_authorization(
+    repo_root: &Path,
+    workspace_name: &str,
+) -> Result<ExecutionAuthorizationStatusResult> {
+    let active_task_id = read_workspace_task_id(&workspace_state_path(repo_root, workspace_name));
+    inspect_execution_authorization_for_active_task(repo_root, workspace_name, &active_task_id)
 }
 
 pub fn acquire_execution_authorization(
