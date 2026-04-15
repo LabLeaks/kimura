@@ -1,13 +1,12 @@
 /**
-@module KIMURA.SUBSTRATE.WIRE
+@area KIMURA.SUBSTRATE.WIRE
 Defines serialized boundaries for repo-local and user-local state so workflow modules never couple directly to storage shapes.
 */
-// @implements KIMURA.SUBSTRATE.WIRE
 /**
 @module KIMURA.SUBSTRATE.WIRE.REGISTRY
 Collects the concrete DTO modules that back repo-local and XDG-backed persistence without leaking storage detail upward.
 */
-// @implements KIMURA.SUBSTRATE.WIRE.REGISTRY
+// @fileimplements KIMURA.SUBSTRATE.WIRE.REGISTRY
 mod runtime;
 mod support;
 mod task_file;

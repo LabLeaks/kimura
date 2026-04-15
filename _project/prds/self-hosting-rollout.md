@@ -84,7 +84,7 @@ categories:
 
 ## Important Quality Backstop Before `0.1.0`
 
-`kimura` should import the local release-review and release-tagging quality backstop pattern from the sibling `special` repo before serious self-hosting.
+`kimura` should import the local release-review quality backstop pattern from the sibling `special` repo before serious self-hosting.
 
 That pattern matters because it catches quality regressions outside clippy's scope and creates an explicit local pre-release review gate without pushing Codex review into CI.
 
@@ -95,8 +95,8 @@ The `special` implementation currently provides:
 - read-only sandboxing and no-web review
 - diff-scoped review by default against the latest semver tag
 - warn-only review findings
-- a local release-tag wrapper that runs the review before tag creation
-- prompting when warnings are present, with an explicit override to continue
+- runner warnings when chunk context must be skipped or degraded
+- an explicit manual-only boundary so the local Codex review is not wired into CI or release publication
 
 For `kimura`, this should be treated as a pre-`0.1.0` gate even though it is implementation-quality machinery rather than end-user product behavior.
 

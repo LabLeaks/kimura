@@ -1,34 +1,47 @@
 /**
-@module KIMURA.SUBSTRATE
+@area KIMURA.SUBSTRATE
 Wraps JJ, Git, filesystem, XDG, and serialization details so higher layers depend on stable adapters instead of raw process and file-layout knowledge.
 */
-// @implements KIMURA.SUBSTRATE
 /**
 @module KIMURA.SUBSTRATE.VCS
 Encapsulates JJ and Git as substrate primitives so higher layers ask for repository operations and queries, not shell-command choreography.
 */
-// @implements KIMURA.SUBSTRATE.VCS
+// @fileimplements KIMURA.SUBSTRATE.VCS
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 use crate::error::{CommandError, KimuraError, Result};
 
 const CHANGE_PREFIXES: [&str; 6] = ["A ", "M ", "D ", "R ", "C ", "? "];
 
-fn run_command(program: &str, args: &[&str]) -> Result<String> {
-    let rendered_command = std::iter::once(program)
+fn render_command(program: &str, args: &[&str]) -> String {
+    std::iter::once(program)
         .chain(args.iter().copied())
         .collect::<Vec<_>>()
-        .join(" ");
-    let output = Command::new(program)
+        .join(" ")
+}
+
+fn command_output(program: &str, args: &[&str], cwd: Option<&Path>) -> Result<Output> {
+    let rendered_command = render_command(program, args);
+    let mut command = Command::new(program);
+    if let Some(cwd) = cwd {
+        command.current_dir(cwd);
+    }
+    command
         .args(args)
         .output()
         .map_err(|source| CommandError::Spawn {
-            program: rendered_command.clone(),
+            program: rendered_command,
             source,
-        })?;
+        })
+        .map_err(Into::into)
+}
+
+fn successful_stdout(program: &str, args: &[&str], cwd: Option<&Path>) -> Result<String> {
+    let rendered_command = render_command(program, args);
+    let output = command_output(program, args, cwd)?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(CommandError::Failed {
@@ -44,32 +57,12 @@ fn run_command(program: &str, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
+fn run_command(program: &str, args: &[&str]) -> Result<String> {
+    successful_stdout(program, args, None)
+}
+
 fn run_command_in_dir(program: &str, args: &[&str], cwd: &Path) -> Result<String> {
-    let rendered_command = std::iter::once(program)
-        .chain(args.iter().copied())
-        .collect::<Vec<_>>()
-        .join(" ");
-    let output = Command::new(program)
-        .current_dir(cwd)
-        .args(args)
-        .output()
-        .map_err(|source| CommandError::Spawn {
-            program: rendered_command.clone(),
-            source,
-        })?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(CommandError::Failed {
-            program: rendered_command,
-            stderr: if stderr.is_empty() {
-                format!(" (exit {})", output.status)
-            } else {
-                format!(": {stderr}")
-            },
-        }
-        .into());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    successful_stdout(program, args, Some(cwd))
 }
 
 fn path_to_string(path: &Path) -> Result<String> {
@@ -210,14 +203,7 @@ fn parse_duplicate_output(output: &str) -> Result<String> {
 }
 
 pub fn jj_duplicate_change(repo_root: &Path, revision: &str) -> Result<String> {
-    let output = Command::new("jj")
-        .current_dir(repo_root)
-        .args(["duplicate", revision])
-        .output()
-        .map_err(|source| CommandError::Spawn {
-            program: format!("jj duplicate {revision}"),
-            source,
-        })?;
+    let output = command_output("jj", &["duplicate", revision], Some(repo_root))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(CommandError::Failed {
@@ -266,27 +252,11 @@ pub fn current_workspace_name() -> String {
         }
     }
 
-    let current_root = Command::new("jj").args(["workspace", "root"]).output();
-    let listed = Command::new("jj")
-        .args([
-            "workspace",
-            "list",
-            "-T",
-            "name ++ \"\\t\" ++ root ++ \"\\n\"",
-        ])
-        .output();
-    if let (Ok(current_root), Ok(listed)) = (current_root, listed) {
-        if current_root.status.success() && listed.status.success() {
-            let current_root = normalize_path(Path::new(
-                String::from_utf8_lossy(&current_root.stdout).trim(),
-            ));
-            for line in String::from_utf8_lossy(&listed.stdout).lines() {
-                let Some((name, root)) = line.split_once('\t') else {
-                    continue;
-                };
-                if normalize_path(Path::new(root.trim())) == current_root {
-                    return name.trim().to_string();
-                }
+    if let (Some(current_root), Some(workspaces)) = (current_workspace_root(), workspace_listing())
+    {
+        for workspace in workspaces {
+            if workspace.root == current_root {
+                return workspace.name;
             }
         }
     }
@@ -295,40 +265,39 @@ pub fn current_workspace_name() -> String {
 }
 
 pub fn current_workspace_root() -> Option<PathBuf> {
-    Command::new("jj")
-        .args(["workspace", "root"])
-        .output()
+    run_command("jj", &["workspace", "root"])
         .ok()
-        .filter(|output| output.status.success())
-        .map(|output| normalize_path(Path::new(String::from_utf8_lossy(&output.stdout).trim())))
+        .map(|output| normalize_path(Path::new(output.trim())))
 }
 
-pub fn list_workspaces() -> Vec<WorkspaceInfo> {
-    let output = Command::new("jj")
-        .args([
+fn workspace_listing() -> Option<Vec<WorkspaceInfo>> {
+    let output = run_command(
+        "jj",
+        &[
             "workspace",
             "list",
             "-T",
             "name ++ \"\\t\" ++ root ++ \"\\n\"",
-        ])
-        .output();
-    let Ok(output) = output else {
-        return Vec::new();
-    };
-    if !output.status.success() {
-        return Vec::new();
-    }
+        ],
+    )
+    .ok()?;
 
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|line| {
-            let (name, root) = line.split_once('\t')?;
-            Some(WorkspaceInfo {
-                name: name.trim().to_string(),
-                root: normalize_path(Path::new(root.trim())),
+    Some(
+        output
+            .lines()
+            .filter_map(|line| {
+                let (name, root) = line.split_once('\t')?;
+                Some(WorkspaceInfo {
+                    name: name.trim().to_string(),
+                    root: normalize_path(Path::new(root.trim())),
+                })
             })
-        })
-        .collect()
+            .collect(),
+    )
+}
+
+pub fn list_workspaces() -> Vec<WorkspaceInfo> {
+    workspace_listing().unwrap_or_default()
 }
 
 pub fn workspace_root_for(repo_root: &Path, workspace_name: &str) -> Result<PathBuf> {

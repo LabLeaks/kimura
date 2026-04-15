@@ -2,7 +2,7 @@
 @module KIMURA.EDGE.RENDER.ROLLUP
 Renders rollup results and provenance summaries for accepted task integration.
 */
-// @implements KIMURA.EDGE.RENDER.ROLLUP
+// @fileimplements KIMURA.EDGE.RENDER.ROLLUP
 use crate::model::RollupResult;
 
 pub fn render_rollup_result(result: &RollupResult) -> String {

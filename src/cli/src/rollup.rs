@@ -2,7 +2,7 @@
 @module KIMURA.DOMAIN.ROLLUP
 Integrates accepted task outcomes back into JJ while preserving task identity, lineage rules, and local-only rollup semantics.
 */
-// @implements KIMURA.DOMAIN.ROLLUP
+// @fileimplements KIMURA.DOMAIN.ROLLUP
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -261,11 +261,20 @@ fn rollup_into_parent(
         })?;
 
     let parent_workspace_state =
-        read_workspace_state(&workspace_state_path(repo_root, &parent.jj.workspace));
+        read_workspace_state(&workspace_state_path(repo_root, &parent.jj.workspace))?;
+    let should_restore_friction = parent_workspace_state.paused;
     clear_workspace_permission_friction(repo_root, &workspace_root)?;
-    roll_into_revision(&workspace_root, &parent.jj.change_id, tasks)?;
-    let result_change_id = current_jj_change_id_in(&workspace_root)?;
-    let result_commit_id = current_jj_commit_id_in(&workspace_root)?;
+    let roll_result = (|| -> Result<(String, String)> {
+        roll_into_revision(&workspace_root, &parent.jj.change_id, tasks)?;
+        Ok((
+            current_jj_change_id_in(&workspace_root)?,
+            current_jj_commit_id_in(&workspace_root)?,
+        ))
+    })();
+    if should_restore_friction {
+        apply_workspace_permission_friction(repo_root, &workspace_root)?;
+    }
+    let (result_change_id, result_commit_id) = roll_result?;
     let record = RollupRecord {
         id: rollup_id.to_string(),
         task_ids: task_ids.to_vec(),
@@ -279,10 +288,6 @@ fn rollup_into_parent(
     };
     let record_path = write_rollup_record(repo_root, &record)?;
     let archived_task_ids = archive_selected_tasks(repo_root, &tasks_dir, task_ids, rollup_id)?;
-    if parent_workspace_state.paused {
-        apply_workspace_permission_friction(repo_root, &workspace_root)?;
-    }
-
     Ok(RollupResult {
         rollup_id: rollup_id.to_string(),
         task_ids: task_ids.to_vec(),
@@ -310,15 +315,25 @@ fn rollup_onto_base(
     let workspace_root = managed_rollup_workspace_path(repo_root, rollup_id);
     ensure_managed_workspace_ignore_entry(repo_root)?;
     jj_workspace_add(repo_root, &workspace_root, &workspace_name)?;
-    jj_new_change(
-        &workspace_root,
-        base_revision,
-        Some(&rollup_message(task_ids)),
-    )?;
-    let target_revision = current_jj_change_id_in(&workspace_root)?;
-    roll_into_revision(&workspace_root, &target_revision, tasks)?;
-    let result_change_id = current_jj_change_id_in(&workspace_root)?;
-    let result_commit_id = current_jj_commit_id_in(&workspace_root)?;
+    let roll_result = (|| -> Result<(String, String)> {
+        jj_new_change(
+            &workspace_root,
+            base_revision,
+            Some(&rollup_message(task_ids)),
+        )?;
+        let target_revision = current_jj_change_id_in(&workspace_root)?;
+        roll_into_revision(&workspace_root, &target_revision, tasks)?;
+        Ok((
+            current_jj_change_id_in(&workspace_root)?,
+            current_jj_commit_id_in(&workspace_root)?,
+        ))
+    })();
+    if let Err(error) = cleanup_managed_workspace(repo_root, &workspace_name) {
+        if roll_result.is_ok() {
+            return Err(error);
+        }
+    }
+    let (result_change_id, result_commit_id) = roll_result?;
     let record = RollupRecord {
         id: rollup_id.to_string(),
         task_ids: task_ids.to_vec(),
@@ -330,7 +345,6 @@ fn rollup_onto_base(
         workspace_root: workspace_root.display().to_string(),
         created_at: Utc::now().to_rfc3339(),
     };
-    cleanup_managed_workspace(repo_root, &workspace_name)?;
     let record_path = write_rollup_record(repo_root, &record)?;
     let archived_task_ids = archive_selected_tasks(repo_root, &tasks_dir, task_ids, rollup_id)?;
 

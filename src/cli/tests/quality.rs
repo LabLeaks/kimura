@@ -2,7 +2,7 @@
 @module KIMURA.TESTS.QUALITY
 Integration tests that verify pinned quality-tooling behavior and repository quality guardrails.
 */
-// @implements KIMURA.TESTS.QUALITY
+// @fileimplements KIMURA.TESTS.QUALITY
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;

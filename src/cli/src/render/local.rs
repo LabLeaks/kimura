@@ -2,16 +2,16 @@
 @module KIMURA.EDGE.RENDER.LOCAL_EXECUTION
 Renders local-execution command results for do, try, done, undo, and redo.
 */
-// @implements KIMURA.EDGE.RENDER.LOCAL_EXECUTION
+// @fileimplements KIMURA.EDGE.RENDER.LOCAL_EXECUTION
 use crate::model::{
     DoCheckpoint, DoCommandResult, DoneCommandResult, ExecutionAuthorizationStatusResult,
     LocalExecutionHeader, LocalMode, LocalStatusResult, TryArchiveResult, TryCommandResult,
     UndoCommandResult,
 };
 
-pub fn render_execution_authorization_status(
+pub(super) fn execution_authorization_status_lines(
     result: &ExecutionAuthorizationStatusResult,
-) -> String {
+) -> Vec<String> {
     let mut lines = vec![
         format!("Workspace: {}", result.workspace),
         format!(
@@ -71,7 +71,13 @@ pub fn render_execution_authorization_status(
         lines.push("Active task-workspace authorization: no".to_string());
     }
 
-    lines.join("\n")
+    lines
+}
+
+pub fn render_execution_authorization_status(
+    result: &ExecutionAuthorizationStatusResult,
+) -> String {
+    execution_authorization_status_lines(result).join("\n")
 }
 
 pub fn render_local_status(result: &LocalStatusResult) -> String {

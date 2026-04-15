@@ -277,7 +277,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kimura-cli"
+name = "kimura"
 version = "0.1.0"
 dependencies = [
  "chrono",

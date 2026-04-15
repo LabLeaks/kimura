@@ -7,10 +7,13 @@
 Any remaining `tjj` references should be treated as legacy migration residue,
 not as competing product naming.
 
-Canonical living project truth lives in:
+Canonical shipped contract lives in:
 - [`specs/`](specs/)
-- [`_project/PRODUCT.md`](_project/PRODUCT.md) for framing and principles
-- [`_project/BACKLOG.md`](_project/BACKLOG.md) for underspecified queueing
+
+Private product framing, backlog, research, and planning follow the sibling
+`projector` model: the private project source syncs across local/private working
+copies, and only the needed agent-facing projection is expected to appear in the
+published repo.
 
 Current process direction:
 - canonical product claims live under `specs/` in `special` format
@@ -19,7 +22,8 @@ Current process direction:
 - groomed planned product work should live as `@planned` claims
 - backlog work is the remaining underspecified gap between intended direction and honestly supported claims
 
-This repository is the source of truth for `kimura`.
+This repository is the source of truth for shipped `kimura` code, contract, and
+verification surfaces.
 
 ## Core Model
 
@@ -89,6 +93,48 @@ Current implementation work is focused on:
 - hardening the check/approval/accept flow
 - extending the first landed `rollup` slice and the remaining workspace-binding cleanup around it
 
-## Supporting Docs
+## Install
 
-Supporting design/reference material lives under [`_project/research/`](_project/research/AGENTS.md).
+Published binaries are intended to ship through GitHub Releases for `lableaks/kimura`.
+
+Homebrew is the primary install path:
+
+```sh
+brew install lableaks/homebrew-tap/kimura
+```
+
+Cargo remains a secondary install path:
+
+```sh
+cargo install kimura
+```
+
+That installs the `kimura` binary.
+
+## Release Automation
+
+This repo now carries its own distribution and release automation contract in `special` format.
+
+Run the Rust code review separately when you want it:
+
+```sh
+python3 scripts/review-rust-release-style.py
+```
+
+Before publishing, run that review locally and triage any findings. Then publish through the local wrapper so one process handles the manual checklist, `main` bookmark push, release tag push, GitHub release verification, and Homebrew formula update:
+
+```sh
+python3 scripts/tag-release.py 0.1.0
+```
+
+If the prerelease checklist is already complete, bypass the interactive prompts with:
+
+```sh
+python3 scripts/tag-release.py 0.1.0 --skip-checklist
+```
+
+For a no-side-effects dress rehearsal of the release targets, local tool availability, and planned publication commands:
+
+```sh
+python3 scripts/rehearse-release.py
+```

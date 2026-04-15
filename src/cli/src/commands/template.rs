@@ -2,7 +2,7 @@
 @module KIMURA.EDGE.COMMANDS.TEMPLATE
 Template command edge handlers that translate list, show, create, and open actions into template-domain calls.
 */
-// @implements KIMURA.EDGE.COMMANDS.TEMPLATE
+// @fileimplements KIMURA.EDGE.COMMANDS.TEMPLATE
 use std::fs;
 use std::process::ExitCode;
 

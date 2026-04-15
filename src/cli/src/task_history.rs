@@ -2,7 +2,7 @@
 @module KIMURA.DOMAIN.TASK_HISTORY
 Stores the user-visible execution narrative of a task—mainline `do` checkpoints, archived `try` branches, and the one redo slot—using snapshots supplied by runtime transitions instead of looking up live policy state itself.
 */
-// @implements KIMURA.DOMAIN.TASK_HISTORY
+// @fileimplements KIMURA.DOMAIN.TASK_HISTORY
 use std::path::Path;
 
 use chrono::Utc;

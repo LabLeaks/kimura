@@ -2,7 +2,7 @@
 @module KIMURA.TESTS.SHELL
 Integration tests that verify shell init, shell handoff, and task workspace entry and exit behavior.
 */
-// @implements KIMURA.TESTS.SHELL
+// @fileimplements KIMURA.TESTS.SHELL
 mod common;
 
 use std::path::Path;
@@ -74,6 +74,30 @@ fn task_start_shell_handoff_enters_the_explicit_task_workspace_path() {
     );
 }
 
+// @verifies TASK_WORKSPACE.CREDENTIALS.IMPLICIT_SESSION_AUTHORITY
+#[test]
+fn task_start_shell_handoff_establishes_implicit_session_authority() {
+    let repo_root = unique_temp_dir("shell-start-implicit-authority");
+    init_started_task(&repo_root, "1");
+    run_ok(
+        &repo_root,
+        &["task", "create", "shell", "authority", "--root"],
+    );
+
+    let output = run_kimura_shell_session(
+        &repo_root,
+        &[
+            "kimura task start 2 >/dev/null",
+            "kimura do implicit-authority >/dev/null",
+            "kimura done >/dev/null",
+            "printf 'WORKSPACE=%s\\n' \"$KIMURA_WORKSPACE_NAME\"",
+        ],
+    );
+
+    assert!(output.status.success(), "{}", combined_output(&output));
+    assert!(stdout(&output).contains("WORKSPACE=task-2"));
+}
+
 // @verifies TASK_WORKSPACE.PATH.RESUME_HANDOFF_ENTERS_EXPLICIT_TASK_WORKSPACE
 #[test]
 fn task_resume_shell_handoff_enters_the_explicit_task_workspace_path() {
@@ -118,13 +142,33 @@ fn shell_handoff_path_shape_matches_follow_on_task_commands() {
     let repo_root = unique_temp_dir("shell-shared-path-shape");
     init_started_task(&repo_root, "1");
     run_ok(&repo_root, &["task", "create", "shell", "status", "--root"]);
+    let expected_workspace_root = managed_workspace_path(&repo_root, "2");
 
     let output = run_kimura_shell_session(
         &repo_root,
-        &["kimura task start 2 >/dev/null", "kimura task status"],
+        &[
+            "kimura task start 2 >/dev/null",
+            "printf 'PWD=%s\\n' \"$(pwd -P)\"",
+            "printf 'WORKSPACE=%s\\n' \"$KIMURA_WORKSPACE_NAME\"",
+            "printf 'SESSION=%s\\n' \"$KIMURA_SESSION_CREDENTIAL_PATH\"",
+            "if [ \"$(kimura status)\" = \"$(kimura task status)\" ]; then printf 'STATUS_EQ=1\\n'; else printf 'STATUS_EQ=0\\n'; fi",
+            "kimura task status",
+        ],
     );
 
     assert!(output.status.success(), "{}", combined_output(&output));
+    assert_eq!(
+        normalized_stdout_path(&output, "PWD"),
+        normalized_path_string(&expected_workspace_root)
+    );
+    assert_eq!(stdout_value(&output, "WORKSPACE"), "task-2");
+    let expected_session = session_credential_for_workspace(&expected_workspace_root)
+        .expect("expected session credential for managed workspace after shell handoff");
+    assert_eq!(
+        Path::new(&stdout_value(&output, "SESSION")),
+        expected_session.as_path()
+    );
+    assert_eq!(stdout_value(&output, "STATUS_EQ"), "1");
     assert!(stdout(&output).contains("Workspace: task-2"));
     assert!(stdout(&output).contains("Active task: 2"));
 }
@@ -145,6 +189,8 @@ fn task_pause_shell_handoff_exits_the_current_task_workspace() {
             "printf 'PWD=%s\\n' \"$(pwd -P)\"",
             "printf 'WORKSPACE=%s\\n' \"${KIMURA_WORKSPACE_NAME:-}\"",
             "printf 'SESSION=%s\\n' \"${KIMURA_SESSION_CREDENTIAL_PATH:-}\"",
+            "if [ \"$(kimura status)\" = \"$(kimura task status)\" ]; then printf 'STATUS_EQ=1\\n'; else printf 'STATUS_EQ=0\\n'; fi",
+            "kimura task status",
         ],
     );
 
@@ -154,8 +200,10 @@ fn task_pause_shell_handoff_exits_the_current_task_workspace() {
         normalized_stdout_path(&output, "PWD"),
         normalized_path_string(&repo_root)
     );
-    assert!(stdout(&output).contains("WORKSPACE="));
-    assert!(stdout(&output).contains("SESSION="));
+    assert_eq!(stdout_value(&output, "WORKSPACE"), "");
+    assert_eq!(stdout_value(&output, "SESSION"), "");
+    assert_eq!(stdout_value(&output, "STATUS_EQ"), "1");
+    assert!(stdout(&output).contains("No active kimura task for workspace: default"));
     assert!(managed_root.exists());
 }
 
@@ -175,6 +223,8 @@ fn task_cancel_shell_handoff_exits_before_removing_the_task_workspace() {
             "printf 'PWD=%s\\n' \"$(pwd -P)\"",
             "printf 'WORKSPACE=%s\\n' \"${KIMURA_WORKSPACE_NAME:-}\"",
             "printf 'SESSION=%s\\n' \"${KIMURA_SESSION_CREDENTIAL_PATH:-}\"",
+            "if [ \"$(kimura status)\" = \"$(kimura task status)\" ]; then printf 'STATUS_EQ=1\\n'; else printf 'STATUS_EQ=0\\n'; fi",
+            "kimura task status",
         ],
     );
 
@@ -184,8 +234,10 @@ fn task_cancel_shell_handoff_exits_before_removing_the_task_workspace() {
         normalized_stdout_path(&output, "PWD"),
         normalized_path_string(&repo_root)
     );
-    assert!(stdout(&output).contains("WORKSPACE="));
-    assert!(stdout(&output).contains("SESSION="));
+    assert_eq!(stdout_value(&output, "WORKSPACE"), "");
+    assert_eq!(stdout_value(&output, "SESSION"), "");
+    assert_eq!(stdout_value(&output, "STATUS_EQ"), "1");
+    assert!(stdout(&output).contains("No active kimura task for workspace: default"));
     assert!(!managed_root.exists());
 }
 
@@ -203,4 +255,15 @@ fn shell_init_prints_only_shell_code_to_stdout() {
     assert!(stdout.contains("kimura() {"));
     assert!(!stdout.contains("Add this to your shell startup"));
     assert!(stderr.is_empty());
+}
+
+// @verifies LIFECYCLE.SHELL_INIT.ACCEPTS_PATH_STYLE_SUPPORTED_SHELLS
+#[test]
+fn shell_init_accepts_common_path_style_shell_names() {
+    let repo_root = unique_temp_dir("shell-init-path-style");
+    init_started_task(&repo_root, "1");
+
+    let output = run_cli(&repo_root, &["shell", "init", "/bin/bash"]);
+    assert!(output.status.success(), "{}", combined_output(&output));
+    assert!(stdout(&output).contains("kimura() {"));
 }

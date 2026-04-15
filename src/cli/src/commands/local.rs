@@ -2,7 +2,7 @@
 @module KIMURA.EDGE.COMMANDS.LOCAL_EXECUTION
 Local-execution command edge handlers for `do`, `try`, `done`, `undo`, and `redo`.
 */
-// @implements KIMURA.EDGE.COMMANDS.LOCAL_EXECUTION
+// @fileimplements KIMURA.EDGE.COMMANDS.LOCAL_EXECUTION
 use std::process::ExitCode;
 
 use clap::Args;

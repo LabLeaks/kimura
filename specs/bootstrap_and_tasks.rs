@@ -1,4 +1,12 @@
 /**
+@group LIFECYCLE.CLI
+Top-level CLI behavior.
+
+@spec LIFECYCLE.CLI.TOP_LEVEL_HELP_RENDERS_COMMAND_USAGE
+Top-level `kimura --help` renders command usage for the binary and lists the available top-level commands.
+*/
+
+/**
 @group LIFECYCLE.INIT
 Repository bootstrap behavior.
 
@@ -13,6 +21,12 @@ Repository bootstrap reuses an existing jj repo instead of replacing it.
 
 @spec LIFECYCLE.INIT.ADOPTS_EXISTING_GIT_REPO
 Repository bootstrap adopts an existing Git repo into colocated jj state.
+
+@spec LIFECYCLE.INIT.BOOTSTRAPS_ONLY_KIMURA_REPO_SURFACES
+Repository bootstrap writes only `kimura` repo state and does not scaffold Codex plugin or hook-installation surfaces.
+
+@spec LIFECYCLE.INIT.REJECTS_NON_FILE_BOOTSTRAP_CONFLICTS
+Repository bootstrap fails instead of silently treating a conflicting non-file path as an already-written bootstrap file.
 */
 
 /**
@@ -21,6 +35,9 @@ Shell integration bootstrap behavior.
 
 @spec LIFECYCLE.SHELL_INIT.WRITES_ONLY_SHELL_CODE_TO_STDOUT
 `kimura shell init` writes only shell integration code to stdout and keeps setup guidance off stdout.
+
+@spec LIFECYCLE.SHELL_INIT.ACCEPTS_PATH_STYLE_SUPPORTED_SHELLS
+`kimura shell init` accepts supported shell names whether they are passed as bare names like `bash` or as common executable paths like `/bin/bash`.
 */
 
 /**
@@ -45,7 +62,7 @@ Task creation applies the default template before overlaying an explicit templat
 Task-start behavior.
 
 @spec LIFECYCLE.TASK_START.NON_HOME_WORKSPACE_CREATES_DEDICATED_TASK_HOME
-Starting an unbound task from a non-home workspace creates a dedicated managed task home.
+Starting an unbound task from an unbound JJ workspace creates a dedicated managed task home instead of rebinding that JJ workspace itself.
 
 @spec LIFECYCLE.TASK_START.CHILD_TASK_HOME_STARTS_FROM_PARENT_CHANGE
 Starting a child task seeds its dedicated task workspace from the parent task's current jj change instead of from the default or base workspace.
@@ -61,7 +78,10 @@ Starting a task emits an execution brief with task description, planned work, co
 
 /**
 @spec LIFECYCLE.TASK_START.ACQUIRES_TASK_WORKSPACE_LEASE
-Starting a task acquires task-workspace lease ownership for that task workspace before any `do` or `try` cycle begins.
+Starting a task acquires ordinary session authority for that task workspace before any `do` or `try` cycle begins.
+
+@spec LIFECYCLE.TASK_START.FAILED_SESSION_SETUP_DOES_NOT_PUBLISH_ACTIVE_STATE
+If task start fails before session authority is fully established, it does not leave the target task workspace published as active.
 */
 
 /**
@@ -76,7 +96,7 @@ Task-pause behavior.
 
 /**
 @spec LIFECYCLE.TASK_PAUSE.RELEASES_LEASE_AND_RETAINS_WORKSPACE
-Pausing a task releases its active task-workspace lease while retaining the existing task workspace for later resume.
+Pausing a task releases ordinary session authority for that task workspace while retaining the existing task workspace for later resume.
 */
 
 /**
@@ -106,7 +126,10 @@ Resuming a paused task reuses its existing task workspace instead of creating a 
 
 /**
 @spec LIFECYCLE.TASK_RESUME.ACQUIRES_TASK_WORKSPACE_LEASE
-Resuming a paused task reacquires task-workspace lease ownership for that task workspace before any `do` or `try` cycle begins.
+Resuming a paused task reacquires ordinary session authority for that task workspace before any `do` or `try` cycle begins.
+
+@spec LIFECYCLE.TASK_RESUME.FAILED_SESSION_SETUP_PRESERVES_PAUSED_STATE
+If task resume fails before session authority is fully established, it preserves the task workspace's paused state instead of publishing it as active.
 */
 
 /**
@@ -144,13 +167,13 @@ Forking a task records distributed provenance on the source and forked task file
 Task visibility behavior across status and show surfaces.
 
 @spec LIFECYCLE.TASK_VIEW.NO_ACTIVE_TASK_MESSAGE
-Task status renders a clean no-active-task message for a workspace with no active task.
+Task status renders a clean no-active-task message when the current JJ workspace has no active or paused bound task.
 
 @spec LIFECYCLE.TASK_VIEW.PAUSED_TASK_MESSAGE
-Task status renders the paused task instead of a no-active-task message when the current workspace is paused on a task.
+Task status renders the paused task instead of a no-active-task message when status is explicitly scoped to a paused task workspace.
 
 @spec LIFECYCLE.TASK_VIEW.TOP_LEVEL_STATUS_ALIASES_ACTIVE_TASK_STATUS
-Top-level `kimura status` reuses the active task-status surface instead of introducing a second status model beside `kimura task status`.
+Top-level `kimura status` reuses the same current-workspace status surface as `kimura task status` instead of introducing a second status model.
 
 @spec LIFECYCLE.TASK_VIEW.STATUS_SURFACES_CURRENT_EXECUTION_NODE
 Task status surfaces the current active do or try node for the active task when local execution is open.

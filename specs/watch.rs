@@ -33,8 +33,8 @@ The watcher keeps restoring JJ-visible task-workspace writes after the runtime s
 */
 
 /**
-@spec WATCH.SINGLE_ACTIVE_LEASE_HOLDER
-Kimura records exactly one active ordinary task-workspace lease holder per repo at a time.
+@spec WATCH.DIFFERENT_SESSIONS_CAN_HOLD_DIFFERENT_TASK_WORKSPACE_LEASES
+Different ordinary sessions may hold active task-workspace leases for different task workspaces in the same repo without auto-pausing each other.
 */
 
 /**
@@ -58,13 +58,13 @@ Pausing a task workspace rejects a foreign session credential instead of accepti
 */
 
 /**
-@spec WATCH.SWITCHING_TASK_AUTO_PAUSES_PRIOR_LEASE
-Starting or switching into a different task automatically pauses the prior leased task workspace when feasible instead of leaving both task workspaces live.
+@spec WATCH.SAME_SESSION_SWITCH_AUTO_PAUSES_PRIOR_LEASE
+Starting or switching into a different task from the same ordinary session automatically pauses the prior idle task workspace when feasible instead of leaving both task workspaces live for that session.
 */
 
 /**
-@spec WATCH.SWITCHING_TASK_REJECTS_PRIOR_ACTIVE_LOCAL_EXECUTION
-Starting or resuming a different task fails instead of auto-pausing when the prior leased task workspace still has an active `do` or `try` cycle open.
+@spec WATCH.SAME_SESSION_SWITCH_REJECTS_PRIOR_ACTIVE_LOCAL_EXECUTION
+Starting or resuming a different task from the same ordinary session fails instead of auto-pausing when the prior task workspace still has an active `do` or `try` cycle open.
 */
 
 /**
@@ -75,4 +75,9 @@ Paused task workspaces may be resumed by a different agent session, and resume m
 /**
 @spec WATCH.UNLEASED_WORKSPACES_DEFAULT_TO_PERMISSION_FRICTION
 Unleased task workspaces default to unreadable or unwritable convenience friction when feasible so stray writes, grep, or glob discovery do not treat task-local contents as live repo state.
+*/
+
+/**
+@spec WATCH.ROLLBACKS_ARE_WORKSPACE_ISOLATED
+Unauthorized JJ-visible writes in one task workspace are restored only in that workspace and do not roll back same-relative-path changes in a different task workspace.
 */

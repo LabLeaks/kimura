@@ -2,7 +2,7 @@
 @module KIMURA.SUBSTRATE.TASK_STORE
 Reads and writes task files while validating immutable contract digests, but deliberately does not own workflow policy or lifecycle decisions.
 */
-// @implements KIMURA.SUBSTRATE.TASK_STORE
+// @fileimplements KIMURA.SUBSTRATE.TASK_STORE
 use std::fs;
 use std::path::{Path, PathBuf};
 

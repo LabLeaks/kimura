@@ -2,7 +2,7 @@
 @module KIMURA.EDGE.ERRORS
 Defines shared error and state-failure types surfaced across the CLI edge.
 */
-// @implements KIMURA.EDGE.ERRORS
+// @fileimplements KIMURA.EDGE.ERRORS
 use std::path::PathBuf;
 
 use thiserror::Error;
@@ -83,8 +83,11 @@ pub enum TaskStateError {
     #[error("task is not paused: {task_id}")]
     TaskNotPaused { task_id: String },
 
-    #[error("task {task_id} is accepted and cannot accept new local execution")]
+    #[error("task {task_id} is accepted and cannot run local execution")]
     TaskAcceptedForExecution { task_id: String },
+
+    #[error("task {task_id} has active local execution in workspace {workspace}; close the current do/try before accepting")]
+    AcceptWhileLocalExecutionActive { task_id: String, workspace: String },
 
     #[error("workspace already has an active local execution authorization: {workspace}")]
     ExecutionAuthorizationAlreadyActive { workspace: String },

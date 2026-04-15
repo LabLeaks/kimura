@@ -2,7 +2,7 @@
 @module KIMURA.SUBSTRATE.WORKSPACE
 Provides low-level managed workspace filesystem helpers and workspace-state persistence without owning higher-level task or fork policy.
 */
-// @implements KIMURA.SUBSTRATE.WORKSPACE
+// @fileimplements KIMURA.SUBSTRATE.WORKSPACE
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
@@ -196,15 +196,27 @@ pub fn workspace_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
         .join(format!("{workspace_name}.toml"))
 }
 
-pub fn read_workspace_state(path: &Path) -> WorkspaceStateDto {
-    let Ok(raw) = fs::read_to_string(path) else {
-        return WorkspaceStateDto::default();
+pub fn read_workspace_state(path: &Path) -> Result<WorkspaceStateDto> {
+    let raw = match fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(WorkspaceStateDto::default());
+        }
+        Err(source) => {
+            return Err(KimuraError::Io {
+                context: format!("reading {}", path.display()),
+                source,
+            });
+        }
     };
-    toml::from_str::<WorkspaceStateDto>(&raw).unwrap_or_default()
+    toml::from_str::<WorkspaceStateDto>(&raw).map_err(|source| KimuraError::TomlParse {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
-pub fn read_workspace_task_id(path: &Path) -> String {
-    read_workspace_state(path).task_id
+pub fn read_workspace_task_id(path: &Path) -> Result<String> {
+    Ok(read_workspace_state(path)?.task_id)
 }
 
 pub fn write_workspace_state(path: &Path, state: &WorkspaceStateDto) -> Result<()> {

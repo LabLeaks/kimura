@@ -2,7 +2,7 @@
 @module KIMURA.RUNTIME.RECOVERY
 Provides the narrow human override path for stranded tasks when ordinary authority is lost, instead of broad privileged mutation over normal workflow.
 */
-// @implements KIMURA.RUNTIME.RECOVERY
+// @fileimplements KIMURA.RUNTIME.RECOVERY
 use std::fs;
 use std::io::{self, IsTerminal, Read};
 use std::path::{Path, PathBuf};

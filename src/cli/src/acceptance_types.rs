@@ -2,7 +2,7 @@
 @module KIMURA.RUNTIME.ACCEPTANCE.TYPES
 Defines acceptance-domain result and contract item types shared between acceptance logic and rendering.
 */
-// @implements KIMURA.RUNTIME.ACCEPTANCE.TYPES
+// @fileimplements KIMURA.RUNTIME.ACCEPTANCE.TYPES
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -85,10 +85,17 @@ impl AcceptanceItem {
 }
 
 #[derive(Debug, Clone)]
+pub struct FailedCheck {
+    pub id: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct CheckResult {
     pub task_id: String,
     pub passed_checks: Vec<String>,
     pub failed_checks: Vec<String>,
+    pub failed_check_details: Vec<FailedCheck>,
     pub attested_reviews: Vec<String>,
     pub pending_reviews: Vec<String>,
     pub check_packets: Vec<ReviewPacket>,

@@ -2,7 +2,7 @@
 @module KIMURA.SUBSTRATE.STATE
 Resolves user-local authority state roots and secret artifacts so workflow code does not hand-roll XDG layout or secret-file conventions.
 */
-// @implements KIMURA.SUBSTRATE.STATE
+// @fileimplements KIMURA.SUBSTRATE.STATE
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};

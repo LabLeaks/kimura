@@ -2,7 +2,7 @@
 @module KIMURA.EDGE.SHELL_INTEGRATION
 Owns shell handoff script rendering, environment projection, and shell bootstrap helpers for interactive task entry.
 */
-// @implements KIMURA.EDGE.SHELL_INTEGRATION
+// @fileimplements KIMURA.EDGE.SHELL_INTEGRATION
 use std::env;
 use std::path::{Path, PathBuf};
 
@@ -11,6 +11,18 @@ pub fn program_shell() -> String {
         .ok()
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "/bin/sh".to_string())
+}
+
+pub fn normalize_supported_shell_name(shell: &str) -> Option<&'static str> {
+    let trimmed = shell.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    match trimmed.rsplit('/').next().unwrap_or(trimmed) {
+        "bash" => Some("bash"),
+        "zsh" => Some("zsh"),
+        _ => None,
+    }
 }
 
 pub fn shell_quote(value: &str) -> String {
@@ -93,8 +105,8 @@ kimura() {{
 "#
     );
 
-    match shell {
-        "bash" | "zsh" => function_body.trim().to_string(),
-        other => format!("# unsupported shell: {other}"),
+    match normalize_supported_shell_name(shell) {
+        Some(_) => function_body.trim().to_string(),
+        None => format!("# unsupported shell: {shell}"),
     }
 }

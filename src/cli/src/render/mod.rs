@@ -1,13 +1,12 @@
 /**
-@module KIMURA.EDGE.RENDER
+@area KIMURA.EDGE.RENDER
 Formats read models and transition outcomes for humans without re-deriving runtime or domain policy.
 */
-// @implements KIMURA.EDGE.RENDER
 /**
 @module KIMURA.EDGE.RENDER.REGISTRY
 Collects the concrete renderer modules so presentation stays organized while each render surface keeps its own boundary.
 */
-// @implements KIMURA.EDGE.RENDER.REGISTRY
+// @fileimplements KIMURA.EDGE.RENDER.REGISTRY
 mod acceptance;
 mod errors;
 mod init;
@@ -15,6 +14,7 @@ mod local;
 mod rollup;
 mod task;
 mod task_view;
+mod task_view_projection;
 mod template;
 mod watch;
 

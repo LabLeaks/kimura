@@ -1,7 +1,10 @@
 [package]
-name = "kimura-cli"
+name = "kimura"
 version = "0.1.0"
 edition = "2021"
+repository = "https://github.com/lableaks/kimura"
+homepage = "https://github.com/lableaks/kimura"
+description = "Task-first workflow engine on top of jj"
 
 [dependencies]
 chrono = { version = "0.4", default-features = true, features = ["clock"] }
@@ -11,5 +14,6 @@ hmac = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+shell-words = "1"
 thiserror = "1"
-toml = "=0.5.11"
+toml = "0.5.11"

@@ -2,7 +2,7 @@
 @module KIMURA.DOMAIN.INIT
 Owns repo initialization and JJ/Git adoption planning for new and existing repositories.
 */
-// @implements KIMURA.DOMAIN.INIT
+// @fileimplements KIMURA.DOMAIN.INIT
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -37,7 +37,6 @@ pub enum InitVcsMode {
 #[derive(Debug, Clone)]
 pub struct InitOptions {
     pub profile: InitProfile,
-    pub with_codex: bool,
     pub repo_id: Option<String>,
     pub vcs_mode: Option<InitVcsMode>,
 }
@@ -47,7 +46,6 @@ pub struct InitResult {
     pub repo_root: PathBuf,
     pub repo_id: String,
     pub profile: InitProfile,
-    pub codex_scaffolded: bool,
     pub vcs_action: String,
 }
 
@@ -68,7 +66,6 @@ pub fn run_init(start_dir: &Path, options: &InitOptions) -> Result<InitResult> {
         repo_root,
         repo_id,
         profile: options.profile,
-        codex_scaffolded: options.with_codex,
         vcs_action,
     })
 }
@@ -161,11 +158,6 @@ fn scaffold_repo(repo_root: &Path, repo_id: &str, options: &InitOptions) -> Resu
 
     ensure_gitignore_entries(repo_root)?;
 
-    if options.with_codex {
-        scaffold_codex(repo_root)?;
-        scaffold_local_marketplace(repo_root, options.profile)?;
-    }
-
     if options.profile == InitProfile::Testbed {
         scaffold_testbed_example(repo_root)?;
     }
@@ -257,42 +249,6 @@ fn ensure_gitignore_entries(repo_root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn scaffold_codex(repo_root: &Path) -> Result<()> {
-    let codex_dir = repo_root.join(".codex");
-    let repo_plugins_dir = repo_root.join("plugins");
-    fs::create_dir_all(&repo_plugins_dir).map_err(|source| KimuraError::Io {
-        context: format!("creating {}", repo_plugins_dir.display()),
-        source,
-    })?;
-    write_new_file(&codex_dir.join("config.toml"), CODEX_CONFIG)?;
-    write_new_file(&repo_plugins_dir.join("AGENTS.md"), REPO_PLUGINS_README)?;
-    write_new_file(
-        &codex_dir.join("hooks.kimura.example.json"),
-        CODEX_HOOKS_EXAMPLE,
-    )?;
-    Ok(())
-}
-
-fn scaffold_local_marketplace(repo_root: &Path, profile: InitProfile) -> Result<()> {
-    let agents_plugins_dir = repo_root.join(".agents").join("plugins");
-    fs::create_dir_all(&agents_plugins_dir).map_err(|source| KimuraError::Io {
-        context: format!("creating {}", agents_plugins_dir.display()),
-        source,
-    })?;
-    let installation_policy = match profile {
-        InitProfile::Adopter => "AVAILABLE",
-        InitProfile::Testbed => "INSTALLED_BY_DEFAULT",
-    };
-    let marketplace = format!(
-        "{{\n  \"name\": \"{repo_name}-local\",\n  \"interface\": {{\n    \"displayName\": \"{display_name}\"\n  }},\n  \"plugins\": [\n    {{\n      \"name\": \"kimura\",\n      \"source\": {{\n        \"source\": \"local\",\n        \"path\": \"./plugins/kimura\"\n      }},\n      \"policy\": {{\n        \"installation\": \"{installation_policy}\",\n        \"authentication\": \"ON_INSTALL\"\n      }},\n      \"category\": \"Productivity\"\n    }}\n  ]\n}}\n",
-        repo_name = infer_repo_id(repo_root),
-        display_name = infer_marketplace_display_name(repo_root),
-        installation_policy = installation_policy,
-    );
-    write_new_file(&agents_plugins_dir.join("marketplace.json"), &marketplace)?;
-    Ok(())
-}
-
 fn scaffold_testbed_example(repo_root: &Path) -> Result<()> {
     let apps_demo_dir = repo_root.join("apps").join("demo");
     let scratch_dir = repo_root.join("scratch");
@@ -312,7 +268,13 @@ fn scaffold_testbed_example(repo_root: &Path) -> Result<()> {
 
 fn write_new_file(path: &Path, contents: &str) -> Result<()> {
     if path.exists() {
-        return Ok(());
+        if path.is_file() {
+            return Ok(());
+        }
+        return Err(KimuraError::ConfigShape(format!(
+            "refusing to overwrite existing non-file path: {}",
+            path.display()
+        )));
     }
 
     if let Some(parent) = path.parent() {
@@ -329,37 +291,11 @@ fn write_new_file(path: &Path, contents: &str) -> Result<()> {
     Ok(())
 }
 
-fn infer_marketplace_display_name(repo_root: &Path) -> String {
-    let repo_id = infer_repo_id(repo_root);
-    let mut display = String::new();
-    let mut capitalize = true;
-    for ch in repo_id.chars() {
-        if ch == '-' || ch == '_' {
-            display.push(' ');
-            capitalize = true;
-            continue;
-        }
-        if capitalize {
-            display.extend(ch.to_uppercase());
-            capitalize = false;
-        } else {
-            display.push(ch);
-        }
-    }
-    format!("{display} Local Plugins")
-}
-
 const KIMURA_README: &str = "# .kimura\n\nVersioned repo artifacts:\n- tasks/\n- templates/\n- reviews/\n\nRepo-local operational state:\n- workspaces/\n- runtime/\n\nUser-local sensitive state lives outside the repo under the XDG kimura state root.\n";
 
 const DEFAULT_TEMPLATE: &str = "# Default kimura task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, and jj binding are set at task creation time.\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
 
-const CODEX_CONFIG: &str = "[features]\ncodex_hooks = true\n";
-
-const REPO_PLUGINS_README: &str = "# Repo Plugins\n\nInstall or symlink the `kimura` plugin bundle into this directory.\n\nCanonical local plugin path:\n- `./plugins/kimura/`\n";
-
-const CODEX_HOOKS_EXAMPLE: &str = "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"mise exec -- python3 ./plugins/kimura/scripts/stop_guard.py\"\n          }\n        ]\n      }\n    ]\n  }\n}\n";
-
-const TESTBED_REPO_README: &str = "# kimura-testbed\n\nLow-risk operational testbed for `kimura` and `kimura-codex`.\n\nUse this repo to rehearse:\n- live Codex hook activation\n- stop-guard success and failure paths\n- task create/start/close flows\n- check/accept close flows\n";
+const TESTBED_REPO_README: &str = "# kimura-testbed\n\nLow-risk operational testbed for `kimura`.\n\nUse this repo to rehearse:\n- task create/start/close flows\n- check/accept close flows\n- task-workspace recovery and enforcement flows\n";
 
 const TESTBED_PROTECTED_README: &str = "# protected demo surface\n\nEditing this path outside an active `kimura` task should be reverted by the stop guard.\n";
 

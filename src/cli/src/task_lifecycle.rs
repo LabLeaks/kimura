@@ -2,13 +2,13 @@
 @module KIMURA.DOMAIN.TASK_LIFECYCLE
 Owns exceptional task-level mutations like `fork` and `cancel`, including the explicit policy for how task workspaces are seeded or cleared when task existence and lineage change.
 */
-// @implements KIMURA.DOMAIN.TASK_LIFECYCLE
+// @fileimplements KIMURA.DOMAIN.TASK_LIFECYCLE
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 
 use crate::error::{Result, TaskStateError};
-use crate::lease_registry::load_active_task_workspace_lease;
+use crate::lease_session::read_active_session_id;
 use crate::model::{CancelResult, KimuraConfig, TaskForkResult};
 use crate::task_contract::fork_task_contract_copy;
 use crate::task_graph::load_fork_descendant_task_ids;
@@ -31,7 +31,10 @@ use crate::workspace::{
 };
 
 fn should_skip_fork_workspace_entry(path: &Path) -> bool {
-    matches!(path.file_name().and_then(|value| value.to_str()), Some(".jj"))
+    matches!(
+        path.file_name().and_then(|value| value.to_str()),
+        Some(".jj")
+    )
 }
 
 pub fn fork_task(
@@ -45,17 +48,13 @@ pub fn fork_task(
     }
 
     let source_workspace_root = workspace_root_for(repo_root, &source.jj.workspace)?;
-    let source_is_active_lease_holder =
-        load_active_task_workspace_lease(repo_root)?.is_some_and(|binding| {
-            binding.workspace == source.jj.workspace
-                && binding.workspace_root
-                    == source_workspace_root
-                        .canonicalize()
-                        .unwrap_or_else(|_| source_workspace_root.clone())
-                        .display()
-                        .to_string()
-                && binding.task_id == source.id
-        });
+    let source_is_active_lease_holder = read_active_session_id(
+        repo_root,
+        &source.jj.workspace,
+        &source_workspace_root,
+        &source.id,
+    )?
+    .is_some();
     let should_reapply_source_friction =
         source_workspace_root != repo_root && !source_is_active_lease_holder;
     if should_reapply_source_friction {

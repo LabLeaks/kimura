@@ -2,7 +2,7 @@
 @module KIMURA.RUNTIME.LOCAL_EXECUTION.AUTHORIZATION
 Mints, stores, and verifies repo-local execution authorization for active local execution.
 */
-// @implements KIMURA.RUNTIME.LOCAL_EXECUTION.AUTHORIZATION
+// @fileimplements KIMURA.RUNTIME.LOCAL_EXECUTION.AUTHORIZATION
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -48,9 +48,27 @@ pub fn execution_authorization_path(repo_root: &Path, workspace_name: &str) -> P
 
 fn ensure_execution_authorization_dir(repo_root: &Path) -> Result<()> {
     let path = execution_authorization_dir(repo_root);
-    fs::create_dir_all(&path).map_err(|source| KimuraError::Io {
+    for _ in 0..20 {
+        match fs::create_dir_all(&path) {
+            Ok(()) => return Ok(()),
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                continue;
+            }
+            Err(source) => {
+                return Err(KimuraError::Io {
+                    context: format!("creating {}", path.display()),
+                    source,
+                });
+            }
+        }
+    }
+    Err(KimuraError::Io {
         context: format!("creating {}", path.display()),
-        source,
+        source: std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "execution authorization directory disappeared during create",
+        ),
     })
 }
 
@@ -96,10 +114,16 @@ pub fn load_execution_authorization(path: &Path) -> Result<Option<ExecutionAutho
     if !path.exists() {
         return Ok(None);
     }
-    let raw = fs::read_to_string(path).map_err(|source| KimuraError::Io {
-        context: format!("reading {}", path.display()),
-        source,
-    })?;
+    let raw = match fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(KimuraError::Io {
+                context: format!("reading {}", path.display()),
+                source,
+            });
+        }
+    };
     let state = toml::from_str::<ExecutionAuthorizationStateDto>(&raw).map_err(|source| {
         KimuraError::TomlParse {
             path: path.to_path_buf(),
@@ -143,7 +167,9 @@ pub fn clear_execution_authorization(
     inspect_execution_authorization(repo_root, workspace_name)
 }
 
-fn execution_authorization_signature_valid(state: &ExecutionAuthorizationState) -> Result<bool> {
+pub(crate) fn execution_authorization_signature_valid(
+    state: &ExecutionAuthorizationState,
+) -> Result<bool> {
     if state.signature.trim().is_empty() {
         return Ok(false);
     }
@@ -208,7 +234,7 @@ pub fn inspect_execution_authorization(
     repo_root: &Path,
     workspace_name: &str,
 ) -> Result<ExecutionAuthorizationStatusResult> {
-    let active_task_id = read_workspace_task_id(&workspace_state_path(repo_root, workspace_name));
+    let active_task_id = read_workspace_task_id(&workspace_state_path(repo_root, workspace_name))?;
     inspect_execution_authorization_for_active_task(repo_root, workspace_name, &active_task_id)
 }
 

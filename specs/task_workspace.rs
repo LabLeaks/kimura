@@ -11,6 +11,12 @@ Dedicated managed task workspaces live under a repo-local `.kimura-workspaces/` 
 /**
 @spec TASK_WORKSPACE.PATH.START_HANDOFF_ENTERS_EXPLICIT_TASK_WORKSPACE
 Task start can emit a shell handoff that enters the explicit task-workspace path for that task and exports the matching ordinary session authority.
+
+@spec TASK_WORKSPACE.PATH.MANAGED_WORKSPACE_PATH_FOLLOWS_TASK_WORKSPACE_NAME
+When a task binds to an explicit managed task-workspace name, the managed workspace directory path follows that workspace name instead of silently falling back to the task id.
+
+@spec TASK_WORKSPACE.PATH.PAUSED_PARENT_WORKSPACE_FRICTION_IS_RESTORED_ON_CHILD_HOME_FAILURE
+If child task-workspace creation temporarily unlocks a paused parent workspace and workspace creation then fails, the paused parent's permission friction is restored before the error returns.
 */
 
 /**
@@ -30,7 +36,7 @@ Task-workspace session credential model.
 
 /**
 @spec TASK_WORKSPACE.CREDENTIALS.IMPLICIT_SESSION_AUTHORITY
-Task start establishes task-workspace lifecycle authority implicitly for the launched session instead of requiring manual token entry on `do`, `try`, or `done`.
+Task start shell handoff establishes task-workspace lifecycle authority implicitly for the launched task session instead of requiring manual token entry on `do`, `try`, or `done`.
 */
 
 /**
@@ -50,7 +56,7 @@ Task-workspace session credentials bind to one repo, task, and task-workspace pa
 
 /**
 @spec TASK_WORKSPACE.CREDENTIALS.AUTO_RESOLVE_FROM_USER_LOCAL_STATE
-Ordinary task-local lifecycle commands resolve the current task-workspace session authority from user-local `kimura` state when explicit credential routing is not provided.
+Ordinary task-local lifecycle commands resolve the current task-workspace session authority from user-local `kimura` state for the current task workspace when explicit credential routing is not provided.
 */
 
 /**

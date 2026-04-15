@@ -1,13 +1,12 @@
 /**
-@module KIMURA.SHARED
+@area KIMURA.SHARED
 Holds cross-cutting type surfaces that are shared for interoperability, not because they own workflow behavior.
 */
-// @implements KIMURA.SHARED
 /**
 @module KIMURA.SHARED.MODEL
 Collects the shared public types that genuinely have to cross module boundaries while trying not to become a dumping ground for misplaced policy.
 */
-// @implements KIMURA.SHARED.MODEL
+// @fileimplements KIMURA.SHARED.MODEL
 #[derive(Debug, Clone)]
 pub struct KimuraConfig {
     pub tasks_directory: String,
@@ -21,8 +20,8 @@ pub struct KimuraConfig {
     pub artifact_directory: String,
 }
 pub use crate::acceptance_types::{
-    AcceptResult, AcceptanceItem, AcceptanceKind, AcceptanceStatus, CheckResult, ReviewPacket,
-    ReviewVerdict,
+    AcceptResult, AcceptanceItem, AcceptanceKind, AcceptanceStatus, CheckResult, FailedCheck,
+    ReviewPacket, ReviewVerdict,
 };
 pub use crate::local_types::{
     DoCommandResult, DoneCommandResult, ExecutionAuthorizationState,

@@ -3,7 +3,7 @@
 ## Repo Scope
 
 - Treat this repository as the only source of truth for `kimura`.
-- Do not work through adopter-repo symlinks or plugin mounts.
+- Do not work through adopter-repo symlinks or projected mounts.
 
 ## Tooling
 
@@ -18,14 +18,16 @@
 
 - Treat `specs/` as the canonical home for the live product contract.
 - Treat `specs/` as the only canonical home for exact product behavior, including both live and `@planned` claims.
-- Treat `_project/` as the canonical home for living project docs:
+- Treat `_project/` as the private source for living project docs in local/private working copies:
   - `_project/PRODUCT.md`
   - `_project/BACKLOG.md`
   - `_project/adrs/`
   - `_project/prds/`
   - `_project/sprints/`
   - `_project/research/`
-- Treat `_project/` primarily as the home for product rationale, research, ADRs, PRD material, and other supporting project context rather than the canonical task/spec store.
+- Treat `_project/` primarily as the home for product rationale, research, ADRs, PRD material, and other supporting private project context rather than the canonical task/spec store.
+- Treat the published/shipped repo as a `projector`-style projection of that private project source rather than a guarantee that `_project/` itself is present.
+- Keep any projected agent-facing docs syntax-free unless the destination is a real shipped core surface such as `specs/`, `src/`, `tests/`, or `scripts/`.
 - Keep a hard line between product framing docs and product contract:
   - `specs/` owns the exact solution contract.
   - PRDs own the product problem, why it matters, what "solved" looks like in user/business terms, and other pre-contract framing.
@@ -33,6 +35,8 @@
 - Do not let PRDs or ADRs act as shadow specs.
 - Do not let PRDs or ADRs become hand-maintained status ledgers for which exact `specs/` claims are live or planned; derive current implementation status from `mise exec -- special specs` and `mise exec -- special specs --all` instead, and keep underdefined gaps in `_project/BACKLOG.md` until they are ready to become precise `@planned` claims.
 - If a PRD or ADR contains a concrete behavioral claim that matters, port that claim into `specs/` as a live or `@planned` claim and then demote the doc back to framing or rationale.
+- Keep future-facing private work in `_project/` until it is ready to become a public `@planned` commitment in `specs/`.
+- Do not put `special` syntax tags in `_project/`; move exact live or planned commitments into the shipped core repo surfaces that `special` indexes.
 - Keep permanent product truth out of session handoff docs.
 - Use session handoff docs only for temporary session context, open loops, and transfer notes that have not yet been digested into `_project/`.
 - When product direction, architecture, or process changes, update the relevant `_project/` docs in the same slice.

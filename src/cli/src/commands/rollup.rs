@@ -2,7 +2,7 @@
 @module KIMURA.EDGE.COMMANDS.ROLLUP
 Rollup command edge handler that translates CLI rollup inputs into domain rollup calls and shell handoff behavior.
 */
-// @implements KIMURA.EDGE.COMMANDS.ROLLUP
+// @fileimplements KIMURA.EDGE.COMMANDS.ROLLUP
 use std::process::ExitCode;
 
 use clap::Args;
@@ -12,7 +12,7 @@ use crate::error::Result;
 use crate::render::render_rollup_result;
 use crate::rollup::execute_rollup;
 use crate::shell::{render_task_shell_enter, render_task_shell_exit, shell_handoff_enabled};
-use crate::workspace_lifecycle::resume_task;
+use crate::workspace_lifecycle::task_shell_handoff_target;
 
 #[derive(Debug, Args)]
 pub struct RollupArgs {
@@ -30,13 +30,13 @@ pub fn run(args: RollupArgs) -> Result<ExitCode> {
     if shell_handoff_enabled() {
         eprintln!("{rendered}");
         if let Some(parent_id) = &result.target_task_id {
-            let resumed = resume_task(&repo_root, parent_id)?;
+            let handoff = task_shell_handoff_target(&repo_root, parent_id)?;
             println!(
                 "{}",
                 render_task_shell_enter(
-                    &resumed.workspace_root,
-                    &resumed.task.jj.workspace,
-                    &resumed.session_credential_path,
+                    &handoff.workspace_root,
+                    &handoff.task.jj.workspace,
+                    &handoff.session_credential_path,
                 )
             );
         } else {

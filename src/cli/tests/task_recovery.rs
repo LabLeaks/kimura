@@ -2,7 +2,7 @@
 @module KIMURA.TESTS.RECOVERY
 Integration tests that verify recovery-key validation and forced pause/cancel behavior for stranded tasks.
 */
-// @implements KIMURA.TESTS.RECOVERY
+// @fileimplements KIMURA.TESTS.RECOVERY
 mod common;
 
 use std::fs;
@@ -69,7 +69,7 @@ fn newest_recovery_artifact(repo_root: &std::path::Path) -> JsonValue {
 fn forced_task_operations_without_stdin_key_render_exact_resolved_recovery_key_path() {
     let repo_root = unique_temp_dir("recovery-guidance");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "left", "open"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "left", "open"]);
 
     let output = run_err_with_input(&repo_root, &["task", "pause", "1", "--force"], b"");
     let key_path = recovery_key_path(&repo_root);
@@ -86,7 +86,7 @@ fn forced_task_operations_without_stdin_key_render_exact_resolved_recovery_key_p
 fn recovery_key_lives_in_the_resolved_user_local_xdg_state_root() {
     let repo_root = unique_temp_dir("recovery-xdg-root");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "left", "open"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "left", "open"]);
 
     let _ = run_err_with_input(&repo_root, &["task", "pause", "1", "--force"], b"");
     let key_path = recovery_key_path(&repo_root);
@@ -100,7 +100,7 @@ fn recovery_key_lives_in_the_resolved_user_local_xdg_state_root() {
 fn forced_task_operations_accept_recovery_authority_from_stdin() {
     let repo_root = unique_temp_dir("recovery-stdin");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "left", "open"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "left", "open"]);
     strand_active_task(&repo_root);
     write_recovery_key(&repo_root, b"recovery-stdin-key");
 
@@ -121,7 +121,7 @@ fn forced_task_operations_accept_recovery_authority_from_stdin() {
 fn task_pause_force_with_recovery_key_pauses_a_stranded_failed_open_task() {
     let repo_root = unique_temp_dir("recovery-force-pause");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "left", "open"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "left", "open"]);
     write_file(&repo_root, "draft.txt", "unfinished\n");
     strand_active_task(&repo_root);
     write_recovery_key(&repo_root, b"recovery-pause-key");
@@ -158,7 +158,7 @@ fn task_pause_force_with_recovery_key_pauses_a_stranded_failed_open_task() {
 fn force_pause_revokes_stranded_task_workspace_authority() {
     let repo_root = unique_temp_dir("recovery-revoke-authority");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "left", "open"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "left", "open"]);
     strand_active_task(&repo_root);
     write_recovery_key(&repo_root, b"recovery-revoke-key");
 
@@ -193,7 +193,7 @@ fn force_pause_revokes_stranded_task_workspace_authority() {
 fn task_cancel_force_with_recovery_key_cleans_stranded_runtime_before_canceling() {
     let repo_root = unique_temp_dir("recovery-force-cancel");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "left", "open"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "left", "open"]);
     write_file(&repo_root, "draft.txt", "unfinished\n");
     strand_active_task(&repo_root);
     write_recovery_key(&repo_root, b"recovery-cancel-key");
@@ -223,7 +223,7 @@ fn task_cancel_force_with_recovery_key_cleans_stranded_runtime_before_canceling(
 fn force_cancel_closes_stranded_runtime_without_synthesizing_done_progress() {
     let repo_root = unique_temp_dir("recovery-no-synthetic-progress");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "left", "open"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "left", "open"]);
     strand_active_task(&repo_root);
     write_recovery_key(&repo_root, b"recovery-no-progress-key");
 
@@ -259,9 +259,10 @@ fn recovery_authority_does_not_stand_in_for_ordinary_execution_or_task_approval(
     init_started_task(&repo_root, "1");
     strand_active_task(&repo_root);
     write_recovery_key(&repo_root, b"recovery-cannot-authorize-key");
+    let task_home = active_workspace_root(&repo_root);
 
-    let do_output = run_err_with_input(
-        &repo_root,
+    let do_output = run_err_in_with_input(
+        &task_home,
         &["do", "new", "scope"],
         b"recovery-cannot-authorize-key",
     );
@@ -298,7 +299,7 @@ fn recovery_authority_does_not_stand_in_for_ordinary_execution_or_task_approval(
 fn force_pause_preserves_the_immutable_task_contract() {
     let repo_root = unique_temp_dir("recovery-preserves-contract");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "left", "open"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "left", "open"]);
     strand_active_task(&repo_root);
     write_recovery_key(&repo_root, b"recovery-preserves-contract-key");
 

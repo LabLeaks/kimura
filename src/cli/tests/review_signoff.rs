@@ -1,4 +1,4 @@
-// @implements KIMURA.TESTS.ACCEPTANCE
+// @fileimplements KIMURA.TESTS.ACCEPTANCE
 mod common;
 
 use common::*;

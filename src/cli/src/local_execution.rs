@@ -2,15 +2,13 @@
 @module KIMURA.RUNTIME.LOCAL_EXECUTION
 Forces JJ-visible deliverable work through explicit, intent-bearing local execution envelopes so leased task work is writable only during active `do` or `try` and remains recoverable as mainline or archived branch history.
 */
-// @implements KIMURA.RUNTIME.LOCAL_EXECUTION
+// @fileimplements KIMURA.RUNTIME.LOCAL_EXECUTION
 use std::path::Path;
 
 use chrono::Utc;
 
 use crate::error::{KimuraError, Result, TaskStateError};
-use crate::execution_auth::{
-    acquire_execution_authorization, clear_execution_authorization, inspect_execution_authorization,
-};
+use crate::execution_auth::{clear_execution_authorization, inspect_execution_authorization};
 use crate::local::{
     clear_local_state, ensure_local_runtime_dir, inspect_local_state, local_state_path,
     write_local_state,
@@ -30,8 +28,8 @@ use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_describe_change, jj_duplicate_change,
     jj_edit_change, jj_new_change, jj_restore_from_revision, workspace_root_for,
 };
-use crate::workspace::{read_workspace_state, workspace_state_path};
 use crate::workspace_lifecycle::sync_task_jj_binding;
+use crate::write_policy::{active_task_id_for_writes, ensure_workspace_write_authorization};
 
 fn now_rfc3339() -> String {
     Utc::now().to_rfc3339()
@@ -47,6 +45,15 @@ struct PendingArchivedTry {
     origin_commit_id: String,
     change_id: String,
     commit_id: String,
+}
+
+struct DoTransition<'a> {
+    task_id: &'a str,
+    do_id: &'a str,
+    description: &'a str,
+    origin_commit_id: &'a str,
+    message: &'a str,
+    archived_try: Option<TryArchiveResult>,
 }
 
 fn format_do_node_id(id: &str) -> String {
@@ -72,64 +79,12 @@ fn next_try_id_for_runtime(
     Ok(std::cmp::max(base, live + 1).to_string())
 }
 
-fn active_task_for_workspace(repo_root: &Path, workspace_name: &str) -> Result<String> {
-    let workspace_state = read_workspace_state(&workspace_state_path(repo_root, workspace_name));
-    if workspace_state.paused || workspace_state.task_id.is_empty() {
-        return Err(TaskStateError::WorkspaceHasNoActiveTask {
-            workspace: workspace_name.to_string(),
-        }
-        .into());
-    }
-    Ok(workspace_state.task_id)
-}
-
 fn ensure_task_open_for_local_execution(repo_root: &Path, task_id: &str) -> Result<()> {
     let task = load_task(repo_root, task_id)?;
     if task.status == TaskStatus::Accepted {
         return Err(TaskStateError::TaskAcceptedForExecution { task_id: task.id }.into());
     }
     Ok(())
-}
-
-fn ensure_execution_authorization(
-    repo_root: &Path,
-    workspace_name: &str,
-    workspace_root: &Path,
-    active_task_id: &str,
-    description: &str,
-    mode: LocalMode,
-) -> Result<()> {
-    let existing = inspect_execution_authorization(repo_root, workspace_name)?;
-    match existing.authorization {
-        Some(authorization)
-            if authorization.task_id == active_task_id
-                && existing.signature_valid
-                && existing.writes_authorized =>
-        {
-            Ok(())
-        }
-        Some(authorization) if authorization.task_id == active_task_id => {
-            Err(TaskStateError::InvalidLeaseSignature {
-                workspace: workspace_name.to_string(),
-            }
-            .into())
-        }
-        Some(_) => Err(TaskStateError::ExecutionAuthorizationAlreadyActive {
-            workspace: workspace_name.to_string(),
-        }
-        .into()),
-        None => {
-            acquire_execution_authorization(
-                repo_root,
-                workspace_name,
-                workspace_root,
-                active_task_id,
-                description,
-                mode,
-            )?;
-            Ok(())
-        }
-    }
 }
 
 fn build_local_execution_header(
@@ -269,6 +224,187 @@ fn promote_archived_try(
     jj_restore_from_revision(&workspace_root, &duplicated_change_id)
 }
 
+fn finish_do_transition(
+    repo_root: &Path,
+    workspace_name: &str,
+    transition: DoTransition<'_>,
+) -> Result<DoCommandResult> {
+    let local_status = start_do_state(
+        repo_root,
+        workspace_name,
+        transition.task_id,
+        transition.do_id,
+        transition.description,
+        transition.origin_commit_id,
+    )?;
+    clear_redoable_undone_do(repo_root, transition.task_id)?;
+    let execution_header = build_local_execution_header(
+        repo_root,
+        transition.task_id,
+        LocalMode::Do,
+        transition.description,
+    )?;
+    Ok(DoCommandResult {
+        message: transition.message.to_string(),
+        archived_try: transition.archived_try,
+        execution_header,
+        local_status,
+    })
+}
+
+fn ensure_archived_try_matches_active_task(
+    archived: &ArchivedTryState,
+    active_task_id: &str,
+) -> Result<()> {
+    if archived.task_id != active_task_id {
+        return Err(TaskStateError::ArchivedTryWrongTask {
+            try_id: archived.id.clone(),
+            task_id: archived.task_id.clone(),
+            active_task_id: active_task_id.to_string(),
+        }
+        .into());
+    }
+    Ok(())
+}
+
+fn execute_do_from_idle(
+    repo_root: &Path,
+    workspace_name: &str,
+    active_task_id: &str,
+    workspace_root: &Path,
+    archived_try_id: Option<&str>,
+    description: Option<&str>,
+) -> Result<DoCommandResult> {
+    if let Some(archived_try_id) = archived_try_id {
+        let latest_task = load_task(repo_root, active_task_id)?;
+        let archived = load_archived_try(repo_root, active_task_id, archived_try_id)?;
+        ensure_archived_try_matches_active_task(&archived, active_task_id)?;
+        ensure_workspace_write_authorization(
+            repo_root,
+            workspace_name,
+            active_task_id,
+            &archived.description,
+            LocalMode::Do,
+        )?;
+        promote_archived_try(repo_root, workspace_name, &archived)?;
+        write_task_file(&latest_task)?;
+        let do_id = next_do_id(repo_root, active_task_id)?;
+        return finish_do_transition(
+            repo_root,
+            workspace_name,
+            DoTransition {
+                task_id: active_task_id,
+                do_id: &do_id,
+                description: &archived.description,
+                origin_commit_id: &archived.origin_commit_id,
+                message: "Promoted archived try into active do",
+                archived_try: None,
+            },
+        );
+    }
+
+    let description = description.unwrap_or_default();
+    ensure_workspace_write_authorization(
+        repo_root,
+        workspace_name,
+        active_task_id,
+        description,
+        LocalMode::Do,
+    )?;
+    jj_describe_change(workspace_root, description)?;
+    let do_id = next_do_id(repo_root, active_task_id)?;
+    let origin_commit_id = current_jj_commit_id_in(workspace_root)?;
+    finish_do_transition(
+        repo_root,
+        workspace_name,
+        DoTransition {
+            task_id: active_task_id,
+            do_id: &do_id,
+            description,
+            origin_commit_id: &origin_commit_id,
+            message: "Started active do",
+            archived_try: None,
+        },
+    )
+}
+
+fn promote_current_try_into_do(
+    repo_root: &Path,
+    workspace_name: &str,
+    active_task_id: &str,
+    state: &LocalRuntimeState,
+) -> Result<DoCommandResult> {
+    let do_id = next_do_id(repo_root, active_task_id)?;
+    finish_do_transition(
+        repo_root,
+        workspace_name,
+        DoTransition {
+            task_id: active_task_id,
+            do_id: &do_id,
+            description: &state.description,
+            origin_commit_id: &state.origin_commit_id,
+            message: "Promoted current try into active do",
+            archived_try: None,
+        },
+    )
+}
+
+fn promote_archived_try_over_current_try(
+    repo_root: &Path,
+    workspace_name: &str,
+    active_task_id: &str,
+    archived_try_id: &str,
+    archived_current: PendingArchivedTry,
+) -> Result<DoCommandResult> {
+    let latest_task = load_task(repo_root, active_task_id)?;
+    let archived = load_archived_try(repo_root, active_task_id, archived_try_id)?;
+    ensure_archived_try_matches_active_task(&archived, active_task_id)?;
+    promote_archived_try(repo_root, workspace_name, &archived)?;
+    write_task_file(&latest_task)?;
+    let do_id = next_do_id(repo_root, active_task_id)?;
+    let archived_current = persist_archived_try(repo_root, &archived_current)?;
+    finish_do_transition(
+        repo_root,
+        workspace_name,
+        DoTransition {
+            task_id: active_task_id,
+            do_id: &do_id,
+            description: &archived.description,
+            origin_commit_id: &archived.origin_commit_id,
+            message: "Promoted archived try into active do",
+            archived_try: Some(archived_current),
+        },
+    )
+}
+
+fn start_do_from_try_origin(
+    repo_root: &Path,
+    workspace_name: &str,
+    active_task_id: &str,
+    workspace_root: &Path,
+    state: &LocalRuntimeState,
+    description: &str,
+    archived_current: PendingArchivedTry,
+) -> Result<DoCommandResult> {
+    let latest_task = load_task(repo_root, active_task_id)?;
+    jj_new_change(workspace_root, &state.origin_commit_id, Some(description))?;
+    write_task_file(&latest_task)?;
+    let do_id = next_do_id(repo_root, active_task_id)?;
+    let archived_current = persist_archived_try(repo_root, &archived_current)?;
+    finish_do_transition(
+        repo_root,
+        workspace_name,
+        DoTransition {
+            task_id: active_task_id,
+            do_id: &do_id,
+            description,
+            origin_commit_id: &state.origin_commit_id,
+            message: "Started active do from try origin",
+            archived_try: Some(archived_current),
+        },
+    )
+}
+
 pub fn execute_do(
     repo_root: &Path,
     workspace_name: &str,
@@ -276,7 +412,7 @@ pub fn execute_do(
     archived_try_id: Option<&str>,
     description: Option<&str>,
 ) -> Result<DoCommandResult> {
-    let active_task_id = active_task_for_workspace(repo_root, workspace_name)?;
+    let active_task_id = active_task_id_for_writes(repo_root, workspace_name)?;
     ensure_task_open_for_local_execution(repo_root, &active_task_id)?;
     let workspace_root = workspace_root_for(repo_root, workspace_name)?;
     let local = inspect_local_state(repo_root, workspace_name)?;
@@ -289,84 +425,14 @@ pub fn execute_do(
                 }
                 .into());
             }
-            if let Some(archived_try_id) = archived_try_id {
-                let latest_task = load_task(repo_root, &active_task_id)?;
-                let archived = load_archived_try(repo_root, &active_task_id, archived_try_id)?;
-                if archived.task_id != active_task_id {
-                    return Err(TaskStateError::ArchivedTryWrongTask {
-                        try_id: archived.id,
-                        task_id: archived.task_id,
-                        active_task_id,
-                    }
-                    .into());
-                }
-                ensure_execution_authorization(
-                    repo_root,
-                    workspace_name,
-                    &workspace_root,
-                    &active_task_id,
-                    &archived.description,
-                    LocalMode::Do,
-                )?;
-                promote_archived_try(repo_root, workspace_name, &archived)?;
-                write_task_file(&latest_task)?;
-                let do_id = next_do_id(repo_root, &active_task_id)?;
-                let local_status = start_do_state(
-                    repo_root,
-                    workspace_name,
-                    &active_task_id,
-                    &do_id,
-                    &archived.description,
-                    &archived.origin_commit_id,
-                )?;
-                clear_redoable_undone_do(repo_root, &active_task_id)?;
-                let execution_header = build_local_execution_header(
-                    repo_root,
-                    &active_task_id,
-                    LocalMode::Do,
-                    &archived.description,
-                )?;
-                return Ok(DoCommandResult {
-                    message: "Promoted archived try into active do".to_string(),
-                    archived_try: None,
-                    execution_header,
-                    local_status,
-                });
-            }
-
-            let description = description.unwrap_or_default();
-            ensure_execution_authorization(
+            execute_do_from_idle(
                 repo_root,
                 workspace_name,
+                &active_task_id,
                 &workspace_root,
-                &active_task_id,
+                archived_try_id,
                 description,
-                LocalMode::Do,
-            )?;
-            jj_describe_change(&workspace_root, description)?;
-            let do_id = next_do_id(repo_root, &active_task_id)?;
-            let origin_commit_id = current_jj_commit_id_in(&workspace_root)?;
-            let local_status = start_do_state(
-                repo_root,
-                workspace_name,
-                &active_task_id,
-                &do_id,
-                description,
-                &origin_commit_id,
-            )?;
-            clear_redoable_undone_do(repo_root, &active_task_id)?;
-            let execution_header = build_local_execution_header(
-                repo_root,
-                &active_task_id,
-                LocalMode::Do,
-                description,
-            )?;
-            Ok(DoCommandResult {
-                message: "Started active do".to_string(),
-                archived_try: None,
-                execution_header,
-                local_status,
-            })
+            )
         }
         Some(state) if state.mode == LocalMode::Do => Err(TaskStateError::ActiveLocalDo {
             workspace: workspace_name.to_string(),
@@ -374,102 +440,41 @@ pub fn execute_do(
         .into()),
         Some(state) => {
             if use_current_try {
-                let do_id = next_do_id(repo_root, &active_task_id)?;
-                let local_status = start_do_state(
+                return promote_current_try_into_do(
                     repo_root,
                     workspace_name,
                     &active_task_id,
-                    &do_id,
-                    &state.description,
-                    &state.origin_commit_id,
-                )?;
-                clear_redoable_undone_do(repo_root, &active_task_id)?;
-                let execution_header = build_local_execution_header(
-                    repo_root,
-                    &active_task_id,
-                    LocalMode::Do,
-                    &state.description,
-                )?;
-                return Ok(DoCommandResult {
-                    message: "Promoted current try into active do".to_string(),
-                    archived_try: None,
-                    execution_header,
-                    local_status,
-                });
+                    &state,
+                );
             }
 
             let archived_current = capture_active_try(repo_root, &state)?;
             if let Some(archived_try_id) = archived_try_id {
-                let latest_task = load_task(repo_root, &active_task_id)?;
-                let archived = load_archived_try(repo_root, &active_task_id, archived_try_id)?;
-                if archived.task_id != active_task_id {
-                    return Err(TaskStateError::ArchivedTryWrongTask {
-                        try_id: archived.id,
-                        task_id: archived.task_id,
-                        active_task_id,
-                    }
-                    .into());
-                }
-                promote_archived_try(repo_root, workspace_name, &archived)?;
-                write_task_file(&latest_task)?;
-                let do_id = next_do_id(repo_root, &active_task_id)?;
-                let local_status = start_do_state(
+                return promote_archived_try_over_current_try(
                     repo_root,
                     workspace_name,
                     &active_task_id,
-                    &do_id,
-                    &archived.description,
-                    &archived.origin_commit_id,
-                )?;
-                clear_redoable_undone_do(repo_root, &active_task_id)?;
-                let archived_current = persist_archived_try(repo_root, &archived_current)?;
-                let execution_header = build_local_execution_header(
-                    repo_root,
-                    &active_task_id,
-                    LocalMode::Do,
-                    &archived.description,
-                )?;
-                return Ok(DoCommandResult {
-                    message: "Promoted archived try into active do".to_string(),
-                    archived_try: Some(archived_current),
-                    execution_header,
-                    local_status,
-                });
+                    archived_try_id,
+                    archived_current,
+                );
             }
 
             let description = description.unwrap_or_default();
-            let latest_task = load_task(repo_root, &active_task_id)?;
-            jj_new_change(&workspace_root, &state.origin_commit_id, Some(description))?;
-            write_task_file(&latest_task)?;
-            let do_id = next_do_id(repo_root, &active_task_id)?;
-            let local_status = start_do_state(
+            start_do_from_try_origin(
                 repo_root,
                 workspace_name,
                 &active_task_id,
-                &do_id,
+                &workspace_root,
+                &state,
                 description,
-                &state.origin_commit_id,
-            )?;
-            clear_redoable_undone_do(repo_root, &active_task_id)?;
-            let archived_current = persist_archived_try(repo_root, &archived_current)?;
-            let execution_header = build_local_execution_header(
-                repo_root,
-                &active_task_id,
-                LocalMode::Do,
-                description,
-            )?;
-            Ok(DoCommandResult {
-                message: "Started active do from try origin".to_string(),
-                archived_try: Some(archived_current),
-                execution_header,
-                local_status,
-            })
+                archived_current,
+            )
         }
     }
 }
 
 pub fn execute_redo(repo_root: &Path, workspace_name: &str) -> Result<DoCommandResult> {
-    let active_task_id = active_task_for_workspace(repo_root, workspace_name)?;
+    let active_task_id = active_task_id_for_writes(repo_root, workspace_name)?;
     ensure_task_open_for_local_execution(repo_root, &active_task_id)?;
     let workspace_root = workspace_root_for(repo_root, workspace_name)?;
     let local = inspect_local_state(repo_root, workspace_name)?;
@@ -487,17 +492,15 @@ pub fn execute_redo(repo_root: &Path, workspace_name: &str) -> Result<DoCommandR
         }
         .into());
     }
-    ensure_execution_authorization(
+    ensure_workspace_write_authorization(
         repo_root,
         workspace_name,
-        &workspace_root,
         &active_task_id,
         &redoable.description,
         LocalMode::Do,
     )?;
     jj_edit_change(&workspace_root, &redoable.change_id)?;
     jj_restore_from_revision(&workspace_root, &redoable.commit_id)?;
-    clear_redoable_undone_do(repo_root, &active_task_id)?;
     let local_status = start_do_state(
         repo_root,
         workspace_name,
@@ -506,6 +509,7 @@ pub fn execute_redo(repo_root: &Path, workspace_name: &str) -> Result<DoCommandR
         &redoable.description,
         &redoable.origin_commit_id,
     )?;
+    clear_redoable_undone_do(repo_root, &active_task_id)?;
     let execution_header = build_local_execution_header(
         repo_root,
         &active_task_id,
@@ -525,17 +529,16 @@ pub fn execute_try(
     workspace_name: &str,
     description: &str,
 ) -> Result<TryCommandResult> {
-    let active_task_id = active_task_for_workspace(repo_root, workspace_name)?;
+    let active_task_id = active_task_id_for_writes(repo_root, workspace_name)?;
     ensure_task_open_for_local_execution(repo_root, &active_task_id)?;
     let workspace_root = workspace_root_for(repo_root, workspace_name)?;
     let local = inspect_local_state(repo_root, workspace_name)?;
 
     match local.state {
         None => {
-            ensure_execution_authorization(
+            ensure_workspace_write_authorization(
                 repo_root,
                 workspace_name,
-                &workspace_root,
                 &active_task_id,
                 description,
                 LocalMode::Try,
@@ -643,6 +646,7 @@ pub fn execute_undo(repo_root: &Path, workspace_name: &str) -> Result<UndoComman
         }
         .into());
     }
+    ensure_task_open_for_local_execution(repo_root, &state.task_id)?;
 
     let authorization = inspect_execution_authorization(repo_root, workspace_name)?;
     let Some(_authorization) = authorization.authorization else {
@@ -696,6 +700,7 @@ pub fn execute_done(repo_root: &Path, workspace_name: &str) -> Result<DoneComman
         }
         .into());
     }
+    ensure_task_open_for_local_execution(repo_root, &state.task_id)?;
 
     let authorization = inspect_execution_authorization(repo_root, workspace_name)?;
     let Some(_authorization) = authorization.authorization else {

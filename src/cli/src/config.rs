@@ -2,7 +2,7 @@
 @module KIMURA.SUBSTRATE.REPO_CONFIG
 Parses repo-local kimura configuration and discovers the effective kimura repo root.
 */
-// @implements KIMURA.SUBSTRATE.REPO_CONFIG
+// @fileimplements KIMURA.SUBSTRATE.REPO_CONFIG
 use std::fs;
 use std::path::{Path, PathBuf};
 

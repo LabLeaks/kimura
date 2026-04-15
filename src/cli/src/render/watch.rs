@@ -2,54 +2,24 @@
 @module KIMURA.EDGE.RENDER.WATCH
 Renders watcher control and watcher-status outputs from runtime watch state.
 */
-// @implements KIMURA.EDGE.RENDER.WATCH
+// @fileimplements KIMURA.EDGE.RENDER.WATCH
 use crate::model::{WatchStartResult, WatchStatusResult, WatchStopResult};
 
+use super::local::execution_authorization_status_lines;
+
 pub fn render_watch_status(result: &WatchStatusResult) -> String {
-    let mut lines = vec![
-        format!("Workspace: {}", result.workspace),
-        format!(
-            "Watcher running: {}",
-            if result.running { "yes" } else { "no" }
-        ),
-        format!("State file: {}", result.state_path.display()),
-        format!("Stop file: {}", result.stop_path.display()),
-        format!(
-            "Authorization file: {}",
-            result
-                .execution_authorization_status
-                .authorization_path
-                .display()
-        ),
-        format!(
-            "Active task: {}",
-            if result
-                .execution_authorization_status
-                .active_task_id
-                .is_empty()
-            {
-                "(none)".to_string()
-            } else {
-                result.execution_authorization_status.active_task_id.clone()
-            }
-        ),
-        format!(
-            "Workspace writes authorized: {}",
-            if result.execution_authorization_status.writes_authorized {
-                "yes"
-            } else {
-                "no"
-            }
-        ),
-        format!(
-            "Authorization signature valid: {}",
-            if result.execution_authorization_status.signature_valid {
-                "yes"
-            } else {
-                "no"
-            }
-        ),
-    ];
+    let mut lines = execution_authorization_status_lines(&result.execution_authorization_status);
+    lines.splice(
+        1..1,
+        [
+            format!(
+                "Watcher running: {}",
+                if result.running { "yes" } else { "no" }
+            ),
+            format!("State file: {}", result.state_path.display()),
+            format!("Stop file: {}", result.stop_path.display()),
+        ],
+    );
 
     if result.stop_requested {
         lines.push("Stop requested: yes".to_string());
@@ -69,37 +39,6 @@ pub fn render_watch_status(result: &WatchStatusResult) -> String {
                 state.last_restore_paths.join(", ")
             ));
         }
-    }
-
-    if let Some(authorization) = &result.execution_authorization_status.authorization {
-        lines.push("Active task-workspace authorization: yes".to_string());
-        if !authorization.task_id.is_empty() {
-            lines.push(format!("Authorized task: {}", authorization.task_id));
-        }
-        if !authorization.session_id.is_empty() {
-            lines.push(format!("Session id: {}", authorization.session_id));
-        }
-        if !authorization.workspace_root.is_empty() {
-            lines.push(format!("Workspace root: {}", authorization.workspace_root));
-        }
-        lines.push(format!(
-            "Authorized mode: {}",
-            match authorization.mode {
-                crate::model::LocalMode::Do => "do",
-                crate::model::LocalMode::Try => "try",
-            }
-        ));
-        if !authorization.description.is_empty() {
-            lines.push(format!(
-                "Authorization description: {}",
-                authorization.description
-            ));
-        }
-        if !authorization.authorized_at.is_empty() {
-            lines.push(format!("Authorized at: {}", authorization.authorized_at));
-        }
-    } else {
-        lines.push("Active task-workspace authorization: no".to_string());
     }
 
     lines.join("\n")

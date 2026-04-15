@@ -2,7 +2,7 @@
 @module KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.RUNTIME_BINDINGS
 Clears and repairs per-workspace runtime bindings during cancel and recovery-sensitive lifecycle paths.
 */
-// @implements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.RUNTIME_BINDINGS
+// @fileimplements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.RUNTIME_BINDINGS
 use std::fs;
 use std::path::Path;
 
@@ -40,7 +40,7 @@ pub fn clear_task_runtime_bindings_except(
         if keep_workspace.is_some_and(|value| value == workspace_name) {
             continue;
         }
-        let state = read_workspace_state(&path);
+        let state = read_workspace_state(&path)?;
         if state.task_id != task_id {
             continue;
         }
@@ -82,7 +82,7 @@ pub fn clear_task_runtime_bindings_for_cancel(
         let Some(workspace_name) = path.file_stem().and_then(|value| value.to_str()) else {
             continue;
         };
-        let state = read_workspace_state(&path);
+        let state = read_workspace_state(&path)?;
         if state.task_id != task_id {
             continue;
         }

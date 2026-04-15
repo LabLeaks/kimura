@@ -1,6 +1,6 @@
 # kimura Source
 
-This directory holds implementation code for the plugin.
+This directory holds implementation code for `kimura` core.
 
 Current layout:
 - `cli/` for the Rust `kimura` command-line tool

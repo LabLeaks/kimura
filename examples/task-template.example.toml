@@ -8,9 +8,9 @@ planned_work = [
 
 [context]
 refs = [
-  "_project/standards/engineering-baseline.md",
-  "_project/standards/rust-cli.md",
-  "_project/standards/rust-style.md"
+  "README.md",
+  "AGENTS.md",
+  "CONTRIBUTING.md"
 ]
 guidance = [
   "Keep command handlers thin and push shape-specific logic into focused modules.",

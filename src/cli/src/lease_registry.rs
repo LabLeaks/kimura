@@ -1,8 +1,8 @@
 /**
 @module KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.LEASE_REGISTRY
-Records the one active task-workspace lease holder per repo in user-local state.
+Records shell/session convenience hints for task-workspace lease routing in user-local state.
 */
-// @implements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.LEASE_REGISTRY
+// @fileimplements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.LEASE_REGISTRY
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -92,17 +92,6 @@ pub fn clear_active_task_workspace_lease_if_matches(
         && binding.workspace_root == normalized_path_string(workspace_root)
         && binding.task_id == task_id
     {
-        fs::remove_file(&path).map_err(|source| KimuraError::Io {
-            context: format!("removing {}", path.display()),
-            source,
-        })?;
-    }
-    Ok(())
-}
-
-pub fn clear_active_task_workspace_lease(repo_root: &Path) -> Result<()> {
-    let path = active_lease_path(repo_root)?;
-    if path.exists() {
         fs::remove_file(&path).map_err(|source| KimuraError::Io {
             context: format!("removing {}", path.display()),
             source,

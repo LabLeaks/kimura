@@ -2,12 +2,11 @@
 @module KIMURA.RUNTIME.WATCH
 Reconciles observed JJ-visible changes against runtime policy rather than inventing an independent watcher-specific rule system.
 */
-// @implements KIMURA.RUNTIME.WATCH
+// @fileimplements KIMURA.RUNTIME.WATCH
 /**
 @module KIMURA.RUNTIME.WATCH.RECONCILER
 Enforces the do/try write contract by restoring unauthorized JJ-visible changes while leaving JJ-ignored byproducts outside the product boundary.
 */
-// @implements KIMURA.RUNTIME.WATCH.RECONCILER
 use std::env;
 use std::fs;
 #[cfg(unix)]
@@ -20,15 +19,13 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 
 use crate::error::{CommandError, KimuraError, Result};
-use crate::execution_auth::{
-    inspect_execution_authorization, inspect_execution_authorization_for_active_task,
-};
+use crate::execution_auth::inspect_execution_authorization;
 use crate::model::{
     KimuraConfig, WatchRuntimeState, WatchStartResult, WatchStatusResult, WatchStopResult,
 };
 use crate::vcs::{current_workspace_name, jj_changed_paths, jj_restore_paths, workspace_root_for};
 use crate::wire::WatchRuntimeStateDto;
-use crate::workspace_lifecycle::active_task_id;
+use crate::write_policy::inspect_workspace_write_policy;
 
 #[cfg(unix)]
 unsafe extern "C" {
@@ -87,20 +84,42 @@ fn load_runtime_state(path: &Path) -> Result<Option<WatchRuntimeState>> {
 }
 
 fn write_runtime_state(path: &Path, state: &WatchRuntimeState) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|source| KimuraError::Io {
-            context: format!("creating {}", parent.display()),
-            source,
-        })?;
-    }
     let dto = WatchRuntimeStateDto::from(state);
     let rendered = toml::to_string(&dto).map_err(|source| KimuraError::TomlSerialize {
         context: format!("watch state {}", path.display()),
         source,
     })?;
-    fs::write(path, rendered).map_err(|source| KimuraError::Io {
+
+    // The watch loop must survive `.kimura` deletion during runtime so it can
+    // recreate its state surface and keep restoring unauthorized writes.
+    for _ in 0..20 {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|source| KimuraError::Io {
+                context: format!("creating {}", parent.display()),
+                source,
+            })?;
+        }
+        match fs::write(path, &rendered) {
+            Ok(()) => return Ok(()),
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
+                thread::sleep(Duration::from_millis(10));
+                continue;
+            }
+            Err(source) => {
+                return Err(KimuraError::Io {
+                    context: format!("writing {}", path.display()),
+                    source,
+                });
+            }
+        }
+    }
+
+    Err(KimuraError::Io {
         context: format!("writing {}", path.display()),
-        source,
+        source: std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "watch runtime directory disappeared during write",
+        ),
     })
 }
 
@@ -261,6 +280,7 @@ pub fn stop_watch(repo_root: &Path) -> Result<WatchStopResult> {
     }
 }
 
+// @implements KIMURA.RUNTIME.WATCH.RECONCILER
 pub fn run_watch_loop(
     repo_root: &Path,
     _config: &KimuraConfig,
@@ -289,13 +309,8 @@ pub fn run_watch_loop(
             break;
         }
 
-        let active_task_id = active_task_id(repo_root, &options.workspace_name);
-        let authorization_status = inspect_execution_authorization_for_active_task(
-            repo_root,
-            &options.workspace_name,
-            &active_task_id,
-        )?;
-        if !authorization_status.writes_authorized {
+        let write_policy = inspect_workspace_write_policy(repo_root, &options.workspace_name)?;
+        if !write_policy.authorization_status.writes_authorized {
             let paths = jj_changed_paths(&workspace_root)?;
             if !paths.is_empty() {
                 jj_restore_paths(&workspace_root, &paths)?;

@@ -4,23 +4,16 @@
 @module KIMURA.TESTS.SUPPORT.TASK
 Shared integration-test helpers for task-file inspection plus controlled fixture mutation where the product surface does not yet expose a first-class setup path.
 */
-// @implements KIMURA.TESTS.SUPPORT.TASK
+// @fileimplements KIMURA.TESTS.SUPPORT.TASK
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use kimura::test_support::{read_task_toml, write_task_toml};
 use serde_json::Value as JsonValue;
-use sha2::{Digest, Sha256};
 use toml::Value;
 
 pub fn task_file(repo_root: &Path, task_id: &str) -> Value {
-    let path = repo_root
-        .join(".kimura")
-        .join("tasks")
-        .join(format!("{task_id}.toml"));
-    let raw = fs::read_to_string(&path)
-        .unwrap_or_else(|err| panic!("failed to read task file {}: {err}", path.display()));
-    raw.parse::<Value>()
-        .unwrap_or_else(|err| panic!("failed to parse task file {}: {err}", path.display()))
+    read_task_toml(repo_root, task_id)
 }
 
 pub fn string_array_at<'a>(value: &'a Value, path: &[&str]) -> Vec<&'a str> {
@@ -59,63 +52,8 @@ pub fn acceptance_contract_items(task: &Value) -> Vec<serde_json::Value> {
         .collect()
 }
 
-pub fn recompute_contract_digest(task: &mut Value) {
-    let payload = serde_json::json!({
-        "id": task.get("id").and_then(Value::as_str).unwrap_or_default(),
-        "title": task.get("title").and_then(Value::as_str).unwrap_or_default(),
-        "parent_task": task.get("parent_task").and_then(Value::as_str).unwrap_or_default(),
-        "depends_on": task
-            .get("depends_on")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|value| value.as_str().unwrap_or_default().to_string())
-            .collect::<Vec<_>>(),
-        "description": task.get("description").and_then(Value::as_str).unwrap_or_default(),
-        "planned_work": task
-            .get("planned_work")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|value| value.as_str().unwrap_or_default().to_string())
-            .collect::<Vec<_>>(),
-        "context_refs": task
-            .get("context")
-            .and_then(|value| value.get("refs"))
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|value| value.as_str().unwrap_or_default().to_string())
-            .collect::<Vec<_>>(),
-        "context_guidance": task
-            .get("context")
-            .and_then(|value| value.get("guidance"))
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|value| value.as_str().unwrap_or_default().to_string())
-            .collect::<Vec<_>>(),
-        "acceptance_contract": acceptance_contract_items(task),
-    });
-    let digest = hex::encode(Sha256::digest(
-        serde_json::to_vec(&payload).expect("failed to serialize task contract payload"),
-    ));
-    task["contract_digest"] = Value::String(digest);
-}
-
 pub fn write_task_file(repo_root: &Path, task_id: &str, task: &Value) {
-    let path = repo_root
-        .join(".kimura")
-        .join("tasks")
-        .join(format!("{task_id}.toml"));
-    let mut task = task.clone();
-    recompute_contract_digest(&mut task);
-    fs::write(&path, task.to_string())
-        .unwrap_or_else(|err| panic!("failed to write task file {}: {err}", path.display()));
+    write_task_toml(repo_root, task_id, task);
 }
 
 pub fn write_template(repo_root: &Path, name: &str, contents: &str) {

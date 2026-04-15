@@ -1,36 +1,23 @@
 # kimura Scripts
 
-This folder will hold the first `kimura` command implementations:
-- `task create`
-- `task start`
-- `task status`
-- `task check`
-- `task review`
-- `task signoff`
-- `task accept`
-- `rollup`
+This directory holds narrow owned tooling surfaces, not a catch-all smoke area.
 
-Current real files:
-- `stop_guard.py`
-- `interactive_remote_harness.py`
-- `smoke_cli.sh`
-
-The implementation target is the Rust CLI under `../src/cli/`.
-
-## Current smoke coverage
-
-Run:
-
-```bash
-./scripts/smoke_cli.sh
-```
-
-This builds the Rust CLI through `mise`, creates a fresh temp repo, and smokes:
-- `init --vcs jj`
-- `template list|create|show`
-- `task create|start|status|cancel|check|review|signoff|accept`
-- `try`
-- `do --this`
-- `done`
-- `rollup`
-- `watch add|remove|start|status|stop`
+Current real script families:
+- distribution and release tooling:
+  - `tag-release.py`
+  - `update-homebrew-formula.py`
+  - `verify-github-release-published.sh`
+  - `verify-homebrew-formula.sh`
+  - `release-assets.json`
+- release review tooling:
+  - `review-rust-release-style.py`
+  - `release_review_pipeline.py`
+  - `release_review_context.py`
+  - `release_review_planning.py`
+  - `release_review_contract.py`
+  - `release_tooling.py`
+  - `rust-release-review.schema.json`
+- quality checks:
+  - `verify-rust-clippy.sh`
+The implementation target for shipped CLI behavior is the Rust CLI under `../src/cli/`.
+Behavioral guarantees should live in `specs/` and be proved by spec-attached Rust tests or narrow verify scripts, not by an unspecced omnibus smoke script.

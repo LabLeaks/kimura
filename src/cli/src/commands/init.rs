@@ -2,7 +2,7 @@
 @module KIMURA.EDGE.COMMANDS.INIT
 Initialization command edge handler that translates CLI init flags into repo-bootstrap calls.
 */
-// @implements KIMURA.EDGE.COMMANDS.INIT
+// @fileimplements KIMURA.EDGE.COMMANDS.INIT
 use std::env;
 use std::process::ExitCode;
 
@@ -17,9 +17,6 @@ pub struct InitArgs {
     #[arg(long, value_enum, default_value_t = InitProfile::Adopter)]
     pub profile: InitProfile,
 
-    #[arg(long = "codex")]
-    pub with_codex: bool,
-
     #[arg(long = "repo-id")]
     pub repo_id: Option<String>,
 
@@ -30,7 +27,6 @@ pub struct InitArgs {
 pub fn run(args: InitArgs) -> Result<ExitCode> {
     let options = InitOptions {
         profile: args.profile,
-        with_codex: args.with_codex,
         repo_id: args.repo_id,
         vcs_mode: args.vcs_mode,
     };

@@ -2,7 +2,7 @@
 @module KIMURA.SUBSTRATE.LOCAL_RUNTIME_STATE
 Persists and inspects repo-local local-execution runtime state beneath the owned local-execution policy layer.
 */
-// @implements KIMURA.SUBSTRATE.LOCAL_RUNTIME_STATE
+// @fileimplements KIMURA.SUBSTRATE.LOCAL_RUNTIME_STATE
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -68,7 +68,7 @@ pub fn clear_local_state(path: &Path) -> Result<()> {
 pub fn inspect_local_state(repo_root: &Path, workspace_name: &str) -> Result<LocalStatusResult> {
     ensure_local_runtime_dir(repo_root)?;
     let state_path = local_state_path(repo_root, workspace_name);
-    let workspace_state = read_workspace_state(&workspace_state_path(repo_root, workspace_name));
+    let workspace_state = read_workspace_state(&workspace_state_path(repo_root, workspace_name))?;
     Ok(LocalStatusResult {
         workspace: workspace_name.to_string(),
         state_path: state_path.clone(),

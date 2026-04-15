@@ -2,7 +2,7 @@
 @module KIMURA.TESTS.ROLLUP
 Integration tests that verify rollup planning, lineage rules, provenance, and JJ-backed integration behavior.
 */
-// @implements KIMURA.TESTS.ROLLUP
+// @fileimplements KIMURA.TESTS.ROLLUP
 mod common;
 
 use std::fs;
@@ -181,7 +181,6 @@ fn rollup_folds_accepted_siblings_into_open_parent_and_archives_sources() {
     assert!(output.contains("Archived tasks:"));
     assert!(output.contains("- 2"));
     assert!(output.contains("- 3"));
-    run_ok(&repo_root, &["task", "resume", "1"]);
 
     assert_eq!(
         fs::read_to_string(parent_home.join("child2.txt")).expect("failed to read child2.txt"),
@@ -362,6 +361,75 @@ fn rollup_onto_base_forgets_and_removes_the_temporary_rollup_workspace() {
     assert!(!jj_workspace_names(&repo_root)
         .iter()
         .any(|name| name == &workspace));
+}
+
+#[test]
+fn rollup_onto_base_cleans_up_temporary_workspace_after_failure() {
+    let repo_root = unique_temp_dir("rollup-base-workspace-cleanup-failure");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+    write_file(&repo_root, "task1.txt", "base one\n");
+    establish_jj_baseline(&repo_root, &["task1.txt"]);
+    set_rollup_base(&repo_root, "this-revision-does-not-exist");
+
+    run_ok(&repo_root, &["task", "create", "--root", "task", "one"]);
+    let (task_one_home, task_one_env) = bind_task_to_managed_home(&repo_root, "1");
+    run_ok_in_with_owned_env(&task_one_home, &["do", "task", "one"], &task_one_env);
+    fs::write(task_one_home.join("task1.txt"), "rolled top task one\n")
+        .expect("failed to write task one content");
+    run_jj_ok_in(&task_one_home, &["describe", "-m", "task one"]);
+    run_ok_in_with_owned_env(&task_one_home, &["done"], &task_one_env);
+    run_ok(&repo_root, &["task", "accept", "1"]);
+
+    let output = run_err(&repo_root, &["rollup", "1"]);
+    assert!(output.contains("this-revision-does-not-exist"));
+    assert!(!jj_workspace_names(&repo_root)
+        .iter()
+        .any(|name| name.starts_with("rollup-")));
+    let managed_root = repo_root.join(".kimura-workspaces");
+    let lingering = fs::read_dir(&managed_root)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().to_string())
+                .filter(|name| name.starts_with("rollup-"))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    assert!(
+        lingering.is_empty(),
+        "expected no lingering rollup workspaces, found: {lingering:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn rollup_into_parent_relocks_a_paused_parent_when_rollup_fails() {
+    let repo_root = unique_temp_dir("rollup-parent-relocks-on-failure");
+    init_started_task(&repo_root, "1");
+    let parent_home = managed_workspace_path(&repo_root, "1");
+    write_file(&parent_home, "child2.txt", "base child2\n");
+    establish_jj_baseline_in(&parent_home, &["child2.txt"]);
+    run_ok(&repo_root, &["task", "pause", "1"]);
+
+    run_ok(
+        &repo_root,
+        &["task", "create", "--parent", "1", "child", "two"],
+    );
+    let (child_two_home, child_two_env) = bind_task_to_managed_home(&repo_root, "2");
+    run_ok_in_with_owned_env(&child_two_home, &["do", "child", "two"], &child_two_env);
+    fs::write(child_two_home.join("child2.txt"), "rolled child 2\n")
+        .expect("failed to write child two content");
+    run_jj_ok_in(&child_two_home, &["describe", "-m", "child two"]);
+    run_ok_in_with_owned_env(&child_two_home, &["done"], &child_two_env);
+    run_ok(&repo_root, &["task", "accept", "2"]);
+
+    let mut child = task_file(&repo_root, "2");
+    child["jj"]["change_id"] = Value::String("this-change-does-not-exist".to_string());
+    write_task_file(&repo_root, "2", &child);
+
+    let output = run_err(&repo_root, &["rollup", "2"]);
+    assert!(output.contains("this-change-does-not-exist"));
+    assert_eq!(workspace_mode(&parent_home), 0o000);
 }
 
 // @verifies LIFECYCLE.ROLLUP.REMOVES_ARCHIVED_SOURCE_TASK_WORKSPACES

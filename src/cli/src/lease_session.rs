@@ -2,7 +2,7 @@
 @module KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.SESSION_CREDENTIALS
 Mints, reads, and revokes task-workspace session credentials in user-local XDG state.
 */
-// @implements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.SESSION_CREDENTIALS
+// @fileimplements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.SESSION_CREDENTIALS
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -24,6 +24,13 @@ const SESSION_CREDENTIAL_ENV: &str = "KIMURA_SESSION_CREDENTIAL_PATH";
 pub(crate) struct VerifiedSessionCredential {
     pub session_id: String,
     pub delegated_from_session_id: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct CurrentSessionBinding {
+    pub workspace: String,
+    pub workspace_root: PathBuf,
+    pub task_id: String,
 }
 
 #[derive(Debug, Clone)]
@@ -283,6 +290,37 @@ fn read_session_credential(path: &Path) -> Result<SessionCredential> {
         }
     })?;
     Ok(dto.into())
+}
+
+pub(crate) fn current_session_binding_from_env(repo_root: &Path) -> Option<CurrentSessionBinding> {
+    let path = std::env::var_os(SESSION_CREDENTIAL_ENV)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)?;
+    let credential = read_session_credential(&path).ok()?;
+    let secret = session_master_secret().ok()?;
+    let expected_signature = sign_session_credential(&secret, &credential).ok()?;
+    if credential.version != 1
+        || credential.signature != expected_signature
+        || credential.repo_root != normalized_path_string(repo_root)
+    {
+        return None;
+    }
+    let workspace_root = PathBuf::from(&credential.workspace_root);
+    let current_session_id = read_active_session_id(
+        repo_root,
+        &credential.workspace,
+        &workspace_root,
+        &credential.task_id,
+    )
+    .ok()??;
+    if current_session_id != credential.session_id {
+        return None;
+    }
+    Some(CurrentSessionBinding {
+        workspace: credential.workspace,
+        workspace_root,
+        task_id: credential.task_id,
+    })
 }
 
 pub(crate) fn current_session_credential_path(

@@ -2,7 +2,7 @@
 @module KIMURA.SUBSTRATE.TASK_WORKSPACES
 Provides managed task-workspace home creation, reuse, forgetting, and cleanup helpers.
 */
-// @implements KIMURA.SUBSTRATE.TASK_WORKSPACES
+// @fileimplements KIMURA.SUBSTRATE.TASK_WORKSPACES
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -118,17 +118,18 @@ fn ensure_task_workspace_home_internal(
     } else {
         task.jj.workspace.clone()
     };
-    let workspace_path = managed_workspace_path(repo_root, &task.id);
+    let workspace_path = managed_workspace_path_for_name(repo_root, &workspace_name);
     if !workspaces
         .iter()
         .any(|workspace| workspace.name == workspace_name)
     {
         ensure_managed_workspace_ignore_entry(repo_root)?;
         let (source_cwd, reapply_friction) = workspace_add_origin_for_task(repo_root, task)?;
-        jj_workspace_add_from(&source_cwd, &workspace_path, &workspace_name)?;
+        let add_result = jj_workspace_add_from(&source_cwd, &workspace_path, &workspace_name);
         if reapply_friction {
             apply_workspace_permission_friction(repo_root, &source_cwd)?;
         }
+        add_result?;
     }
     Ok((workspace_name, workspace_path))
 }
@@ -149,7 +150,7 @@ fn workspace_add_origin_for_task(repo_root: &Path, task: &TaskFile) -> Result<(P
     let (parent_workspace_name, parent_workspace_root) =
         ensure_managed_task_workspace_home(repo_root, &parent)?;
     let parent_state =
-        read_workspace_state(&workspace_state_path(repo_root, &parent_workspace_name));
+        read_workspace_state(&workspace_state_path(repo_root, &parent_workspace_name))?;
     if parent_state.paused {
         clear_workspace_permission_friction(repo_root, &parent_workspace_root)?;
     }

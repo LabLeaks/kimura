@@ -2,21 +2,21 @@
 @module KIMURA.EDGE.COMMANDS.SHELL
 Shell command edge handlers that expose shell-integration initialization to the user-facing CLI.
 */
-// @implements KIMURA.EDGE.COMMANDS.SHELL
+// @fileimplements KIMURA.EDGE.COMMANDS.SHELL
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
-use clap::{Args, Subcommand, ValueEnum};
+use clap::{Args, Subcommand};
 
 use crate::error::{KimuraError, Result};
-use crate::shell::{current_executable_path, render_shell_init};
+use crate::shell::{current_executable_path, normalize_supported_shell_name, render_shell_init};
 
 #[derive(Debug, Subcommand)]
 pub enum ShellCommand {
     Init(ShellInitArgs),
 }
 
-#[derive(Debug, Clone, ValueEnum)]
+#[derive(Debug, Clone, Copy)]
 pub enum SupportedShell {
     Bash,
     Zsh,
@@ -31,9 +31,17 @@ impl SupportedShell {
     }
 }
 
+fn parse_supported_shell(raw: &str) -> std::result::Result<SupportedShell, String> {
+    match normalize_supported_shell_name(raw) {
+        Some("bash") => Ok(SupportedShell::Bash),
+        Some("zsh") => Ok(SupportedShell::Zsh),
+        _ => Err(format!("unsupported shell: {raw}")),
+    }
+}
+
 #[derive(Debug, Args)]
 pub struct ShellInitArgs {
-    #[arg(value_enum)]
+    #[arg(value_parser = parse_supported_shell)]
     pub shell: SupportedShell,
 }
 

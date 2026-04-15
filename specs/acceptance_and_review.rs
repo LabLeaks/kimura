@@ -5,8 +5,14 @@ Task-accept behavior.
 @spec LIFECYCLE.TASK_ACCEPT.NO_CONTRACT_ACCEPTS_WITH_NOTE
 Accepting a task with no acceptance contract succeeds and records the provided note.
 
+@spec LIFECYCLE.TASK_ACCEPT.REJECTS_ACCEPT_WHILE_LOCAL_EXECUTION_ACTIVE
+Accepting a task is blocked while that task has active local do or try execution open in its task workspace.
+
 @spec LIFECYCLE.TASK_ACCEPT.ACCEPTED_TASKS_REJECT_NEW_LOCAL_EXECUTION
 Accepted tasks reject new do and try execution.
+
+@spec LIFECYCLE.TASK_ACCEPT.ACCEPTED_TASKS_REJECT_STALE_LOCAL_EXECUTION_CONTINUATION
+Accepted tasks reject stale done or undo continuation from a local execution session that predates acceptance.
 
 @spec LIFECYCLE.TASK_ACCEPT.DESCENDANTS_MUST_ROLL_UP_BEFORE_PARENT_ACCEPTS
 Accepting a task is blocked until accepted descendants are rolled up into the parent chain.
@@ -16,6 +22,9 @@ Accepting a task with an acceptance contract requires a prior task check for the
 
 @spec LIFECYCLE.TASK_ACCEPT.REJECTS_STALE_TASK_CHECK_AFTER_TASK_STATE_CHANGE
 Accepting a task rejects a previously checked state when the task state changes afterward.
+
+@spec LIFECYCLE.TASK_ACCEPT.FAILED_ACCEPT_DOES_NOT_MUTATE_CLOSEOUT_NOTE
+A failed accept attempt does not overwrite an existing closeout note.
 
 @spec LIFECYCLE.TASK_ACCEPT.REQUIRES_PRIVILEGED_APPROVAL_FOR_REVIEW_ITEMS
 Accepting a task stays pending until each required review item has a valid privileged approval for the current checked state.
@@ -32,6 +41,9 @@ Task-check behavior.
 @spec LIFECYCLE.TASK_CHECK.RUNS_WITHOUT_ACCEPTING
 Running task check evaluates the declared checks without accepting the task.
 
+@spec LIFECYCLE.TASK_CHECK.RENDERS_FAILED_CHECK_REASONS
+Running task check renders the failed check ids together with their failure reasons instead of collapsing all failures to anonymous failed status.
+
 @spec LIFECYCLE.TASK_CHECK.RENDERS_CHECK_PACKETS_FOR_REVIEW_ITEMS
 Running task check renders check packets for required review items.
 
@@ -43,6 +55,29 @@ Running task check from a privileged approval path attests required review items
 
 @spec LIFECYCLE.TASK_CHECK.ORDINARY_PATH_LEAVES_PRIVILEGED_APPROVAL_PENDING
 Running task check without privileged approval access leaves review items pending instead of attesting them.
+*/
+
+/**
+@group LIFECYCLE.TASK_SPEC_LINKAGE
+Task/spec linkage behavior.
+*/
+
+/**
+@spec LIFECYCLE.TASK_SPEC_LINKAGE.TASKS_CAN_REFERENCE_SPECIAL_SPEC_IDS
+@planned
+Tasks can declare one or more `special` spec ids as explicit contract references.
+*/
+
+/**
+@spec LIFECYCLE.TASK_SPEC_LINKAGE.TASK_CHECK_SURFACES_REFERENCED_SPEC_IDS
+@planned
+Running `task check` surfaces the task's referenced `special` spec ids alongside the check and review workflow for that task.
+*/
+
+/**
+@spec LIFECYCLE.TASK_SPEC_LINKAGE.TASK_ACCEPT_CLOSES_AGAINST_REFERENCED_SPEC_SCOPE
+@planned
+Accepting a task with referenced `special` spec ids closes against the checked state for that referenced contract scope instead of ignoring the linkage at acceptance time.
 */
 
 /**

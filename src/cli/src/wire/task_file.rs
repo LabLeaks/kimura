@@ -2,7 +2,7 @@
 @module KIMURA.SUBSTRATE.WIRE.TASK_FILE
 Defines the on-disk DTO boundary for durable task files and execution history fields.
 */
-// @implements KIMURA.SUBSTRATE.WIRE.TASK_FILE
+// @fileimplements KIMURA.SUBSTRATE.WIRE.TASK_FILE
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};

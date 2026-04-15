@@ -2,7 +2,7 @@
 @module KIMURA.DOMAIN.TASK_GRAPH
 Answers lineage and dependency questions without owning workflow mutation, keeping graph queries separate from task lifecycle actions.
 */
-// @implements KIMURA.DOMAIN.TASK_GRAPH
+// @fileimplements KIMURA.DOMAIN.TASK_GRAPH
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
@@ -116,18 +116,31 @@ pub(crate) fn load_descendant_tasks(repo_root: &Path, task_id: &str) -> Result<V
     fn collect(
         parent_id: &str,
         children_by_parent: &HashMap<String, Vec<TaskFile>>,
+        visiting: &mut BTreeSet<String>,
         output: &mut Vec<TaskFile>,
-    ) {
+    ) -> Result<()> {
+        if !visiting.insert(parent_id.to_string()) {
+            return Err(KimuraError::ConfigShape(format!(
+                "cycle detected in live task descendants at {parent_id}"
+            )));
+        }
         if let Some(children) = children_by_parent.get(parent_id) {
             for child in children {
                 output.push(child.clone());
-                collect(&child.id, children_by_parent, output);
+                collect(&child.id, children_by_parent, visiting, output)?;
             }
         }
+        visiting.remove(parent_id);
+        Ok(())
     }
 
     let mut descendants = Vec::new();
-    collect(task_id, &children_by_parent, &mut descendants);
+    collect(
+        task_id,
+        &children_by_parent,
+        &mut BTreeSet::new(),
+        &mut descendants,
+    )?;
     Ok(descendants)
 }
 
@@ -155,18 +168,31 @@ pub(crate) fn load_rolled_up_descendant_tasks(
     fn collect(
         parent_id: &str,
         children_by_parent: &HashMap<String, Vec<TaskFile>>,
+        visiting: &mut BTreeSet<String>,
         output: &mut Vec<TaskFile>,
-    ) {
+    ) -> Result<()> {
+        if !visiting.insert(parent_id.to_string()) {
+            return Err(KimuraError::ConfigShape(format!(
+                "cycle detected in rolled-up task descendants at {parent_id}"
+            )));
+        }
         if let Some(children) = children_by_parent.get(parent_id) {
             for child in children {
                 output.push(child.clone());
-                collect(&child.id, children_by_parent, output);
+                collect(&child.id, children_by_parent, visiting, output)?;
             }
         }
+        visiting.remove(parent_id);
+        Ok(())
     }
 
     let mut descendants = Vec::new();
-    collect(task_id, &children_by_parent, &mut descendants);
+    collect(
+        task_id,
+        &children_by_parent,
+        &mut BTreeSet::new(),
+        &mut descendants,
+    )?;
     Ok(descendants)
 }
 
@@ -188,8 +214,10 @@ fn live_descendant_task_ids(tasks_dir: &Path, task_id: &str) -> Result<Vec<Strin
     let mut stack = children_by_parent.remove(task_id).unwrap_or_default();
     let mut descendants = BTreeSet::new();
     while let Some(child_id) = stack.pop() {
-        if task_by_id.contains_key(&child_id) {
-            descendants.insert(child_id.clone());
+        if !descendants.insert(child_id.clone()) {
+            return Err(KimuraError::ConfigShape(format!(
+                "cycle detected in live task descendants at {child_id}"
+            )));
         }
         if let Some(children) = children_by_parent.remove(&child_id) {
             stack.extend(children);
@@ -220,18 +248,31 @@ pub(crate) fn descendant_task_ids_postorder(
     fn walk(
         parent_id: &str,
         children_by_parent: &HashMap<String, Vec<String>>,
+        visiting: &mut BTreeSet<String>,
         ordered: &mut Vec<String>,
-    ) {
+    ) -> Result<()> {
+        if !visiting.insert(parent_id.to_string()) {
+            return Err(KimuraError::ConfigShape(format!(
+                "cycle detected in task descendant order at {parent_id}"
+            )));
+        }
         if let Some(children) = children_by_parent.get(parent_id) {
             for child_id in children {
-                walk(child_id, children_by_parent, ordered);
+                walk(child_id, children_by_parent, visiting, ordered)?;
                 ordered.push(child_id.clone());
             }
         }
+        visiting.remove(parent_id);
+        Ok(())
     }
 
     let mut ordered = Vec::new();
-    walk(task_id, &children_by_parent, &mut ordered);
+    walk(
+        task_id,
+        &children_by_parent,
+        &mut BTreeSet::new(),
+        &mut ordered,
+    )?;
     Ok(ordered)
 }
 

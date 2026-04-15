@@ -1,13 +1,11 @@
 /**
-@module KIMURA.EDGE
+@area KIMURA.EDGE
 Keeps parsing and user-facing dispatch thin so workflow policy stays out of clap handlers and other edge plumbing.
 */
-// @implements KIMURA.EDGE
 /**
 @module KIMURA.EDGE.CLI
 Owns the concrete CLI surface and routes user intent into edge command handlers without embedding workflow rules.
 */
-// @implements KIMURA.EDGE.CLI
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -66,6 +64,7 @@ fn execute(result: Result<ExitCode>) -> ExitCode {
     }
 }
 
+// @implements KIMURA.EDGE.CLI
 pub fn run_from_env() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,

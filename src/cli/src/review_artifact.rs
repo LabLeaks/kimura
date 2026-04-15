@@ -2,7 +2,7 @@
 @module KIMURA.RUNTIME.ACCEPTANCE.REVIEW_ARTIFACTS
 Builds, signs, persists, and verifies privileged approval artifacts for task check and accept.
 */
-// @implements KIMURA.RUNTIME.ACCEPTANCE.REVIEW_ARTIFACTS
+// @fileimplements KIMURA.RUNTIME.ACCEPTANCE.REVIEW_ARTIFACTS
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 
 use crate::error::{KimuraError, Result};
 use crate::model::{AcceptanceItem, KimuraConfig, ReviewPacket, ReviewVerdict, TaskFile};
+use crate::state::kimura_state_root;
 use crate::vcs::{current_git_commit, current_jj_change_id};
 
 type HmacSha256 = Hmac<Sha256>;
@@ -171,6 +172,20 @@ struct ReviewContractItem<'a> {
     reviewer_profile: &'a str,
 }
 
+#[derive(Debug, Clone)]
+struct ReviewArtifactExpectation {
+    task_id: String,
+    review_id: String,
+    reviewer_profile: String,
+    contract_digest: String,
+    current_change_id: String,
+}
+
+#[derive(Debug, Clone)]
+struct ReviewSigningAuthority {
+    secret: Vec<u8>,
+}
+
 fn artifact_path(
     repo_root: &Path,
     config: &KimuraConfig,
@@ -217,32 +232,31 @@ fn fail_artifact_path(
         .join(format!("{created_at}.json"))
 }
 
-fn kimura_state_root() -> Result<PathBuf> {
-    if let Some(path) = std::env::var_os("XDG_STATE_HOME") {
-        let path = PathBuf::from(path);
-        if !path.as_os_str().is_empty() {
-            return Ok(path.join("kimura"));
-        }
-    }
-
-    let home = std::env::var_os("HOME")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| {
-            KimuraError::ConfigShape("unable to resolve HOME or XDG_STATE_HOME".to_string())
-        })?;
-    Ok(home.join(".local").join("state").join("kimura"))
-}
-
 fn signing_secret_path() -> Result<PathBuf> {
     Ok(kimura_state_root()?.join("signoff-secret"))
 }
 
+impl ReviewSigningAuthority {
+    fn load() -> Result<Self> {
+        let secret_path = signing_secret_path()?;
+        let secret = fs::read(&secret_path).map_err(|source| KimuraError::Io {
+            context: format!("reading {}", secret_path.display()),
+            source,
+        })?;
+        Ok(Self { secret })
+    }
+
+    fn available() -> bool {
+        Self::load().is_ok()
+    }
+
+    fn sign(&self, artifact: &ReviewArtifact) -> Result<String> {
+        sign_artifact(&self.secret, artifact)
+    }
+}
+
 pub fn signing_secret_available() -> bool {
-    let Ok(path) = signing_secret_path() else {
-        return false;
-    };
-    fs::read(&path).is_ok()
+    ReviewSigningAuthority::available()
 }
 
 fn created_at_slug(created_at: &str) -> String {
@@ -319,6 +333,117 @@ fn artifact_target(task: &TaskFile) -> Result<ReviewArtifactTarget> {
     })
 }
 
+fn current_task_change_id(task: &TaskFile) -> Result<String> {
+    if task.jj.change_id.is_empty() {
+        current_jj_change_id()
+    } else {
+        Ok(task.jj.change_id.clone())
+    }
+}
+
+fn resolve_reviewer_profile(
+    config: &KimuraConfig,
+    review: &AcceptanceItem,
+    reviewer_profile_override: Option<&str>,
+) -> String {
+    reviewer_profile_override
+        .filter(|value| !value.trim().is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            if review.reviewer_profile.is_empty() {
+                None
+            } else {
+                Some(review.reviewer_profile.clone())
+            }
+        })
+        .unwrap_or_else(|| config.default_reviewer_profile.clone())
+}
+
+fn review_artifact_expectation(
+    task: &TaskFile,
+    review: &AcceptanceItem,
+    reviewer_profile: &str,
+) -> Result<ReviewArtifactExpectation> {
+    Ok(ReviewArtifactExpectation {
+        task_id: task.id.clone(),
+        review_id: review.id.clone(),
+        reviewer_profile: reviewer_profile.to_string(),
+        contract_digest: review_contract_digest(task, review)?,
+        current_change_id: current_task_change_id(task)?,
+    })
+}
+
+fn build_unsigned_review_artifact(
+    task: &TaskFile,
+    review: &AcceptanceItem,
+    reviewer_profile: &str,
+    verdict: ReviewVerdict,
+    summary: &str,
+) -> Result<ReviewArtifact> {
+    Ok(ReviewArtifact {
+        version: 1,
+        task_id: task.id.clone(),
+        review_id: review.id.clone(),
+        reviewer_profile: reviewer_profile.to_string(),
+        contract_digest: review_contract_digest(task, review)?,
+        target: artifact_target(task)?,
+        reviewed_refs: task.context.refs.clone(),
+        verdict,
+        summary: summary.to_string(),
+        created_at: Utc::now().to_rfc3339(),
+        signature: ReviewArtifactSignature {
+            algorithm: ReviewSignatureAlgorithm::HmacSha256,
+            value: String::new(),
+        },
+    })
+}
+
+fn artifact_is_complete(artifact: &ReviewArtifact) -> bool {
+    artifact.version == 1
+        && !artifact.target.jj_change_id.is_empty()
+        && !artifact.reviewed_refs.is_empty()
+        && !artifact.summary.is_empty()
+        && !artifact.created_at.is_empty()
+        && !artifact.contract_digest.is_empty()
+}
+
+fn artifact_matches_expectation(
+    artifact: &ReviewArtifact,
+    expectation: &ReviewArtifactExpectation,
+    authority: &ReviewSigningAuthority,
+) -> Result<bool> {
+    let signatures_match = artifact.signature.algorithm == ReviewSignatureAlgorithm::HmacSha256
+        && artifact.signature.value == authority.sign(artifact)?;
+    Ok(artifact_is_complete(artifact)
+        && artifact.task_id == expectation.task_id
+        && artifact.review_id == expectation.review_id
+        && artifact.reviewer_profile == expectation.reviewer_profile
+        && artifact.contract_digest == expectation.contract_digest
+        && artifact.target.jj_change_id == expectation.current_change_id
+        && artifact.verdict == ReviewVerdict::Pass
+        && signatures_match)
+}
+
+fn write_review_artifact(path: &Path, artifact: &ReviewArtifact) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|source| KimuraError::Io {
+            context: format!("creating {}", parent.display()),
+            source,
+        })?;
+    }
+    let dto = ReviewArtifactDto::from(artifact);
+    let rendered =
+        serde_json::to_string_pretty(&dto).map_err(|source| KimuraError::JsonSerialize {
+            context: format!("review artifact {}", path.display()),
+            source,
+        })?;
+    fs::write(path, rendered).map_err(|source| KimuraError::Io {
+        context: format!("writing {}", path.display()),
+        source,
+    })?;
+    Ok(())
+}
+
 pub fn read_review_artifact(path: &Path) -> Result<ReviewArtifact> {
     let raw = fs::read_to_string(path).map_err(|source| KimuraError::Io {
         context: format!("reading {}", path.display()),
@@ -368,33 +493,9 @@ pub fn verify_review_signoff(
     if !review.is_review() {
         return Ok(false);
     }
-    let contract_digest = review_contract_digest(task, review)?;
-    let secret_path = signing_secret_path()?;
-    let secret = fs::read(&secret_path).map_err(|source| KimuraError::Io {
-        context: format!("reading {}", secret_path.display()),
-        source,
-    })?;
-    let expected_signature = sign_artifact(&secret, &artifact)?;
-    let signatures_match = artifact.signature.algorithm == ReviewSignatureAlgorithm::HmacSha256
-        && artifact.signature.value == expected_signature;
-    let current_change_id = if task.jj.change_id.is_empty() {
-        current_jj_change_id()?
-    } else {
-        task.jj.change_id.clone()
-    };
-    Ok(artifact.version == 1
-        && !artifact.target.jj_change_id.is_empty()
-        && !artifact.reviewed_refs.is_empty()
-        && !artifact.summary.is_empty()
-        && !artifact.created_at.is_empty()
-        && !artifact.contract_digest.is_empty()
-        && artifact.task_id == task.id
-        && artifact.review_id == review_id
-        && artifact.reviewer_profile == reviewer_profile
-        && artifact.contract_digest == contract_digest
-        && artifact.target.jj_change_id == current_change_id
-        && artifact.verdict == ReviewVerdict::Pass
-        && signatures_match)
+    let expectation = review_artifact_expectation(task, review, reviewer_profile)?;
+    let authority = ReviewSigningAuthority::load()?;
+    artifact_matches_expectation(&artifact, &expectation, &authority)
 }
 
 pub fn create_signoff_artifact(
@@ -406,42 +507,11 @@ pub fn create_signoff_artifact(
     summary: &str,
     reviewer_profile_override: Option<&str>,
 ) -> Result<PathBuf> {
-    let reviewer_profile = reviewer_profile_override
-        .filter(|value| !value.trim().is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            if review.reviewer_profile.is_empty() {
-                None
-            } else {
-                Some(review.reviewer_profile.clone())
-            }
-        })
-        .unwrap_or_else(|| config.default_reviewer_profile.clone());
-    let target = artifact_target(task)?;
-    let contract_digest = review_contract_digest(task, review)?;
-    let created_at = Utc::now().to_rfc3339();
-    let mut artifact = ReviewArtifact {
-        version: 1,
-        task_id: task.id.clone(),
-        review_id: review.id.clone(),
-        reviewer_profile: reviewer_profile.clone(),
-        contract_digest,
-        target,
-        reviewed_refs: task.context.refs.clone(),
-        verdict,
-        summary: summary.to_string(),
-        created_at: created_at.clone(),
-        signature: ReviewArtifactSignature {
-            algorithm: ReviewSignatureAlgorithm::HmacSha256,
-            value: String::new(),
-        },
-    };
-    let secret_path = signing_secret_path()?;
-    let secret = fs::read(&secret_path).map_err(|source| KimuraError::Io {
-        context: format!("reading {}", secret_path.display()),
-        source,
-    })?;
-    artifact.signature.value = sign_artifact(&secret, &artifact)?;
+    let reviewer_profile = resolve_reviewer_profile(config, review, reviewer_profile_override);
+    let mut artifact =
+        build_unsigned_review_artifact(task, review, &reviewer_profile, verdict, summary)?;
+    let authority = ReviewSigningAuthority::load()?;
+    artifact.signature.value = authority.sign(&artifact)?;
 
     let path = if verdict == ReviewVerdict::Pass {
         artifact_path(repo_root, config, &task.id, &review.id)
@@ -451,25 +521,10 @@ pub fn create_signoff_artifact(
             config,
             &task.id,
             &review.id,
-            &created_at_slug(&created_at),
+            &created_at_slug(&artifact.created_at),
         )
     };
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|source| KimuraError::Io {
-            context: format!("creating {}", parent.display()),
-            source,
-        })?;
-    }
-    let dto = ReviewArtifactDto::from(&artifact);
-    let rendered =
-        serde_json::to_string_pretty(&dto).map_err(|source| KimuraError::JsonSerialize {
-            context: format!("review artifact {}", path.display()),
-            source,
-        })?;
-    fs::write(&path, rendered).map_err(|source| KimuraError::Io {
-        context: format!("writing {}", path.display()),
-        source,
-    })?;
+    write_review_artifact(&path, &artifact)?;
 
     Ok(path)
 }

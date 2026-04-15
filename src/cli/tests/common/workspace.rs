@@ -4,7 +4,7 @@
 @module KIMURA.TESTS.SUPPORT.WORKSPACE
 Shared integration-test helpers for managed workspace inspection and controlled runtime fixture setup when integration scenarios cannot yet be bootstrapped purely through public CLI flows.
 */
-// @implements KIMURA.TESTS.SUPPORT.WORKSPACE
+// @fileimplements KIMURA.TESTS.SUPPORT.WORKSPACE
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -13,11 +13,12 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use kimura::test_support::read_archived_task_toml;
 use toml::Value;
 
 use crate::common::{
-    active_task_workspace_lease_path, combined_output, run_cli, run_jj, run_jj_ok, run_jj_ok_in,
-    signoff_state_home,
+    active_task_workspace_lease_path, combined_output, run_cli_as_active_workspace,
+    run_cli_with_owned_env, run_jj, run_jj_ok, run_jj_ok_in, signoff_state_home,
 };
 use serde_json::Value as JsonValue;
 
@@ -70,11 +71,7 @@ pub fn archived_task_path(repo_root: &Path, task_id: &str) -> PathBuf {
 }
 
 pub fn archived_task_file(repo_root: &Path, task_id: &str) -> Value {
-    let path = archived_task_path(repo_root, task_id);
-    let raw = fs::read_to_string(&path)
-        .unwrap_or_else(|err| panic!("failed to read archived task {}: {err}", path.display()));
-    raw.parse::<Value>()
-        .unwrap_or_else(|err| panic!("failed to parse archived task {}: {err}", path.display()))
+    read_archived_task_toml(repo_root, task_id)
 }
 
 pub fn newest_rollup_record_path(repo_root: &Path) -> PathBuf {
@@ -341,24 +338,29 @@ pub fn remove_dir_all_eventually(path: &Path, description: &str) {
 
 pub struct WatchGuard {
     repo_root: PathBuf,
+    workspace_name: String,
     child: Child,
 }
 
 impl WatchGuard {
     pub fn start(repo_root: &Path, args: &[&str]) -> Self {
         let workspace_name = active_workspace_name(repo_root);
+        Self::start_for_workspace(repo_root, &workspace_name, args)
+    }
+
+    pub fn start_for_workspace(repo_root: &Path, workspace_name: &str, args: &[&str]) -> Self {
         let mut command = Command::new(crate::common::binary_path());
         command
             .current_dir(repo_root)
             .arg("watch")
             .arg("run")
             .arg("--workspace")
-            .arg(&workspace_name)
+            .arg(workspace_name)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .env("XDG_STATE_HOME", signoff_state_home(repo_root))
-            .env("KIMURA_WORKSPACE_NAME", &workspace_name);
+            .env("KIMURA_WORKSPACE_NAME", workspace_name);
         command.args(args);
         let child = command.spawn().unwrap_or_else(|err| {
             panic!(
@@ -368,6 +370,7 @@ impl WatchGuard {
         });
         let guard = Self {
             repo_root: repo_root.to_path_buf(),
+            workspace_name: workspace_name.to_string(),
             child,
         };
         wait_until("watcher to report running", Duration::from_secs(5), || {
@@ -377,13 +380,27 @@ impl WatchGuard {
     }
 
     pub fn status(&self) -> String {
-        combined_output(&run_cli(&self.repo_root, &["watch", "status"]))
+        combined_output(&run_cli_with_owned_env(
+            &self.repo_root,
+            &["watch", "status"],
+            &[(
+                "KIMURA_WORKSPACE_NAME".to_string(),
+                self.workspace_name.clone(),
+            )],
+        ))
     }
 }
 
 impl Drop for WatchGuard {
     fn drop(&mut self) {
-        let _ = run_cli(&self.repo_root, &["watch", "stop"]);
+        let _ = run_cli_with_owned_env(
+            &self.repo_root,
+            &["watch", "stop"],
+            &[(
+                "KIMURA_WORKSPACE_NAME".to_string(),
+                self.workspace_name.clone(),
+            )],
+        );
         let deadline = Instant::now() + Duration::from_secs(2);
         while Instant::now() < deadline {
             match self.child.try_wait() {

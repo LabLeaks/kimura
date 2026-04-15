@@ -4,7 +4,7 @@
 @module KIMURA.TESTS.SUPPORT.EXEC
 Shared integration-test process harness for running kimura commands and asserting CLI outcomes.
 */
-// @implements KIMURA.TESTS.SUPPORT.EXEC
+// @fileimplements KIMURA.TESTS.SUPPORT.EXEC
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 pub fn binary_path() -> PathBuf {
-    std::env::var_os("CARGO_BIN_EXE_kimura-cli")
+    std::env::var_os("CARGO_BIN_EXE_kimura")
         .or_else(|| std::env::var_os("CARGO_BIN_EXE_kimura_cli"))
         .map(PathBuf::from)
         .expect("cargo test should provide the built CLI binary path")
@@ -100,6 +100,39 @@ pub fn run_cli_with_input(repo_root: &Path, args: &[&str], input: &[u8]) -> Outp
         .unwrap_or_else(|err| panic!("failed to collect kimura {:?} output: {err}", args))
 }
 
+pub fn run_cli_in_with_input(cwd: &Path, args: &[&str], input: &[u8]) -> Output {
+    let mut command = Command::new(binary_path());
+    command.current_dir(cwd).args(args);
+    apply_test_session_env(&mut command, cwd);
+    command.stdin(Stdio::piped());
+    command.stdout(Stdio::piped());
+    command.stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap_or_else(|err| {
+        panic!(
+            "failed to run kimura {:?} in {} with stdin: {err}",
+            args,
+            cwd.display()
+        )
+    });
+    {
+        let mut stdin = child.stdin.take().expect("stdin should be piped");
+        stdin.write_all(input).unwrap_or_else(|err| {
+            panic!(
+                "failed to write stdin for kimura {:?} in {}: {err}",
+                args,
+                cwd.display()
+            )
+        });
+    }
+    child.wait_with_output().unwrap_or_else(|err| {
+        panic!(
+            "failed to collect kimura {:?} output in {}: {err}",
+            args,
+            cwd.display()
+        )
+    })
+}
+
 pub fn run_cli_in(cwd: &Path, args: &[&str]) -> Output {
     let mut command = Command::new(binary_path());
     command.current_dir(cwd).args(args);
@@ -136,6 +169,33 @@ pub fn run_ok(repo_root: &Path, args: &[&str]) -> String {
             "command failed: kimura {:?}\n{}",
             args,
             combined_output(&output)
+        );
+    }
+    combined_output(&output)
+}
+
+pub fn run_cli_as_active_workspace(repo_root: &Path, args: &[&str]) -> Output {
+    run_cli_with_owned_env(repo_root, args, &active_workspace_command_env(repo_root))
+}
+
+pub fn run_ok_as_active_workspace(repo_root: &Path, args: &[&str]) -> String {
+    let output = run_cli_as_active_workspace(repo_root, args);
+    if !output.status.success() {
+        panic!(
+            "command failed: kimura {:?} with active workspace env\n{}",
+            args,
+            combined_output(&output)
+        );
+    }
+    combined_output(&output)
+}
+
+pub fn run_err_as_active_workspace(repo_root: &Path, args: &[&str]) -> String {
+    let output = run_cli_as_active_workspace(repo_root, args);
+    if output.status.success() {
+        panic!(
+            "command unexpectedly succeeded: kimura {:?} with active workspace env",
+            args
         );
     }
     combined_output(&output)
@@ -178,6 +238,19 @@ pub fn run_ok_in(cwd: &Path, args: &[&str]) -> String {
     combined_output(&output)
 }
 
+pub fn run_ok_in_active_workspace(repo_root: &Path, args: &[&str]) -> String {
+    let output = run_cli_in(&active_workspace_root(repo_root), args);
+    if !output.status.success() {
+        panic!(
+            "command failed: kimura {:?} in active workspace for {}\n{}",
+            args,
+            repo_root.display(),
+            combined_output(&output)
+        );
+    }
+    combined_output(&output)
+}
+
 pub fn run_ok_in_with_owned_env(cwd: &Path, args: &[&str], envs: &[(String, String)]) -> String {
     let output = run_cli_in_with_owned_env(cwd, args, envs);
     if !output.status.success() {
@@ -186,6 +259,31 @@ pub fn run_ok_in_with_owned_env(cwd: &Path, args: &[&str], envs: &[(String, Stri
             args,
             cwd.display(),
             combined_output(&output)
+        );
+    }
+    combined_output(&output)
+}
+
+pub fn run_err_in_active_workspace(repo_root: &Path, args: &[&str]) -> String {
+    let cwd = active_workspace_root(repo_root);
+    let output = run_cli_in(&cwd, args);
+    if output.status.success() {
+        panic!(
+            "command unexpectedly succeeded: kimura {:?} in active workspace for {}",
+            args,
+            repo_root.display()
+        );
+    }
+    combined_output(&output)
+}
+
+pub fn run_err_in_with_owned_env(cwd: &Path, args: &[&str], envs: &[(String, String)]) -> String {
+    let output = run_cli_in_with_owned_env(cwd, args, envs);
+    if output.status.success() {
+        panic!(
+            "command unexpectedly succeeded: kimura {:?} in {} with env",
+            args,
+            cwd.display()
         );
     }
     combined_output(&output)
@@ -215,6 +313,18 @@ pub fn run_err_with_input(repo_root: &Path, args: &[&str], input: &[u8]) -> Stri
     let output = run_cli_with_input(repo_root, args, input);
     if output.status.success() {
         panic!("command unexpectedly succeeded: kimura {:?}", args);
+    }
+    combined_output(&output)
+}
+
+pub fn run_err_in_with_input(cwd: &Path, args: &[&str], input: &[u8]) -> String {
+    let output = run_cli_in_with_input(cwd, args, input);
+    if output.status.success() {
+        panic!(
+            "command unexpectedly succeeded: kimura {:?} in {}",
+            args,
+            cwd.display()
+        );
     }
     combined_output(&output)
 }
@@ -257,7 +367,7 @@ pub fn run_bash_ok_in(cwd: &Path, script: &str) -> String {
 
 pub fn run_kimura_shell_session(repo_root: &Path, commands: &[&str]) -> Output {
     let binary = binary_path();
-    let mut script = format!("eval \"$({} shell init bash)\"\n", binary.display());
+    let mut script = format!("set -e\neval \"$({} shell init bash)\"\n", binary.display());
     for command in commands {
         script.push_str(command);
         script.push('\n');
@@ -436,12 +546,6 @@ pub fn session_credential_for_workspace(cwd: &Path) -> Option<PathBuf> {
     let sessions_dir = session_credentials_dir(&repo_root);
     let mut best: Option<(String, PathBuf)> = None;
     let cwd_string = normalized_path_string(cwd);
-    let workspace_name = cwd
-        .file_name()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_string();
-
     let entries = fs::read_dir(&sessions_dir).ok()?;
     for entry in entries.flatten() {
         let path = entry.path();
@@ -459,12 +563,7 @@ pub fn session_credential_for_workspace(cwd: &Path) -> Option<PathBuf> {
         };
         let matches_workspace_root =
             normalized_path_string(Path::new(workspace_root)) == cwd_string;
-        let matches_workspace_name = value
-            .get("workspace")
-            .and_then(JsonValue::as_str)
-            .map(|value| value == workspace_name)
-            .unwrap_or(false);
-        if !matches_workspace_root && !matches_workspace_name {
+        if !matches_workspace_root {
             continue;
         }
         let issued_at = value
@@ -494,6 +593,32 @@ fn active_workspace_binding(repo_root: &Path) -> Option<(String, String)> {
     let workspace = value.get("workspace")?.as_str()?.to_string();
     let workspace_root = value.get("workspace_root")?.as_str()?.to_string();
     Some((workspace, workspace_root))
+}
+
+pub fn active_workspace_root(repo_root: &Path) -> PathBuf {
+    let (_, workspace_root) = active_workspace_binding(repo_root).unwrap_or_else(|| {
+        panic!(
+            "missing active workspace binding for {}",
+            repo_root.display()
+        )
+    });
+    PathBuf::from(workspace_root)
+}
+
+fn active_workspace_command_env(repo_root: &Path) -> Vec<(String, String)> {
+    let (workspace, _) = active_workspace_binding(repo_root).unwrap_or_else(|| {
+        panic!(
+            "missing active workspace binding for {}",
+            repo_root.display()
+        )
+    });
+    vec![
+        (
+            "XDG_STATE_HOME".to_string(),
+            signoff_state_home(repo_root).display().to_string(),
+        ),
+        ("KIMURA_WORKSPACE_NAME".to_string(), workspace),
+    ]
 }
 
 fn session_credential_for_active_workspace(repo_root: &Path) -> Option<PathBuf> {
@@ -542,20 +667,13 @@ fn session_credential_for_active_workspace(repo_root: &Path) -> Option<PathBuf> 
 pub fn apply_test_session_env(command: &mut Command, cwd: &Path) {
     let repo_root = repo_root_for_test_cwd(cwd);
     command.env("XDG_STATE_HOME", signoff_state_home(&repo_root));
-    let credential_path = session_credential_for_workspace(cwd).or_else(|| {
-        if normalized_path_string(cwd) == normalized_path_string(&repo_root) {
-            session_credential_for_active_workspace(&repo_root)
-        } else {
-            None
-        }
-    });
+    let credential_path = if normalized_path_string(cwd) == normalized_path_string(&repo_root) {
+        None
+    } else {
+        session_credential_for_workspace(cwd)
+    };
     if let Some(path) = credential_path {
         command.env("KIMURA_SESSION_CREDENTIAL_PATH", path);
-    }
-    if normalized_path_string(cwd) == normalized_path_string(&repo_root) {
-        if let Some((workspace, _)) = active_workspace_binding(&repo_root) {
-            command.env("KIMURA_WORKSPACE_NAME", workspace);
-        }
     }
 }
 

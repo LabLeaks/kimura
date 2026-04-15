@@ -2,7 +2,7 @@
 @module KIMURA.TESTS.INIT
 Integration tests that verify repository initialization together with the first task-creation, inheritance, and child workspace-seeding flows layered on top of that bootstrap.
 */
-// @implements KIMURA.TESTS.INIT
+// @fileimplements KIMURA.TESTS.INIT
 mod common;
 
 use std::fs;
@@ -94,6 +94,33 @@ fn init_adopts_existing_git_repo_into_colocated_jj() {
     );
 }
 
+// @verifies LIFECYCLE.INIT.BOOTSTRAPS_ONLY_KIMURA_REPO_SURFACES
+#[test]
+fn init_does_not_scaffold_codex_plugin_or_hook_surfaces() {
+    let repo_root = unique_temp_dir("init-kimura-only");
+
+    let output = run_ok(&repo_root, &["init", "--vcs", "jj"]);
+    assert!(output.contains("Initialized kimura repo:"));
+    assert!(repo_root.join(".kimura.toml").exists());
+    assert!(repo_root.join(".kimura").exists());
+    assert!(!repo_root.join(".codex").exists());
+    assert!(!repo_root.join(".agents").exists());
+    assert!(!repo_root.join("plugins").exists());
+    assert!(!repo_root.join("hooks.json").exists());
+}
+
+// @verifies LIFECYCLE.INIT.REJECTS_NON_FILE_BOOTSTRAP_CONFLICTS
+#[test]
+fn init_rejects_conflicting_non_file_bootstrap_paths() {
+    let repo_root = unique_temp_dir("init-non-file-conflict");
+    fs::create_dir_all(repo_root.join(".kimura").join("AGENTS.md"))
+        .expect("failed to create conflicting AGENTS directory");
+
+    let output = run_err(&repo_root, &["init", "--vcs", "jj"]);
+    assert!(output.contains("refusing to overwrite existing non-file path"));
+    assert!(output.contains(".kimura/AGENTS.md"));
+}
+
 // @verifies LIFECYCLE.TASK_CREATE.INFERS_ACTIVE_PARENT_AND_INHERITS_CONTEXT
 #[test]
 fn task_create_infers_active_parent_and_inherits_parent_context() {
@@ -111,7 +138,7 @@ fn task_create_infers_active_parent_and_inherits_parent_context() {
         vec!["inherit parent context"],
     );
 
-    let output = run_ok(&repo_root, &["task", "create", "child", "task"]);
+    let output = run_ok_in_active_workspace(&repo_root, &["task", "create", "child", "task"]);
     assert!(output.contains("Created task 2: child task"));
 
     let child = task_file(&repo_root, "2");
@@ -169,7 +196,7 @@ fn task_create_explicit_parent_overrides_active_task_and_inherits_recursively() 
     set_task_context_refs(&repo_root, "1", vec!["fixtures/task-overview.md"]);
     set_task_guidance_and_planned_work(&repo_root, "1", vec!["parent work"], vec!["root guidance"]);
 
-    run_ok(&repo_root, &["task", "create", "child"]);
+    run_ok_in_active_workspace(&repo_root, &["task", "create", "child"]);
     let mut child = task_file(&repo_root, "2");
     child["context"]["refs"] = Value::Array(vec![
         Value::String("fixtures/task-overview.md".to_string()),
@@ -296,7 +323,7 @@ fn child_task_start_seeds_the_task_home_from_the_parent_change() {
     write_file(&parent_home, "parent-only.txt", "parent baseline\n");
     establish_jj_baseline_in(&parent_home, &["parent-only.txt"]);
 
-    let output = run_ok(&repo_root, &["task", "create", "child", "task"]);
+    let output = run_ok_in_active_workspace(&repo_root, &["task", "create", "child", "task"]);
     assert!(output.contains("Created task 2: child task"));
 
     let (child_home, _) = bind_task_to_managed_home(&repo_root, "2");

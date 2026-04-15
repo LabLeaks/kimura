@@ -1,4 +1,4 @@
-// @implements KIMURA.TESTS.TASK_LIFECYCLE
+// @fileimplements KIMURA.TESTS.TASK_LIFECYCLE
 mod common;
 
 use std::fs;
@@ -137,8 +137,8 @@ fn task_fork_preserves_the_immutable_task_contract() {
             ),
         ],
     );
-    run_ok(&repo_root, &["do", "source", "history"]);
-    run_ok(&repo_root, &["done"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "source", "history"]);
+    run_ok_in_active_workspace(&repo_root, &["done"]);
 
     let source = task_file(&repo_root, "1");
     let forked_id = forked_task_id(&run_ok(&repo_root, &["task", "fork", "1"]));

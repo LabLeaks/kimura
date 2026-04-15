@@ -2,7 +2,7 @@
 @module KIMURA.TESTS.TASK_LIFECYCLE
 Integration tests that verify task cancel behavior, archival rules, and lifecycle edge conditions.
 */
-// @implements KIMURA.TESTS.TASK_LIFECYCLE
+// @fileimplements KIMURA.TESTS.TASK_LIFECYCLE
 mod common;
 
 use std::fs;
@@ -39,7 +39,7 @@ fn task_cancel_deletes_draft_tasks_without_history() {
 fn task_cancel_archives_history_bearing_tasks_and_clears_runtime_bindings() {
     let repo_root = unique_temp_dir("cancel-archive-history");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "cancelable", "work"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "cancelable", "work"]);
 
     let output = run_ok(&repo_root, &["task", "cancel", "1"]);
     assert!(output.contains("Deleted: no"));
@@ -174,7 +174,7 @@ fn task_cancel_forgets_and_removes_managed_task_workspaces() {
 fn task_cancel_no_archive_forces_delete_even_with_history() {
     let repo_root = unique_temp_dir("cancel-no-archive");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "force", "delete"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "force", "delete"]);
 
     let output = run_ok(&repo_root, &["task", "cancel", "1", "--no-archive"]);
     assert!(output.contains("Deleted: yes"));
@@ -222,17 +222,18 @@ fn task_cancel_no_archive_requires_force_for_fork_sources() {
 fn task_cancel_cascades_regular_behavior_through_descendants() {
     let repo_root = unique_temp_dir("cancel-cascade");
     init_started_task(&repo_root, "1");
-    run_ok(&repo_root, &["do", "parent", "history"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "parent", "history"]);
     write_file(&repo_root, "parent.txt", "parent\n");
-    run_ok(&repo_root, &["done"]);
+    run_ok_in_active_workspace(&repo_root, &["done"]);
 
-    run_ok(&repo_root, &["task", "create", "child"]);
+    run_ok_in_active_workspace(&repo_root, &["task", "create", "child"]);
     run_ok(&repo_root, &["task", "start", "2"]);
-    run_ok(&repo_root, &["do", "child", "history"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "child", "history"]);
     write_file(&repo_root, "child.txt", "child\n");
-    run_ok(&repo_root, &["done"]);
+    run_ok_in_active_workspace(&repo_root, &["done"]);
 
-    let grandchild_output = run_ok(&repo_root, &["task", "create", "grandchild"]);
+    let grandchild_output =
+        run_ok_in_active_workspace(&repo_root, &["task", "create", "grandchild"]);
     assert!(grandchild_output.contains("Created task 3: grandchild"));
 
     let output = run_ok(&repo_root, &["task", "cancel", "1"]);
@@ -269,12 +270,12 @@ fn task_cancel_archives_parent_when_descendant_has_history() {
     let repo_root = unique_temp_dir("cancel-parent-archives-on-descendant-history");
     init_started_task(&repo_root, "1");
 
-    let child_output = run_ok(&repo_root, &["task", "create", "child"]);
+    let child_output = run_ok_in_active_workspace(&repo_root, &["task", "create", "child"]);
     assert!(child_output.contains("Created task 2: child"));
     run_ok(&repo_root, &["task", "start", "2"]);
-    run_ok(&repo_root, &["do", "child", "history"]);
+    run_ok_in_active_workspace(&repo_root, &["do", "child", "history"]);
     write_file(&repo_root, "child.txt", "child\n");
-    run_ok(&repo_root, &["done"]);
+    run_ok_in_active_workspace(&repo_root, &["done"]);
 
     let output = run_ok(&repo_root, &["task", "cancel", "1"]);
     assert!(output.contains("Task cancel result: 1"));

@@ -2,7 +2,7 @@
 @module KIMURA.SUBSTRATE.WIRE.RUNTIME
 Defines the on-disk DTO boundary for local runtime, execution authorization, and watcher state.
 */
-// @implements KIMURA.SUBSTRATE.WIRE.RUNTIME
+// @fileimplements KIMURA.SUBSTRATE.WIRE.RUNTIME
 use serde::{Deserialize, Serialize};
 
 use crate::model::{ExecutionAuthorizationState, LocalMode, LocalRuntimeState, WatchRuntimeState};

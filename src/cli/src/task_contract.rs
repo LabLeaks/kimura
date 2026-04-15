@@ -1,13 +1,12 @@
 /**
-@module KIMURA.DOMAIN
+@area KIMURA.DOMAIN
 Owns durable task meaning and lineage where state-machine machinery would add accidental complexity instead of clarity.
 */
-// @implements KIMURA.DOMAIN
 /**
 @module KIMURA.DOMAIN.TASK_CONTRACT
 Defines immutable task intent and template-derived contract data so task meaning stays stable as runtime state evolves.
 */
-// @implements KIMURA.DOMAIN.TASK_CONTRACT
+// @fileimplements KIMURA.DOMAIN.TASK_CONTRACT
 use std::fs;
 use std::path::{Path, PathBuf};
 

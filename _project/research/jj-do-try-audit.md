@@ -266,8 +266,8 @@ still a few important substrate-boundary issues:
 
 ### Good current JJ leverage
 
-- repo bootstrap/adoption lives on native JJ/Git commands in [src/cli/src/vcs.rs](/Users/gk/work/lableaks/projects/tjj/src/cli/src/vcs.rs)
-- JJ workspace/root queries now also live behind [src/cli/src/vcs.rs](/Users/gk/work/lableaks/projects/tjj/src/cli/src/vcs.rs) instead of being split through `workspace.rs`
+- repo bootstrap/adoption lives on native JJ/Git commands in [src/cli/src/vcs.rs](/Users/gk/work/lableaks/projects/kimura/src/cli/src/vcs.rs)
+- JJ workspace/root queries now also live behind [src/cli/src/vcs.rs](/Users/gk/work/lableaks/projects/kimura/src/cli/src/vcs.rs) instead of being split through `workspace.rs`
 - task workspaces use native `jj workspace add` / `jj workspace forget`
 - rollup uses native JJ graph edits:
   - `jj new`
@@ -280,11 +280,11 @@ still a few important substrate-boundary issues:
 ### Important current gaps
 
 - `jj duplicate` handling is brittle.
-  - [src/cli/src/vcs.rs](/Users/gk/work/lableaks/projects/tjj/src/cli/src/vcs.rs) parses human command output from `jj duplicate`
+  - [src/cli/src/vcs.rs](/Users/gk/work/lableaks/projects/kimura/src/cli/src/vcs.rs) parses human command output from `jj duplicate`
   - that should move to a more stable substrate mechanism if JJ exposes one
 - live task binding still mirrors JJ state fairly aggressively.
-  - [src/cli/src/workspace_lifecycle.rs](/Users/gk/work/lableaks/projects/tjj/src/cli/src/workspace_lifecycle.rs)
-  - [src/cli/src/task_history.rs](/Users/gk/work/lableaks/projects/tjj/src/cli/src/task_history.rs)
+  - [src/cli/src/workspace_lifecycle.rs](/Users/gk/work/lableaks/projects/kimura/src/cli/src/workspace_lifecycle.rs)
+  - [src/cli/src/task_history.rs](/Users/gk/work/lableaks/projects/kimura/src/cli/src/task_history.rs)
   - this is better than before, but we should keep checking whether each mirrored JJ field is truly needed as product state
 
 ### Homegrown state that is still justified

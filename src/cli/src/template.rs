@@ -2,14 +2,13 @@
 @module KIMURA.DOMAIN.TEMPLATES
 Owns task-template creation, resolution, listing, and editor/open behavior.
 */
-// @implements KIMURA.DOMAIN.TEMPLATES
+// @fileimplements KIMURA.DOMAIN.TEMPLATES
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::error::{KimuraError, Result, TaskStateError};
 use crate::model::KimuraConfig;
-use crate::shell::{program_shell, shell_quote};
 
 const EMPTY_TEMPLATE: &str = "# kimura task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, and jj binding are set at task creation time.\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
 
@@ -132,20 +131,25 @@ pub fn open_in_editor(path: &Path) -> Result<()> {
                 .filter(|value| !value.trim().is_empty())
         })
         .ok_or(KimuraError::EditorNotConfigured)?;
-    let shell = program_shell();
-    let command = format!("{editor} {}", shell_quote(&path.display().to_string()));
-    let status = Command::new(&shell)
-        .args(["-lc", &command])
+    let mut argv = shell_words::split(&editor)
+        .map_err(|err| KimuraError::ConfigShape(format!("invalid VISUAL/EDITOR command: {err}")))?;
+    if argv.is_empty() {
+        return Err(KimuraError::EditorNotConfigured);
+    }
+    let program = argv.remove(0);
+    let status = Command::new(&program)
+        .args(argv)
+        .arg(path)
         .status()
         .map_err(|source| crate::error::CommandError::Spawn {
-            program: format!("{shell} -lc {command}"),
+            program: format!("{program} {}", path.display()),
             source,
         })?;
     if status.success() {
         Ok(())
     } else {
         Err(crate::error::CommandError::Failed {
-            program: format!("{shell} -lc {command}"),
+            program: format!("{program} {}", path.display()),
             stderr: format!(" (exit {status})"),
         }
         .into())
