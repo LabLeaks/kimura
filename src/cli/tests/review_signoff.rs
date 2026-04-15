@@ -109,8 +109,14 @@ fn task_check_from_privileged_path_attests_review_items() {
         task["acceptance"][0]["status"].as_str().unwrap_or_default(),
         "passed"
     );
-    assert!(!task["check"]["digest"].as_str().unwrap_or_default().is_empty());
-    assert!(!task["check"]["checked_at"].as_str().unwrap_or_default().is_empty());
+    assert!(!task["check"]["digest"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
+    assert!(!task["check"]["checked_at"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
 }
 
 // @verifies LIFECYCLE.TASK_CHECK.RECORDS_CURRENT_TASK_STATE_DIGEST
@@ -146,7 +152,10 @@ fn task_check_records_the_current_task_state_digest() {
         .unwrap_or_default()
         .to_string();
     assert!(!first_digest.is_empty());
-    assert!(!first["check"]["checked_at"].as_str().unwrap_or_default().is_empty());
+    assert!(!first["check"]["checked_at"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
 
     let mut rewritten = first.clone();
     rewritten["jj"]["change_id"] = TomlValue::String("changed-after-check".to_string());
@@ -157,7 +166,10 @@ fn task_check_records_the_current_task_state_digest() {
     run_ok(&repo_root, &["task", "check", "1"]);
     let second = task_file(&repo_root, "1");
     let second_digest = second["check"]["digest"].as_str().unwrap_or_default();
-    assert!(!second["check"]["checked_at"].as_str().unwrap_or_default().is_empty());
+    assert!(!second["check"]["checked_at"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty());
     assert_ne!(first_digest, second_digest);
 }
 
@@ -334,5 +346,7 @@ fn task_accept_rejects_stale_task_check_after_task_state_changes() {
 
     let output = run_err_with_owned_env(&repo_root, &["task", "accept", "1"], &approval_env);
     assert!(output.contains("Accepted: no"));
-    assert!(output.contains("Checked task state is stale: rerun `kimura task check` before accepting."));
+    assert!(
+        output.contains("Checked task state is stale: rerun `kimura task check` before accepting.")
+    );
 }

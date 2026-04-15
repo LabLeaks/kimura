@@ -51,8 +51,12 @@ fn newest_recovery_artifact(repo_root: &std::path::Path) -> JsonValue {
         .expect("expected at least one recovery artifact");
     let raw = fs::read_to_string(&path)
         .unwrap_or_else(|err| panic!("failed to read recovery artifact {}: {err}", path.display()));
-    serde_json::from_str(&raw)
-        .unwrap_or_else(|err| panic!("failed to parse recovery artifact {}: {err}", path.display()))
+    serde_json::from_str(&raw).unwrap_or_else(|err| {
+        panic!(
+            "failed to parse recovery artifact {}: {err}",
+            path.display()
+        )
+    })
 }
 
 // @verifies TASK_WORKSPACE.AUTHORITY_RECOVERY.MISSING_STDIN_KEY_GUIDES_TO_RESOLVED_XDG_KEY_PATH
@@ -131,7 +135,10 @@ fn task_pause_force_with_recovery_key_pauses_a_stranded_failed_open_task() {
     let status = combined_output(&run_ok_with_owned_env(
         &repo_root,
         &["task", "status"],
-        &[(String::from("KIMURA_WORKSPACE_NAME"), String::from("task-1"))],
+        &[(
+            String::from("KIMURA_WORKSPACE_NAME"),
+            String::from("task-1"),
+        )],
     ));
     assert!(status.contains("Paused task: 1"));
 

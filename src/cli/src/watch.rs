@@ -16,11 +16,9 @@ use crate::execution_auth::{
 use crate::model::{
     KimuraConfig, WatchRuntimeState, WatchStartResult, WatchStatusResult, WatchStopResult,
 };
-use crate::vcs::{current_workspace_name, workspace_root_for};
+use crate::vcs::{current_workspace_name, jj_changed_paths, jj_restore_paths, workspace_root_for};
 use crate::wire::WatchRuntimeStateDto;
 use crate::workspace_lifecycle::active_task_id;
-
-const CHANGE_PREFIXES: [&str; 6] = ["A ", "M ", "D ", "R ", "C ", "? "];
 
 #[cfg(unix)]
 unsafe extern "C" {
@@ -106,34 +104,6 @@ fn remove_file_if_exists(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn run_command_in_dir(repo_root: &Path, program: &str, args: &[&str]) -> Result<String> {
-    let rendered_command = std::iter::once(program)
-        .chain(args.iter().copied())
-        .collect::<Vec<_>>()
-        .join(" ");
-    let output = Command::new(program)
-        .current_dir(repo_root)
-        .args(args)
-        .output()
-        .map_err(|source| CommandError::Spawn {
-            program: rendered_command.clone(),
-            source,
-        })?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(CommandError::Failed {
-            program: rendered_command,
-            stderr: if stderr.is_empty() {
-                format!(" (exit {})", output.status)
-            } else {
-                format!(": {stderr}")
-            },
-        }
-        .into());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-}
-
 fn heartbeat_is_fresh(state: &WatchRuntimeState) -> bool {
     let Ok(heartbeat_at) = DateTime::parse_from_rfc3339(&state.heartbeat_at) else {
         return false;
@@ -141,42 +111,6 @@ fn heartbeat_is_fresh(state: &WatchRuntimeState) -> bool {
     let heartbeat_at = heartbeat_at.with_timezone(&Utc);
     let freshness_window_ms = state.poll_interval_ms.saturating_mul(4).max(2_000);
     heartbeat_at + ChronoDuration::milliseconds(freshness_window_ms as i64) > Utc::now()
-}
-
-fn normalize_changed_path(value: &str) -> String {
-    let mut normalized = value.trim().replace('\\', "/");
-    while normalized.starts_with("./") {
-        normalized = normalized[2..].to_string();
-    }
-    normalized
-}
-
-fn parse_changed_paths(workspace_root: &Path) -> Result<Vec<String>> {
-    let output = run_command_in_dir(workspace_root, "jj", &["status"])?;
-    let mut changed_paths = Vec::new();
-    for raw_line in output.lines() {
-        let line = raw_line.trim_end();
-        if !CHANGE_PREFIXES
-            .iter()
-            .any(|prefix| line.starts_with(prefix))
-        {
-            continue;
-        }
-        let path = normalize_changed_path(line[2..].trim());
-        if !path.is_empty() {
-            changed_paths.push(path);
-        }
-    }
-    Ok(changed_paths)
-}
-
-fn restore_paths(workspace_root: &Path, paths: &[String]) -> Result<()> {
-    if paths.is_empty() {
-        return Ok(());
-    }
-    let mut args = vec!["restore"];
-    args.extend(paths.iter().map(String::as_str));
-    run_command_in_dir(workspace_root, "jj", &args).map(|_| ())
 }
 
 fn inspect_watch(repo_root: &Path, workspace_name: &str) -> Result<WatchStatusResult> {
@@ -352,9 +286,9 @@ pub fn run_watch_loop(
             &active_task_id,
         )?;
         if !authorization_status.writes_authorized {
-            let paths = parse_changed_paths(&workspace_root)?;
+            let paths = jj_changed_paths(&workspace_root)?;
             if !paths.is_empty() {
-                restore_paths(&workspace_root, &paths)?;
+                jj_restore_paths(&workspace_root, &paths)?;
                 state.last_restore_at = now_rfc3339();
                 state.last_restore_paths = paths;
             }

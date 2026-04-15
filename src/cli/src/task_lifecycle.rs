@@ -36,8 +36,8 @@ pub fn fork_task(
     }
 
     let source_workspace_root = workspace_root_for(repo_root, &source.jj.workspace)?;
-    let source_is_active_lease_holder = load_active_task_workspace_lease(repo_root)?
-        .is_some_and(|binding| {
+    let source_is_active_lease_holder =
+        load_active_task_workspace_lease(repo_root)?.is_some_and(|binding| {
             binding.workspace == source.jj.workspace
                 && binding.workspace_root
                     == source_workspace_root

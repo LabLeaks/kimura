@@ -5,9 +5,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::load_repo_config;
 use crate::error::{KimuraError, Result, TaskStateError};
-use crate::model::{
-    TaskFile,
-};
+use crate::model::TaskFile;
 use crate::task_ids::archived_tasks_dir;
 use crate::wire::TaskFileDto;
 

@@ -139,10 +139,7 @@ fn task_create_root_mode_forces_top_level_even_with_active_task() {
         vec!["parent work"],
     );
 
-    let output = run_ok(
-        &repo_root,
-        &["task", "create", "--root", "root", "task"],
-    );
+    let output = run_ok(&repo_root, &["task", "create", "--root", "root", "task"]);
     assert!(output.contains("Created task 2: root task"));
 
     let root_task = task_file(&repo_root, "2");

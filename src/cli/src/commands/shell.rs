@@ -1,5 +1,5 @@
-use std::process::ExitCode;
 use std::io::IsTerminal;
+use std::process::ExitCode;
 
 use clap::{Args, Subcommand, ValueEnum};
 

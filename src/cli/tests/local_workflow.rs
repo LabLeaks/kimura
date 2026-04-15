@@ -138,10 +138,7 @@ fn try_ids_are_monotonic_and_scoped_per_task() {
     run_ok(&repo_root, &["do", "--this"]);
     run_ok(&repo_root, &["done"]);
 
-    run_ok(
-        &repo_root,
-        &["task", "create", "second", "task", "--root"],
-    );
+    run_ok(&repo_root, &["task", "create", "second", "task", "--root"]);
     run_ok(&repo_root, &["task", "pause", "1"]);
     write_workspace_task_id(&repo_root, "default", "");
     run_ok(&repo_root, &["task", "start", "2"]);
@@ -186,14 +183,8 @@ fn archived_tries_record_the_explicit_parent_node_they_branched_from() {
 
     let alpha = archived_try_entry(&repo_root, "2", "1");
     let beta = archived_try_entry(&repo_root, "2", "2");
-    assert_eq!(
-        alpha["parent_node_id"].as_str().unwrap_or_default(),
-        "do:1"
-    );
-    assert_eq!(
-        beta["parent_node_id"].as_str().unwrap_or_default(),
-        "try:1"
-    );
+    assert_eq!(alpha["parent_node_id"].as_str().unwrap_or_default(), "do:1");
+    assert_eq!(beta["parent_node_id"].as_str().unwrap_or_default(), "try:1");
 }
 
 // @verifies LOCAL.TRY.CAN_BRANCH_FROM_DO_OR_TRY
@@ -210,7 +201,9 @@ fn try_can_branch_from_the_current_do_or_another_try() {
         .parse::<Value>()
         .expect("failed to parse local runtime state");
     assert_eq!(
-        first_try_state["parent_node_id"].as_str().unwrap_or_default(),
+        first_try_state["parent_node_id"]
+            .as_str()
+            .unwrap_or_default(),
         "do:1"
     );
 
@@ -220,7 +213,9 @@ fn try_can_branch_from_the_current_do_or_another_try() {
         .parse::<Value>()
         .expect("failed to parse local runtime state");
     assert_eq!(
-        second_try_state["parent_node_id"].as_str().unwrap_or_default(),
+        second_try_state["parent_node_id"]
+            .as_str()
+            .unwrap_or_default(),
         "try:1"
     );
 }
@@ -249,7 +244,10 @@ fn do_checkpoints_form_the_mainline_and_tries_stay_separate() {
         .expect("archived_tries should be an array");
     assert_eq!(do_history.len(), 2);
     assert_eq!(do_history[0]["id"].as_str().unwrap_or_default(), "1");
-    assert_eq!(do_history[0]["description"].as_str().unwrap_or_default(), "first scope");
+    assert_eq!(
+        do_history[0]["description"].as_str().unwrap_or_default(),
+        "first scope"
+    );
     assert_eq!(do_history[1]["id"].as_str().unwrap_or_default(), "2");
     assert_eq!(
         do_history[1]["description"].as_str().unwrap_or_default(),
@@ -310,11 +308,15 @@ fn archived_tries_form_a_single_parent_tree() {
         assert!(archived.get("parent_node_ids").is_none());
     }
     assert_eq!(
-        archived_tries[0]["parent_node_id"].as_str().unwrap_or_default(),
+        archived_tries[0]["parent_node_id"]
+            .as_str()
+            .unwrap_or_default(),
         "do:1"
     );
     assert_eq!(
-        archived_tries[1]["parent_node_id"].as_str().unwrap_or_default(),
+        archived_tries[1]["parent_node_id"]
+            .as_str()
+            .unwrap_or_default(),
         "try:1"
     );
 }
@@ -411,10 +413,7 @@ fn undo_redoable_slot_retains_the_undone_do_metadata() {
         redoable["description"].as_str().unwrap_or_default(),
         "metadata scope"
     );
-    assert_eq!(
-        redoable["workspace"].as_str().unwrap_or_default(),
-        "task-1"
-    );
+    assert_eq!(redoable["workspace"].as_str().unwrap_or_default(), "task-1");
     assert!(!redoable["origin_commit_id"]
         .as_str()
         .unwrap_or_default()
@@ -646,7 +645,11 @@ fn first_do_projects_its_intent_into_the_current_jj_change_description() {
     run_ok(&repo_root, &["do", "refine", "auth", "boundary"]);
 
     assert_eq!(
-        run_jj_ok_in(&task_home, &["log", "-r", "@", "--no-graph", "-T", "description"]).trim(),
+        run_jj_ok_in(
+            &task_home,
+            &["log", "-r", "@", "--no-graph", "-T", "description"]
+        )
+        .trim(),
         "refine auth boundary"
     );
 }
@@ -719,10 +722,7 @@ fn task_start_from_non_home_workspace_creates_dedicated_task_home() {
         combined_output(&add_output)
     );
 
-    let create_output = run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    let create_output = run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
     assert!(create_output.contains("Created task 2: workspace two"));
 
     let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
@@ -744,7 +744,10 @@ fn task_start_from_non_home_workspace_creates_dedicated_task_home() {
     let paused_status = combined_output(&run_ok_with_owned_env(
         &repo_root,
         &["task", "status"],
-        &[(String::from("KIMURA_WORKSPACE_NAME"), String::from("task-1"))],
+        &[(
+            String::from("KIMURA_WORKSPACE_NAME"),
+            String::from("task-1"),
+        )],
     ));
     assert!(paused_status.contains("Workspace: task-1"));
     assert!(paused_status.contains("Paused task: 1"));
@@ -769,10 +772,7 @@ fn managed_task_workspaces_live_under_repo_local_kimura_workspaces_root() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
 
     let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     let rendered_workspace_root = PathBuf::from(
@@ -975,10 +975,7 @@ fn do_checkpoint_ids_are_monotonic_per_task() {
     assert_eq!(history[0]["id"].as_str().unwrap_or_default(), "1");
     assert_eq!(history[1]["id"].as_str().unwrap_or_default(), "2");
 
-    run_ok(
-        &repo_root,
-        &["task", "create", "second", "task", "--root"],
-    );
+    run_ok(&repo_root, &["task", "create", "second", "task", "--root"]);
     run_ok(&repo_root, &["task", "pause", "1"]);
     write_workspace_task_id(&repo_root, "default", "");
     run_ok(&repo_root, &["task", "start", "2"]);
@@ -1071,7 +1068,9 @@ fn task_workspace_session_authority_is_distinct_from_task_approval_secret() {
             ),
         ],
     );
-    assert!(approval_only.contains("workspace requires an active task-workspace session credential"));
+    assert!(
+        approval_only.contains("workspace requires an active task-workspace session credential")
+    );
 }
 
 // @verifies LOCAL.DONE.RECORDS_DURABLE_CHECKPOINT
@@ -1162,7 +1161,10 @@ fn done_preserves_task_workspace_authority_for_follow_on_work() {
         )
     });
     assert_eq!(active_lease["task_id"].as_str().unwrap_or_default(), "1");
-    assert_eq!(active_lease["workspace"].as_str().unwrap_or_default(), "task-1");
+    assert_eq!(
+        active_lease["workspace"].as_str().unwrap_or_default(),
+        "task-1"
+    );
     assert!(
         !execution_authorization_path(&repo_root, "task-1").exists(),
         "done should clear only the active local authorization"
@@ -1185,9 +1187,9 @@ fn done_requires_valid_signed_authorization() {
 
     let mut authorization =
         std::fs::read_to_string(execution_authorization_path(&repo_root, "task-1"))
-        .expect("failed to read active local execution authorization state")
-        .parse::<Value>()
-        .expect("failed to parse active local execution authorization state");
+            .expect("failed to read active local execution authorization state")
+            .parse::<Value>()
+            .expect("failed to parse active local execution authorization state");
     let authorization_table = authorization
         .as_table_mut()
         .expect("authorization state should be a TOML table");
@@ -1260,10 +1262,7 @@ fn do_rejects_session_credentials_from_other_task_workspaces_or_repos() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
     let sibling_start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     let sibling_credential_path = sibling_start_output
         .lines()
@@ -1324,10 +1323,7 @@ fn task_pause_releases_task_workspace_lease_and_keeps_workspace_home() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
     let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     let workspace_root = managed_workspace_path(&repo_root, "2");
     let rendered_workspace_root = PathBuf::from(
@@ -1390,10 +1386,7 @@ fn task_pause_rejects_a_foreign_session_credential() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
     let sibling_start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     let copied_sibling_credential_path = repo_root.join("copied-sibling-pause-credential.json");
     std::fs::copy(
@@ -1486,10 +1479,7 @@ fn task_resume_reuses_the_existing_task_workspace_home() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
     let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     let original_workspace_root = PathBuf::from(
         start_output
@@ -1714,7 +1704,10 @@ fn task_status_renders_paused_task_instead_of_no_active_message() {
     let status = combined_output(&run_ok_with_owned_env(
         &repo_root,
         &["task", "status"],
-        &[(String::from("KIMURA_WORKSPACE_NAME"), String::from("task-1"))],
+        &[(
+            String::from("KIMURA_WORKSPACE_NAME"),
+            String::from("task-1"),
+        )],
     ));
     assert!(status.contains("Workspace: task-1"));
     assert!(status.contains("Paused task: 1"));
@@ -1734,10 +1727,7 @@ fn starting_a_different_task_auto_pauses_the_prior_idle_task_workspace() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
 
     let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     assert!(start_output.contains("Started task 2 in workspace task-2"));
@@ -1750,7 +1740,10 @@ fn starting_a_different_task_auto_pauses_the_prior_idle_task_workspace() {
     let paused_status = combined_output(&run_ok_with_owned_env(
         &repo_root,
         &["task", "status"],
-        &[(String::from("KIMURA_WORKSPACE_NAME"), String::from("task-1"))],
+        &[(
+            String::from("KIMURA_WORKSPACE_NAME"),
+            String::from("task-1"),
+        )],
     ));
     assert!(paused_status.contains("Paused task: 1"));
 
@@ -1778,10 +1771,7 @@ fn active_task_workspace_lease_has_one_current_holder_per_repo() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
     run_ok_in(&sibling, &["task", "start", "2"]);
 
     let second = active_lease_binding(&repo_root);
@@ -1810,10 +1800,7 @@ fn starting_a_new_task_revokes_the_prior_task_lease_for_that_session() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
     let task_two_start = run_ok_in(&sibling, &["task", "start", "2"]);
 
     assert!(
@@ -1847,10 +1834,7 @@ fn switching_tasks_rejects_when_the_prior_task_has_active_local_execution() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
 
     let output = run_err_in(&sibling, &["task", "start", "2"]);
     assert!(output.contains("cannot switch away from task 1 in workspace task-1"));
@@ -1871,10 +1855,7 @@ fn pausing_and_resuming_a_managed_workspace_toggles_permission_friction() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
     run_ok_in(&sibling, &["task", "start", "2"]);
 
     let task_two_home = managed_workspace_path(&repo_root, "2");
@@ -1901,17 +1882,13 @@ fn leased_managed_workspaces_keep_ordinary_reads_available() {
         "jj workspace add failed: {}",
         combined_output(&add_output)
     );
-    run_ok_in(
-        &sibling,
-        &["task", "create", "workspace", "two", "--root"],
-    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
     run_ok_in(&sibling, &["task", "start", "2"]);
 
     let task_two_home = managed_workspace_path(&repo_root, "2");
     let readable = task_two_home.join("leased.txt");
-    std::fs::write(&readable, "leased workspace\n").unwrap_or_else(|err| {
-        panic!("failed to seed readable file {}: {err}", readable.display())
-    });
+    std::fs::write(&readable, "leased workspace\n")
+        .unwrap_or_else(|err| panic!("failed to seed readable file {}: {err}", readable.display()));
     establish_jj_baseline_in(&task_two_home, &["leased.txt"]);
 
     let contents = std::fs::read_to_string(&readable).unwrap_or_else(|err| {

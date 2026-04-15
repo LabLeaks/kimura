@@ -8,8 +8,8 @@ use crate::error::Result;
 use crate::render::{
     render_accept_result, render_active_task_status, render_cancel_result, render_check_result,
     render_no_active_task_status, render_paused_task_status, render_task_create_result,
-    render_task_fork_result, render_task_pause_result, render_task_resume_result,
-    render_task_show, render_task_start_result,
+    render_task_fork_result, render_task_pause_result, render_task_resume_result, render_task_show,
+    render_task_start_result,
 };
 use crate::shell::{render_task_shell_enter, render_task_shell_exit, shell_handoff_enabled};
 use crate::task_contract::{create_task, CreateTaskRequest};
@@ -197,9 +197,7 @@ fn run_pause(args: TaskPauseArgs) -> Result<ExitCode> {
             .as_ref()
             .is_some_and(|current| current == &result.workspace_root);
         let clear_session_env = leave_workspace
-            || std::env::var("KIMURA_WORKSPACE_NAME")
-                .ok()
-                .as_deref()
+            || std::env::var("KIMURA_WORKSPACE_NAME").ok().as_deref()
                 == Some(result.task.jj.workspace.as_str());
         eprintln!("{}", render_task_pause_result(&result));
         println!(
@@ -271,7 +269,11 @@ fn run_show(args: TaskShowArgs) -> Result<ExitCode> {
     let view = load_task_show_view(&repo_root, &args.task_id)?;
     println!(
         "{}",
-        render_task_show(&view.task, &view.live_descendants, &view.rolled_up_descendants)
+        render_task_show(
+            &view.task,
+            &view.live_descendants,
+            &view.rolled_up_descendants
+        )
     );
     Ok(ExitCode::SUCCESS)
 }

@@ -74,10 +74,7 @@ fn task_start_shell_handoff_enters_the_explicit_task_workspace_path() {
 fn task_resume_shell_handoff_enters_the_explicit_task_workspace_path() {
     let repo_root = unique_temp_dir("shell-resume-path");
     init_started_task(&repo_root, "1");
-    run_ok(
-        &repo_root,
-        &["task", "create", "shell", "resume", "--root"],
-    );
+    run_ok(&repo_root, &["task", "create", "shell", "resume", "--root"]);
     run_ok(&repo_root, &["task", "start", "2"]);
     run_ok(&repo_root, &["task", "pause", "2"]);
 
@@ -115,10 +112,7 @@ fn task_resume_shell_handoff_enters_the_explicit_task_workspace_path() {
 fn shell_handoff_path_shape_matches_follow_on_task_commands() {
     let repo_root = unique_temp_dir("shell-shared-path-shape");
     init_started_task(&repo_root, "1");
-    run_ok(
-        &repo_root,
-        &["task", "create", "shell", "status", "--root"],
-    );
+    run_ok(&repo_root, &["task", "create", "shell", "status", "--root"]);
 
     let output = run_kimura_shell_session(
         &repo_root,
@@ -135,10 +129,7 @@ fn shell_handoff_path_shape_matches_follow_on_task_commands() {
 fn task_pause_shell_handoff_exits_the_current_task_workspace() {
     let repo_root = unique_temp_dir("shell-pause-exit");
     init_started_task(&repo_root, "1");
-    run_ok(
-        &repo_root,
-        &["task", "create", "shell", "pause", "--root"],
-    );
+    run_ok(&repo_root, &["task", "create", "shell", "pause", "--root"]);
 
     let managed_root = managed_workspace_path(&repo_root, "2");
     let output = run_kimura_shell_session(
@@ -168,10 +159,7 @@ fn task_pause_shell_handoff_exits_the_current_task_workspace() {
 fn task_cancel_shell_handoff_exits_before_removing_the_task_workspace() {
     let repo_root = unique_temp_dir("shell-cancel-exit");
     init_started_task(&repo_root, "1");
-    run_ok(
-        &repo_root,
-        &["task", "create", "shell", "cancel", "--root"],
-    );
+    run_ok(&repo_root, &["task", "create", "shell", "cancel", "--root"]);
 
     let managed_root = managed_workspace_path(&repo_root, "2");
     let output = run_kimura_shell_session(

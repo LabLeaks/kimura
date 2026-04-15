@@ -3,9 +3,7 @@ use std::path::Path;
 use chrono::Utc;
 
 use crate::error::{Result, TaskStateError};
-use crate::model::{
-    ArchivedTryState, DoCheckpoint, RedoableUndoneDoState, TryArchiveResult,
-};
+use crate::model::{ArchivedTryState, DoCheckpoint, RedoableUndoneDoState, TryArchiveResult};
 use crate::task_store::{load_task, parse_task_file, resolve_task_path, write_task_file};
 use crate::vcs::{current_jj_change_id_in, workspace_root_for};
 
@@ -88,10 +86,7 @@ pub fn store_redoable_undone_do(
     write_task_file(&task)
 }
 
-pub fn load_redoable_undone_do(
-    repo_root: &Path,
-    task_id: &str,
-) -> Result<RedoableUndoneDoState> {
+pub fn load_redoable_undone_do(repo_root: &Path, task_id: &str) -> Result<RedoableUndoneDoState> {
     let task = load_task(repo_root, task_id)?;
     Ok(task.redoable_undone_do)
 }

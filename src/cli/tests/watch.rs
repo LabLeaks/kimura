@@ -44,7 +44,11 @@ fn watch_status_reports_running_and_stopped_states() {
     assert!(running_rendered.contains("Watcher running: yes"));
 
     let stop_output = run_cli(&repo_root, &["watch", "stop"]);
-    assert!(stop_output.status.success(), "{}", combined_output(&stop_output));
+    assert!(
+        stop_output.status.success(),
+        "{}",
+        combined_output(&stop_output)
+    );
 }
 
 // @verifies WATCH.COMMAND.STOP_STOPS_THE_RUNNING_WATCHER
@@ -54,10 +58,18 @@ fn watch_stop_stops_the_running_watcher() {
     init_started_task(&repo_root, "1");
 
     let start_output = run_cli(&repo_root, &["watch", "start", "--poll-ms", "50"]);
-    assert!(start_output.status.success(), "{}", combined_output(&start_output));
+    assert!(
+        start_output.status.success(),
+        "{}",
+        combined_output(&start_output)
+    );
 
     let stop_output = run_cli(&repo_root, &["watch", "stop"]);
-    assert!(stop_output.status.success(), "{}", combined_output(&stop_output));
+    assert!(
+        stop_output.status.success(),
+        "{}",
+        combined_output(&stop_output)
+    );
     let rendered = combined_output(&stop_output);
     assert!(rendered.contains("Stopped watcher for workspace task-1"));
     assert!(rendered.contains("Watcher running: no"));
@@ -84,7 +96,10 @@ fn watcher_restores_jj_visible_workspace_writes_without_active_local_execution()
         "watcher to restore jj-visible workspace paths",
         Duration::from_secs(5),
         || {
-            fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref() == Some("base\n")
+            fs::read_to_string(task_one_home.join("protected.txt"))
+                .ok()
+                .as_deref()
+                == Some("base\n")
                 && !task_one_home.join("notes.txt").exists()
         },
     );
@@ -105,7 +120,8 @@ fn watcher_restores_jj_visible_workspace_writes_without_active_local_execution()
         Duration::from_secs(5),
         || {
             let state = watch_runtime_state(&repo_root, "task-1");
-            state.get("last_restore_at")
+            state
+                .get("last_restore_at")
                 .and_then(Value::as_str)
                 .map(|value| !value.is_empty())
                 .unwrap_or(false)
@@ -153,7 +169,9 @@ fn watcher_allows_jj_visible_workspace_writes_with_active_local_execution() {
         || {
             let state = watch_runtime_state(&repo_root, "task-1");
             state["heartbeat_at"].as_str().unwrap_or_default() != heartbeat_before
-                && fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref()
+                && fs::read_to_string(task_one_home.join("protected.txt"))
+                    .ok()
+                    .as_deref()
                     == Some("authorized\n")
         },
     );
@@ -192,7 +210,12 @@ fn watcher_denies_workspace_writes_when_authorization_task_mismatches_active_tas
     wait_until(
         "watcher to restore mismatched protected path",
         Duration::from_secs(5),
-        || fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref() == Some("base\n"),
+        || {
+            fs::read_to_string(task_one_home.join("protected.txt"))
+                .ok()
+                .as_deref()
+                == Some("base\n")
+        },
     );
 
     assert_eq!(
@@ -254,7 +277,12 @@ fn watcher_denies_workspace_writes_when_authorization_signature_is_tampered() {
     wait_until(
         "watcher to restore protected path after authorization tamper",
         Duration::from_secs(5),
-        || fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref() == Some("base\n"),
+        || {
+            fs::read_to_string(task_one_home.join("protected.txt"))
+                .ok()
+                .as_deref()
+                == Some("base\n")
+        },
     );
 
     let status = watch.status();
@@ -294,13 +322,16 @@ fn watcher_ignores_jj_ignored_paths() {
     wait_until(
         "watcher to restore tracked path but ignore jj-ignored path",
         Duration::from_secs(5),
-        || fs::read_to_string(task_one_home.join("tracked.txt")).ok().as_deref()
-            == Some("base tracked\n"),
+        || {
+            fs::read_to_string(task_one_home.join("tracked.txt"))
+                .ok()
+                .as_deref()
+                == Some("base tracked\n")
+        },
     );
 
     assert_eq!(
-        fs::read_to_string(task_one_home.join("ignored.txt"))
-            .expect("failed to read ignored.txt"),
+        fs::read_to_string(task_one_home.join("ignored.txt")).expect("failed to read ignored.txt"),
         "keep me\n"
     );
 
@@ -309,10 +340,14 @@ fn watcher_ignores_jj_ignored_paths() {
         Duration::from_secs(5),
         || {
             let state = watch_runtime_state(&repo_root, "task-1");
-            state.get("last_restore_paths")
+            state
+                .get("last_restore_paths")
                 .and_then(Value::as_array)
                 .map(|paths| {
-                    paths.iter().filter_map(Value::as_str).any(|path| path == "tracked.txt")
+                    paths
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .any(|path| path == "tracked.txt")
                 })
                 .unwrap_or(false)
         },
@@ -352,7 +387,12 @@ fn watcher_fails_closed_when_kimura_state_directory_is_deleted() {
     wait_until(
         "watcher to restore workspace path after .kimura deletion",
         Duration::from_secs(5),
-        || fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref() == Some("base\n"),
+        || {
+            fs::read_to_string(task_one_home.join("protected.txt"))
+                .ok()
+                .as_deref()
+                == Some("base\n")
+        },
     );
 
     fs::write(
@@ -363,6 +403,11 @@ fn watcher_fails_closed_when_kimura_state_directory_is_deleted() {
     wait_until(
         "watcher to keep restoring after .kimura deletion",
         Duration::from_secs(5),
-        || fs::read_to_string(task_one_home.join("protected.txt")).ok().as_deref() == Some("base\n"),
+        || {
+            fs::read_to_string(task_one_home.join("protected.txt"))
+                .ok()
+                .as_deref()
+                == Some("base\n")
+        },
     );
 }

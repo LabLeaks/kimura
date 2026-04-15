@@ -18,7 +18,10 @@ fn template_list_renders_available_templates_and_marks_default() {
         "default_template = \".kimura/templates/default.toml\"",
         "default_template = \".kimura/templates/review.toml\"",
     );
-    assert_ne!(updated, config, "expected to rewrite default template setting");
+    assert_ne!(
+        updated, config,
+        "expected to rewrite default template setting"
+    );
     fs::write(&config_path, updated)
         .unwrap_or_else(|err| panic!("failed to write config {}: {err}", config_path.display()));
 

@@ -16,7 +16,10 @@ fn rollup_into_parent_hands_the_shell_into_the_parent_task_workspace() {
     let repo_root = unique_temp_dir("rollup-shell-parent");
     init_started_task(&repo_root, "1");
 
-    run_ok(&repo_root, &["task", "create", "--parent", "1", "child", "two"]);
+    run_ok(
+        &repo_root,
+        &["task", "create", "--parent", "1", "child", "two"],
+    );
     let (child_home, child_env) = bind_task_to_managed_home(&repo_root, "2");
     run_ok_in_with_owned_env(&child_home, &["do", "child", "two"], &child_env);
     run_ok_in_with_owned_env(&child_home, &["done"], &child_env);
@@ -37,10 +40,7 @@ fn rollup_into_parent_hands_the_shell_into_the_parent_task_workspace() {
     assert!(output.status.success(), "{}", combined_output(&output));
     assert!(stderr(&output).contains("Included tasks: 2"));
     assert!(stderr(&output).contains("Target task: 1"));
-    assert!(stdout(&output).contains(&format!(
-        "PWD={}",
-        normalized_path_string(&parent_home)
-    )));
+    assert!(stdout(&output).contains(&format!("PWD={}", normalized_path_string(&parent_home))));
     assert!(stdout(&output).contains("WORKSPACE=task-1"));
     assert!(stdout(&output).contains("SESSION="));
     assert!(stdout(&output).contains("Workspace: task-1"));
@@ -73,10 +73,7 @@ fn rollup_onto_base_returns_the_shell_to_the_base_workspace() {
     assert!(output.status.success(), "{}", combined_output(&output));
     assert!(stderr(&output).contains("Included tasks: 1"));
     assert!(stderr(&output).contains(&format!("Base: {rollup_base}")));
-    assert!(stdout(&output).contains(&format!(
-        "PWD={}",
-        normalized_path_string(&repo_root)
-    )));
+    assert!(stdout(&output).contains(&format!("PWD={}", normalized_path_string(&repo_root))));
     assert!(stdout(&output).contains("WORKSPACE="));
     assert!(stdout(&output).contains("SESSION="));
     assert!(stdout(&output).contains("No active kimura task for workspace: default"));

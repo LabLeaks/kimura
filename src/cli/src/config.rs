@@ -1,11 +1,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::Deserialize;
 
 use crate::error::{KimuraError, Result};
 use crate::model::KimuraConfig;
+use crate::vcs::list_workspaces;
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
@@ -79,37 +79,20 @@ pub fn find_repo_root() -> Result<PathBuf> {
         }
     }
 
-    let output = Command::new("jj")
-        .args([
-            "workspace",
-            "list",
-            "-T",
-            "name ++ \"\\t\" ++ root ++ \"\\n\"",
-        ])
-        .output();
-    if let Ok(output) = output {
-        if output.status.success() {
-            let listed = String::from_utf8_lossy(&output.stdout);
-            let mut fallback = None;
-            for line in listed.lines() {
-                let Some((name, root)) = line.split_once('\t') else {
-                    continue;
-                };
-                let candidate = PathBuf::from(root.trim());
-                if !is_kimura_repo_root(&candidate) {
-                    continue;
-                }
-                if name.trim() == "default" {
-                    return Ok(candidate);
-                }
-                if fallback.is_none() {
-                    fallback = Some(candidate);
-                }
-            }
-            if let Some(candidate) = fallback {
-                return Ok(candidate);
-            }
+    let mut fallback = None;
+    for workspace in list_workspaces() {
+        if !is_kimura_repo_root(&workspace.root) {
+            continue;
         }
+        if workspace.name == "default" {
+            return Ok(workspace.root);
+        }
+        if fallback.is_none() {
+            fallback = Some(workspace.root);
+        }
+    }
+    if let Some(candidate) = fallback {
+        return Ok(candidate);
     }
 
     Err(KimuraError::RepoRootNotFound)

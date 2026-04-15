@@ -72,9 +72,7 @@ fn reenter_task_workspace(repo_root: &std::path::Path, task_id: &str) -> PathBuf
         }
         return output_workspace_root(&combined_output(&start_output));
     }
-    panic!(
-        "failed to re-enter task {task_id} via resume:\n{resume_rendered}"
-    );
+    panic!("failed to re-enter task {task_id} via resume:\n{resume_rendered}");
 }
 
 // @verifies LIFECYCLE.TASK_FORK.CREATES_DISTINCT_TASK_IDENTITY
@@ -289,7 +287,10 @@ fn task_fork_is_not_the_path_for_metadata_edits() {
             .cloned()
             .unwrap_or(Value::Table(Default::default()))
     );
-    assert_eq!(acceptance_contract_items(&forked), acceptance_contract_items(&source));
+    assert_eq!(
+        acceptance_contract_items(&forked),
+        acceptance_contract_items(&source)
+    );
 }
 
 // @verifies LIFECYCLE.TASK_FORK.CREATES_FRESH_TASK_WORKSPACE_FROM_CURRENT_SOURCE_STATE
@@ -447,6 +448,7 @@ fn rollup_rejects_multiple_tasks_from_the_same_fork_lineage() {
     run_ok(&repo_root, &["task", "accept", &fork_three]);
 
     let output = run_err(&repo_root, &["rollup", &fork_two, &fork_three]);
-    assert!(output
-        .contains("rollup selection cannot include multiple tasks from fork lineage 1: 2, 3"));
+    assert!(
+        output.contains("rollup selection cannot include multiple tasks from fork lineage 1: 2, 3")
+    );
 }

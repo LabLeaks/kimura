@@ -4,10 +4,12 @@ use std::path::{Path, PathBuf};
 use crate::error::{KimuraError, Result};
 use crate::model::TaskFile;
 use crate::task_store::load_task;
-use crate::vcs::{current_workspace_root, jj_workspace_add_from, jj_workspace_forget, list_workspaces};
+use crate::vcs::{
+    current_workspace_root, jj_workspace_add_from, jj_workspace_forget, list_workspaces,
+};
 use crate::workspace::{
-    apply_workspace_permission_friction, clear_workspace_permission_friction,
-    read_workspace_state, workspace_state_path,
+    apply_workspace_permission_friction, clear_workspace_permission_friction, read_workspace_state,
+    workspace_state_path,
 };
 
 pub(crate) fn default_task_workspace_name(task_id: &str) -> String {
@@ -92,7 +94,10 @@ pub(crate) fn ensure_task_workspace_home(
     ensure_task_workspace_home_internal(repo_root, task)
 }
 
-fn ensure_task_workspace_home_internal(repo_root: &Path, task: &TaskFile) -> Result<(String, PathBuf)> {
+fn ensure_task_workspace_home_internal(
+    repo_root: &Path,
+    task: &TaskFile,
+) -> Result<(String, PathBuf)> {
     let workspaces = list_workspaces();
     if !task.jj.workspace.trim().is_empty() {
         if let Some(existing) = workspaces
@@ -138,7 +143,8 @@ fn workspace_add_origin_for_task(repo_root: &Path, task: &TaskFile) -> Result<(P
     let parent = load_task(repo_root, &task.parent_task)?;
     let (parent_workspace_name, parent_workspace_root) =
         ensure_managed_task_workspace_home(repo_root, &parent)?;
-    let parent_state = read_workspace_state(&workspace_state_path(repo_root, &parent_workspace_name));
+    let parent_state =
+        read_workspace_state(&workspace_state_path(repo_root, &parent_workspace_name));
     if parent_state.paused {
         clear_workspace_permission_friction(repo_root, &parent_workspace_root)?;
     }

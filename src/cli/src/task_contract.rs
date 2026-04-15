@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{KimuraError, Result};
 use crate::model::{
-    AcceptanceStatus, CheckState, CloseoutState, JjBinding, KimuraConfig,
-    RedoableUndoneDoState, TaskFile, TaskStatus,
+    AcceptanceStatus, CheckState, CloseoutState, JjBinding, KimuraConfig, RedoableUndoneDoState,
+    TaskFile, TaskStatus,
 };
 use crate::task_ids::next_task_id;
 use crate::task_store::{load_task, parse_task_file, write_task_file};

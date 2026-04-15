@@ -15,9 +15,13 @@ fn kimura_core_does_not_impose_a_second_sandbox_on_repo_local_state() {
         .expect("failed to read repo-local task state");
     assert!(task_file_raw.contains("title = \"spec task\""));
 
-    let workspace_state_raw =
-        fs::read_to_string(repo_root.join(".kimura").join("workspaces").join("task-1.toml"))
-            .expect("failed to read repo-local workspace binding state");
+    let workspace_state_raw = fs::read_to_string(
+        repo_root
+            .join(".kimura")
+            .join("workspaces")
+            .join("task-1.toml"),
+    )
+    .expect("failed to read repo-local workspace binding state");
     assert!(workspace_state_raw.contains("task_id = \"1\""));
 
     let marker = repo_root

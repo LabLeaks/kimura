@@ -2,14 +2,12 @@ use std::fs;
 use std::path::Path;
 
 use crate::error::{KimuraError, Result, TaskStateError};
-use crate::execution_auth::{
-    clear_execution_authorization_file, release_execution_authorization,
-};
+use crate::execution_auth::{clear_execution_authorization_file, release_execution_authorization};
 use crate::lease_registry::clear_active_task_workspace_lease_if_matches;
 use crate::local::{clear_local_state, inspect_local_state, local_state_path};
 use crate::recovery::{
-    ForcedTaskOperation, ensure_recovery_key_from_stdin, force_revoke_task_workspace_authority,
-    write_recovery_artifact,
+    ensure_recovery_key_from_stdin, force_revoke_task_workspace_authority, write_recovery_artifact,
+    ForcedTaskOperation,
 };
 use crate::vcs::workspace_root_for;
 use crate::wire::WorkspaceStateDto;
@@ -43,9 +41,10 @@ pub fn clear_task_runtime_bindings_except(
         }
 
         write_workspace_state(&path, &WorkspaceStateDto::default())?;
-        clear_execution_authorization_file(
-            &crate::execution_auth::execution_authorization_path(repo_root, workspace_name),
-        )?;
+        clear_execution_authorization_file(&crate::execution_auth::execution_authorization_path(
+            repo_root,
+            workspace_name,
+        ))?;
         clear_local_state(&local_state_path(repo_root, workspace_name))?;
         cleared.push(workspace_name.to_string());
     }
@@ -91,7 +90,12 @@ pub fn clear_task_runtime_bindings_for_cancel(
                 .is_some();
 
         if needs_authority_cleanup {
-            match release_execution_authorization(repo_root, workspace_name, &workspace_root, task_id) {
+            match release_execution_authorization(
+                repo_root,
+                workspace_name,
+                &workspace_root,
+                task_id,
+            ) {
                 Ok(_) => {}
                 Err(
                     KimuraError::TaskState(TaskStateError::MissingSessionCredential { .. })
@@ -124,9 +128,10 @@ pub fn clear_task_runtime_bindings_for_cancel(
         }
 
         write_workspace_state(&path, &WorkspaceStateDto::default())?;
-        clear_execution_authorization_file(
-            &crate::execution_auth::execution_authorization_path(repo_root, workspace_name),
-        )?;
+        clear_execution_authorization_file(&crate::execution_auth::execution_authorization_path(
+            repo_root,
+            workspace_name,
+        ))?;
         clear_local_state(&local_state_path(repo_root, workspace_name))?;
         clear_active_task_workspace_lease_if_matches(
             repo_root,

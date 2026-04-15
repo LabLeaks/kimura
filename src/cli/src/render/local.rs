@@ -1,6 +1,6 @@
 use crate::model::{
-    DoCheckpoint, DoCommandResult, DoneCommandResult, ExecutionAuthorizationStatusResult, LocalMode,
-    LocalExecutionHeader, LocalStatusResult, TryArchiveResult, TryCommandResult,
+    DoCheckpoint, DoCommandResult, DoneCommandResult, ExecutionAuthorizationStatusResult,
+    LocalExecutionHeader, LocalMode, LocalStatusResult, TryArchiveResult, TryCommandResult,
     UndoCommandResult,
 };
 
@@ -9,7 +9,10 @@ pub fn render_execution_authorization_status(
 ) -> String {
     let mut lines = vec![
         format!("Workspace: {}", result.workspace),
-        format!("Authorization file: {}", result.authorization_path.display()),
+        format!(
+            "Authorization file: {}",
+            result.authorization_path.display()
+        ),
         format!(
             "Active task: {}",
             if result.active_task_id.is_empty() {
@@ -51,7 +54,10 @@ pub fn render_execution_authorization_status(
             }
         ));
         if !authorization.description.is_empty() {
-            lines.push(format!("Authorization description: {}", authorization.description));
+            lines.push(format!(
+                "Authorization description: {}",
+                authorization.description
+            ));
         }
         if !authorization.authorized_at.is_empty() {
             lines.push(format!("Authorized at: {}", authorization.authorized_at));

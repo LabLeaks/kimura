@@ -8,8 +8,7 @@ use crate::audit::{
 };
 use crate::error::{CommandError, Result};
 use crate::model::{
-    AcceptResult, AcceptanceStatus, CheckResult, KimuraConfig, ReviewVerdict, TaskFile,
-    TaskStatus,
+    AcceptResult, AcceptanceStatus, CheckResult, KimuraConfig, ReviewVerdict, TaskFile, TaskStatus,
 };
 use crate::shell::program_shell;
 use crate::task_graph::ensure_no_live_descendants;
@@ -126,7 +125,10 @@ pub fn check_task(
         attested_reviews,
         pending_reviews,
         check_packets,
-        ready_to_accept: task.acceptance.iter().all(|item| item.status == AcceptanceStatus::Passed),
+        ready_to_accept: task
+            .acceptance
+            .iter()
+            .all(|item| item.status == AcceptanceStatus::Passed),
     })
 }
 
@@ -189,7 +191,8 @@ pub fn accept_task(
         }
     }
 
-    let accepted = !check_required && !stale_check && failed_checks.is_empty() && pending_reviews.is_empty();
+    let accepted =
+        !check_required && !stale_check && failed_checks.is_empty() && pending_reviews.is_empty();
     if accepted {
         task.status = TaskStatus::Accepted;
         task.closeout.accepted_at = Utc::now().to_rfc3339();

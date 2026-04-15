@@ -38,7 +38,10 @@ pub fn render_task_shell_exit(
 ) -> String {
     let mut lines = Vec::new();
     if leave_workspace {
-        lines.push(format!("cd {}", shell_quote(&repo_root.display().to_string())));
+        lines.push(format!(
+            "cd {}",
+            shell_quote(&repo_root.display().to_string())
+        ));
     }
     if clear_session_env {
         lines.push("unset KIMURA_WORKSPACE_NAME".to_string());

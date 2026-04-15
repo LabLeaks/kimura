@@ -1,20 +1,23 @@
+mod acceptance;
 mod errors;
 mod init;
 mod local;
+mod rollup;
 mod task;
 mod template;
 mod watch;
 
+pub use acceptance::{render_accept_result, render_check_result};
 pub use errors::render_error;
 pub use init::render_init_result;
 pub use local::{
     render_do_command_result, render_done_command_result, render_try_command_result,
     render_undo_command_result,
 };
+pub use rollup::render_rollup_result;
 pub use task::{
-    render_accept_result, render_active_task_status, render_cancel_result, render_check_result,
-    render_no_active_task_status, render_paused_task_status, render_rollup_result,
-    render_task_create_result, render_task_fork_result,
+    render_active_task_status, render_cancel_result, render_no_active_task_status,
+    render_paused_task_status, render_task_create_result, render_task_fork_result,
     render_task_pause_result, render_task_resume_result, render_task_show,
     render_task_start_result,
 };

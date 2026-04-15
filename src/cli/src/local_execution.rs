@@ -4,8 +4,7 @@ use chrono::Utc;
 
 use crate::error::{KimuraError, Result, TaskStateError};
 use crate::execution_auth::{
-    acquire_execution_authorization, clear_execution_authorization,
-    inspect_execution_authorization,
+    acquire_execution_authorization, clear_execution_authorization, inspect_execution_authorization,
 };
 use crate::local::{
     clear_local_state, ensure_local_runtime_dir, inspect_local_state, local_state_path,
@@ -13,8 +12,8 @@ use crate::local::{
 };
 use crate::model::{
     ArchivedTryState, DoCommandResult, DoneCommandResult, LocalExecutionHeader, LocalMode,
-    LocalRuntimeState, LocalStatusResult, RedoableUndoneDoState, TaskStatus,
-    TryArchiveResult, TryCommandResult, UndoCommandResult,
+    LocalRuntimeState, LocalStatusResult, RedoableUndoneDoState, TaskStatus, TryArchiveResult,
+    TryCommandResult, UndoCommandResult,
 };
 use crate::task_history::{
     append_archived_try, append_do_checkpoint, clear_redoable_undone_do,
@@ -244,11 +243,7 @@ fn persist_archived_try(
     )
 }
 
-fn load_archived_try(
-    repo_root: &Path,
-    task_id: &str,
-    try_id: &str,
-) -> Result<ArchivedTryState> {
+fn load_archived_try(repo_root: &Path, task_id: &str, try_id: &str) -> Result<ArchivedTryState> {
     load_archived_try_for_task(repo_root, task_id, try_id)
 }
 
@@ -674,8 +669,7 @@ pub fn execute_undo(repo_root: &Path, workspace_name: &str) -> Result<UndoComman
     }
     sync_task_jj_binding(repo_root, workspace_name, &state.task_id)?;
     let local_status = clear_local_runtime(repo_root, workspace_name)?;
-    let execution_authorization_status =
-        clear_execution_authorization(repo_root, workspace_name)?;
+    let execution_authorization_status = clear_execution_authorization(repo_root, workspace_name)?;
     Ok(UndoCommandResult {
         undone_do,
         local_status,
@@ -720,8 +714,7 @@ pub fn execute_done(repo_root: &Path, workspace_name: &str) -> Result<DoneComman
         &state.description,
     )?;
     let local_status = clear_local_runtime(repo_root, workspace_name)?;
-    let execution_authorization_status =
-        clear_execution_authorization(repo_root, workspace_name)?;
+    let execution_authorization_status = clear_execution_authorization(repo_root, workspace_name)?;
     Ok(DoneCommandResult {
         checkpoint,
         local_status,

@@ -1,10 +1,10 @@
 #![allow(dead_code)]
 
 use std::fs;
-use std::process::{Child, Command, Stdio};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -164,19 +164,14 @@ pub fn recovery_artifacts_dir(repo_root: &Path) -> PathBuf {
     repo_root.join(".kimura").join("runtime").join("recoveries")
 }
 
-pub fn write_execution_authorization_value(
-    repo_root: &Path,
-    workspace_name: &str,
-    value: &Value,
-) {
+pub fn write_execution_authorization_value(repo_root: &Path, workspace_name: &str, value: &Value) {
     let path = execution_authorization_path(repo_root, workspace_name);
-    fs::write(&path, value.to_string())
-        .unwrap_or_else(|err| {
-            panic!(
-                "failed to write execution authorization state {}: {err}",
-                path.display()
-            )
-        });
+    fs::write(&path, value.to_string()).unwrap_or_else(|err| {
+        panic!(
+            "failed to write execution authorization state {}: {err}",
+            path.display()
+        )
+    });
 }
 
 pub fn current_jj_change_id(repo_root: &Path) -> String {

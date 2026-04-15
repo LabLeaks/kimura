@@ -4,9 +4,7 @@ use clap::{value_parser, Args, Subcommand};
 
 use crate::config::{find_repo_root, load_repo_config};
 use crate::error::Result;
-use crate::render::{
-    render_watch_start_result, render_watch_status, render_watch_stop_result,
-};
+use crate::render::{render_watch_start_result, render_watch_status, render_watch_stop_result};
 use crate::watch::{
     run_watch_loop, start_watch, stop_watch, watch_status, WatchRunOptions, WatchStartOptions,
 };

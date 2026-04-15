@@ -26,7 +26,10 @@ fn run_git_in(cwd: &std::path::Path, args: &[&str]) -> String {
 
 fn configure_git_identity(repo_root: &std::path::Path) {
     run_git_in(repo_root, &["config", "user.name", "Kimura Tests"]);
-    run_git_in(repo_root, &["config", "user.email", "kimura-tests@example.com"]);
+    run_git_in(
+        repo_root,
+        &["config", "user.email", "kimura-tests@example.com"],
+    );
 }
 
 fn run_jj_in_with_home(cwd: &std::path::Path, args: &[&str], home: &std::path::Path) -> String {
@@ -61,7 +64,13 @@ fn run_kimura_in_with_home(
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join(".config"))
         .output()
-        .unwrap_or_else(|err| panic!("failed to run kimura {:?} in {}: {err}", args, cwd.display()));
+        .unwrap_or_else(|err| {
+            panic!(
+                "failed to run kimura {:?} in {}: {err}",
+                args,
+                cwd.display()
+            )
+        });
     if !output.status.success() {
         panic!(
             "command failed: kimura {:?} in {}\n{}",
@@ -224,10 +233,7 @@ fn rollup_archives_accepted_top_level_tasks_onto_configured_base() {
     let rollup_base = revision_change_id(&repo_root, "@-");
     set_rollup_base(&repo_root, &rollup_base);
 
-    run_ok(
-        &repo_root,
-        &["task", "create", "--root", "task", "one"],
-    );
+    run_ok(&repo_root, &["task", "create", "--root", "task", "one"]);
     let (task_one_home, task_one_env) = bind_task_to_managed_home(&repo_root, "1");
     run_ok_in_with_owned_env(&task_one_home, &["do", "task", "one"], &task_one_env);
     fs::write(task_one_home.join("task1.txt"), "rolled top task one\n")
@@ -236,10 +242,7 @@ fn rollup_archives_accepted_top_level_tasks_onto_configured_base() {
     run_ok_in_with_owned_env(&task_one_home, &["done"], &task_one_env);
     run_ok(&repo_root, &["task", "accept", "1"]);
 
-    run_ok(
-        &repo_root,
-        &["task", "create", "--root", "task", "two"],
-    );
+    run_ok(&repo_root, &["task", "create", "--root", "task", "two"]);
     let (task_two_home, task_two_env) = bind_task_to_managed_home(&repo_root, "2");
     run_ok_in_with_owned_env(&task_two_home, &["do", "task", "two"], &task_two_env);
     fs::write(task_two_home.join("task2.txt"), "rolled top task two\n")
@@ -319,10 +322,7 @@ fn rollup_onto_base_forgets_and_removes_the_temporary_rollup_workspace() {
     let rollup_base = revision_change_id(&repo_root, "@-");
     set_rollup_base(&repo_root, &rollup_base);
 
-    run_ok(
-        &repo_root,
-        &["task", "create", "--root", "task", "one"],
-    );
+    run_ok(&repo_root, &["task", "create", "--root", "task", "one"]);
     let (task_one_home, task_one_env) = bind_task_to_managed_home(&repo_root, "1");
     run_ok_in_with_owned_env(&task_one_home, &["do", "task", "one"], &task_one_env);
     fs::write(task_one_home.join("task1.txt"), "rolled top task one\n")
@@ -331,10 +331,7 @@ fn rollup_onto_base_forgets_and_removes_the_temporary_rollup_workspace() {
     run_ok_in_with_owned_env(&task_one_home, &["done"], &task_one_env);
     run_ok(&repo_root, &["task", "accept", "1"]);
 
-    run_ok(
-        &repo_root,
-        &["task", "create", "--root", "task", "two"],
-    );
+    run_ok(&repo_root, &["task", "create", "--root", "task", "two"]);
     let (task_two_home, task_two_env) = bind_task_to_managed_home(&repo_root, "2");
     run_ok_in_with_owned_env(&task_two_home, &["do", "task", "two"], &task_two_env);
     fs::write(task_two_home.join("task2.txt"), "rolled top task two\n")
@@ -380,10 +377,7 @@ fn rollup_removes_archived_source_task_workspaces() {
         combined_output(&add_output)
     );
 
-    run_ok(
-        &repo_root,
-        &["task", "create", "--root", "task", "one"],
-    );
+    run_ok(&repo_root, &["task", "create", "--root", "task", "one"]);
     let task_one_start = run_ok_in(&sibling, &["task", "start", "2"]);
     let task_one_home = PathBuf::from(
         task_one_start
@@ -403,10 +397,7 @@ fn rollup_removes_archived_source_task_workspaces() {
     );
     write_task_file(&repo_root, "2", &task_two);
 
-    run_ok(
-        &repo_root,
-        &["task", "create", "--root", "task", "two"],
-    );
+    run_ok(&repo_root, &["task", "create", "--root", "task", "two"]);
     let task_two_start = run_ok_in(&sibling, &["task", "start", "3"]);
     let task_two_home = PathBuf::from(
         task_two_start
@@ -477,8 +468,16 @@ fn rollup_preserves_contributing_source_task_identities() {
             .collect::<Vec<_>>(),
         vec!["1", "2"]
     );
-    assert!(!repo_root.join(".kimura").join("tasks").join("1.toml").exists());
-    assert!(!repo_root.join(".kimura").join("tasks").join("2.toml").exists());
+    assert!(!repo_root
+        .join(".kimura")
+        .join("tasks")
+        .join("1.toml")
+        .exists());
+    assert!(!repo_root
+        .join(".kimura")
+        .join("tasks")
+        .join("2.toml")
+        .exists());
     assert_eq!(
         archived_task_file(&repo_root, "1")["closeout"]["rollup_id"]
             .as_str()
@@ -507,7 +506,12 @@ fn rollup_has_no_git_remote_side_effects() {
     run_git_in(&seed_root, &["commit", "-m", "seed"]);
     run_git_in(
         &seed_root,
-        &["remote", "add", "origin", remote_root.to_str().expect("utf-8 path")],
+        &[
+            "remote",
+            "add",
+            "origin",
+            remote_root.to_str().expect("utf-8 path"),
+        ],
     );
     run_git_in(&seed_root, &["push", "-u", "origin", "main"]);
 
@@ -550,7 +554,11 @@ fn rollup_has_no_git_remote_side_effects() {
 
     write_file(&repo_root, "task1.txt", "base one\n");
     write_file(&repo_root, "task2.txt", "base two\n");
-    run_jj_in_with_home(&repo_root, &["file", "track", "task1.txt", "task2.txt"], &test_home);
+    run_jj_in_with_home(
+        &repo_root,
+        &["file", "track", "task1.txt", "task2.txt"],
+        &test_home,
+    );
     run_jj_in_with_home(&repo_root, &["commit", "-m", "baseline"], &test_home);
     let rollup_base = run_jj_in_with_home(
         &repo_root,
@@ -561,7 +569,12 @@ fn rollup_has_no_git_remote_side_effects() {
     .to_string();
     set_rollup_base(&repo_root, &rollup_base);
 
-    run_kimura_in_with_home(&repo_root, &repo_root, &["task", "create", "--root", "task", "one"], &test_home);
+    run_kimura_in_with_home(
+        &repo_root,
+        &repo_root,
+        &["task", "create", "--root", "task", "one"],
+        &test_home,
+    );
     let task_one_start =
         run_kimura_in_with_home(&repo_root, &repo_root, &["task", "start", "1"], &test_home);
     let task_one_home = PathBuf::from(
@@ -585,7 +598,9 @@ fn rollup_has_no_git_remote_side_effects() {
             task_one_start
                 .lines()
                 .find_map(|line| line.strip_prefix("Session credential path: "))
-                .unwrap_or_else(|| panic!("missing session credential path in output:\n{task_one_start}"))
+                .unwrap_or_else(|| {
+                    panic!("missing session credential path in output:\n{task_one_start}")
+                })
                 .to_string(),
         ),
     ];
@@ -596,7 +611,12 @@ fn rollup_has_no_git_remote_side_effects() {
     run_ok_in_with_owned_env(&task_one_home, &["done"], &task_one_env);
     run_kimura_in_with_home(&repo_root, &repo_root, &["task", "accept", "1"], &test_home);
 
-    run_kimura_in_with_home(&repo_root, &repo_root, &["task", "create", "--root", "task", "two"], &test_home);
+    run_kimura_in_with_home(
+        &repo_root,
+        &repo_root,
+        &["task", "create", "--root", "task", "two"],
+        &test_home,
+    );
     let task_two_start =
         run_kimura_in_with_home(&repo_root, &repo_root, &["task", "start", "2"], &test_home);
     let task_two_home = PathBuf::from(
@@ -620,7 +640,9 @@ fn rollup_has_no_git_remote_side_effects() {
             task_two_start
                 .lines()
                 .find_map(|line| line.strip_prefix("Session credential path: "))
-                .unwrap_or_else(|| panic!("missing session credential path in output:\n{task_two_start}"))
+                .unwrap_or_else(|| {
+                    panic!("missing session credential path in output:\n{task_two_start}")
+                })
                 .to_string(),
         ),
     ];

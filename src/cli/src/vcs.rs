@@ -5,6 +5,8 @@ use std::process::Command;
 
 use crate::error::{CommandError, KimuraError, Result};
 
+const CHANGE_PREFIXES: [&str; 6] = ["A ", "M ", "D ", "R ", "C ", "? "];
+
 fn run_command(program: &str, args: &[&str]) -> Result<String> {
     let rendered_command = std::iter::once(program)
         .chain(args.iter().copied())
@@ -76,6 +78,14 @@ fn normalize_path(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+fn normalize_changed_path(path: &str) -> String {
+    let mut normalized = path.trim().replace('\\', "/");
+    while normalized.starts_with("./") {
+        normalized = normalized[2..].to_string();
+    }
+    normalized
+}
+
 pub fn current_jj_change_id() -> Result<String> {
     run_command("jj", &["log", "-r", "@", "--no-graph", "-T", "change_id"])
 }
@@ -125,6 +135,34 @@ pub fn jj_edit_change(repo_root: &Path, revision: &str) -> Result<()> {
 
 pub fn jj_restore_from_revision(repo_root: &Path, revision: &str) -> Result<()> {
     run_command_in_dir("jj", &["restore", "--from", revision], repo_root).map(|_| ())
+}
+
+pub fn jj_changed_paths(repo_root: &Path) -> Result<Vec<String>> {
+    let output = run_command_in_dir("jj", &["status"], repo_root)?;
+    let mut changed_paths = Vec::new();
+    for raw_line in output.lines() {
+        let line = raw_line.trim_end();
+        if !CHANGE_PREFIXES
+            .iter()
+            .any(|prefix| line.starts_with(prefix))
+        {
+            continue;
+        }
+        let path = normalize_changed_path(line[2..].trim());
+        if !path.is_empty() {
+            changed_paths.push(path);
+        }
+    }
+    Ok(changed_paths)
+}
+
+pub fn jj_restore_paths(repo_root: &Path, paths: &[String]) -> Result<()> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let mut args = vec!["restore"];
+    args.extend(paths.iter().map(String::as_str));
+    run_command_in_dir("jj", &args, repo_root).map(|_| ())
 }
 
 pub fn jj_workspace_add_from(source_cwd: &Path, destination: &Path, name: &str) -> Result<()> {

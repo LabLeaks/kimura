@@ -1,8 +1,8 @@
 use std::fs;
 #[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-#[cfg(unix)]
 use std::os::unix::fs::symlink;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use crate::error::{KimuraError, Result};
@@ -13,7 +13,10 @@ fn normalize_path(path: &Path) -> PathBuf {
 }
 
 fn should_skip_workspace_entry(path: &Path) -> bool {
-    matches!(path.file_name().and_then(|value| value.to_str()), Some(".jj"))
+    matches!(
+        path.file_name().and_then(|value| value.to_str()),
+        Some(".jj")
+    )
 }
 
 fn copy_entry(source: &Path, destination: &Path) -> Result<()> {

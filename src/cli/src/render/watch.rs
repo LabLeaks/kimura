@@ -18,7 +18,11 @@ pub fn render_watch_status(result: &WatchStatusResult) -> String {
         ),
         format!(
             "Active task: {}",
-            if result.execution_authorization_status.active_task_id.is_empty() {
+            if result
+                .execution_authorization_status
+                .active_task_id
+                .is_empty()
+            {
                 "(none)".to_string()
             } else {
                 result.execution_authorization_status.active_task_id.clone()
@@ -81,7 +85,10 @@ pub fn render_watch_status(result: &WatchStatusResult) -> String {
             }
         ));
         if !authorization.description.is_empty() {
-            lines.push(format!("Authorization description: {}", authorization.description));
+            lines.push(format!(
+                "Authorization description: {}",
+                authorization.description
+            ));
         }
         if !authorization.authorized_at.is_empty() {
             lines.push(format!("Authorized at: {}", authorization.authorized_at));

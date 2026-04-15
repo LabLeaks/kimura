@@ -39,7 +39,9 @@ pub enum TaskStateError {
         descendant_id: String,
     },
 
-    #[error("rollup selection cannot include multiple tasks from fork lineage {lineage_id}: {task_ids}")]
+    #[error(
+        "rollup selection cannot include multiple tasks from fork lineage {lineage_id}: {task_ids}"
+    )]
     RollupSelectionForkLineageConflict {
         lineage_id: String,
         task_ids: String,

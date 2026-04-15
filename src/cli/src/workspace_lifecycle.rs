@@ -1,35 +1,32 @@
 use std::path::Path;
 
 use crate::error::{KimuraError, Result, TaskStateError};
-use crate::execution_auth::{
-    create_task_session_credential, release_execution_authorization,
-};
+use crate::execution_auth::{create_task_session_credential, release_execution_authorization};
 use crate::lease_registry::{
-    clear_active_task_workspace_lease, require_active_session_id,
-    write_active_task_workspace_lease,
+    clear_active_task_workspace_lease, require_active_session_id, write_active_task_workspace_lease,
 };
 use crate::local::{clear_local_state, inspect_local_state, local_state_path};
 use crate::model::{KimuraConfig, TaskFile, TaskPauseResult, TaskStartResult};
 use crate::recovery::{
-    ForcedTaskOperation, ensure_recovery_key_from_stdin, force_revoke_task_workspace_authority,
-    write_recovery_artifact,
+    ensure_recovery_key_from_stdin, force_revoke_task_workspace_authority, write_recovery_artifact,
+    ForcedTaskOperation,
 };
 use crate::task_runtime::clear_task_runtime_bindings_except;
 use crate::task_store::{
     find_task_path_by_id, load_task, parse_task_file, resolve_task_path, write_task_file,
 };
-use crate::task_workspace::{
-    ensure_managed_task_workspace_home, ensure_task_workspace_home,
-};
+use crate::task_workspace::{ensure_managed_task_workspace_home, ensure_task_workspace_home};
 use crate::vcs::{current_jj_change_id_in, workspace_root_for};
 use crate::wire::WorkspaceStateDto;
 use crate::workspace::{
-    apply_workspace_permission_friction, clear_workspace_permission_friction,
-    read_workspace_state, workspace_state_path, write_workspace_state,
-    write_workspace_task_id,
+    apply_workspace_permission_friction, clear_workspace_permission_friction, read_workspace_state,
+    workspace_state_path, write_workspace_state, write_workspace_task_id,
 };
 
-fn force_pause_task_with_recovery(repo_root: &Path, task: &mut TaskFile) -> Result<TaskPauseResult> {
+fn force_pause_task_with_recovery(
+    repo_root: &Path,
+    task: &mut TaskFile,
+) -> Result<TaskPauseResult> {
     if task.jj.workspace.trim().is_empty() {
         return Err(TaskStateError::WorkspaceHasNoActiveTask {
             workspace: "default".to_string(),
@@ -103,12 +100,8 @@ fn pause_task_internal(repo_root: &Path, task: &mut TaskFile) -> Result<TaskPaus
         }
         .into());
     }
-    let _execution_authorization_status = release_execution_authorization(
-        repo_root,
-        &task.jj.workspace,
-        &workspace_root,
-        &task.id,
-    )?;
+    let _execution_authorization_status =
+        release_execution_authorization(repo_root, &task.jj.workspace, &workspace_root, &task.id)?;
     crate::lease_registry::clear_active_task_workspace_lease_if_matches(
         repo_root,
         &task.jj.workspace,
@@ -325,12 +318,8 @@ pub(crate) fn resume_task(repo_root: &Path, task_id: &str) -> Result<TaskStartRe
     )?;
     task.jj.change_id = current_jj_change_id_in(&workspace_root)?;
     write_task_file(&task)?;
-    let session_credential_path = create_task_session_credential(
-        repo_root,
-        &workspace_name,
-        &workspace_root,
-        &task.id,
-    )?;
+    let session_credential_path =
+        create_task_session_credential(repo_root, &workspace_name, &workspace_root, &task.id)?;
     let session_id =
         require_active_session_id(repo_root, &workspace_name, &workspace_root, &task.id)?;
     write_active_task_workspace_lease(

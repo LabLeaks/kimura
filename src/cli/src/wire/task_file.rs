@@ -3,9 +3,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    AcceptanceItem, AcceptanceKind, AcceptanceStatus, ArchivedTryState, CheckState,
-    CloseoutState, DoCheckpoint, JjBinding, RedoableUndoneDoState, TaskContext, TaskFile,
-    TaskStatus,
+    AcceptanceItem, AcceptanceKind, AcceptanceStatus, ArchivedTryState, CheckState, CloseoutState,
+    DoCheckpoint, JjBinding, RedoableUndoneDoState, TaskContext, TaskFile, TaskStatus,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

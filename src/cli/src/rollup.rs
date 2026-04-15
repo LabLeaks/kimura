@@ -9,12 +9,13 @@ use crate::error::{KimuraError, Result, TaskStateError};
 use crate::model::{KimuraConfig, RollupRecord, RollupResult, TaskFile, TaskStatus};
 use crate::task_graph::{fork_family_root_id, load_descendant_tasks};
 use crate::task_ids::archived_tasks_dir;
-use crate::task_store::{delete_task_file, load_task, parse_task_file, resolve_task_path, write_task_file};
+use crate::task_store::{
+    delete_task_file, load_task, parse_task_file, resolve_task_path, write_task_file,
+};
 use crate::task_workspace::{
     cleanup_managed_workspace, ensure_managed_workspace_ignore_entry,
     managed_workspace_path_for_name,
 };
-use crate::workspace_lifecycle::ensure_task_home_binding;
 use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
     jj_new_change, jj_squash_into, jj_workspace_add, list_workspaces,
@@ -24,6 +25,7 @@ use crate::workspace::{
     apply_workspace_permission_friction, clear_workspace_permission_friction, read_workspace_state,
     workspace_state_path,
 };
+use crate::workspace_lifecycle::ensure_task_home_binding;
 
 fn rollups_dir(repo_root: &Path) -> PathBuf {
     repo_root.join(".kimura").join("rollups")
@@ -253,7 +255,8 @@ fn rollup_into_parent(
             ))
         })?;
 
-    let parent_workspace_state = read_workspace_state(&workspace_state_path(repo_root, &parent.jj.workspace));
+    let parent_workspace_state =
+        read_workspace_state(&workspace_state_path(repo_root, &parent.jj.workspace));
     clear_workspace_permission_friction(repo_root, &workspace_root)?;
     roll_into_revision(&workspace_root, &parent.jj.change_id, tasks)?;
     let result_change_id = current_jj_change_id_in(&workspace_root)?;

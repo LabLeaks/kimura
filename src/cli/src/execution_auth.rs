@@ -12,9 +12,7 @@ use crate::lease_session::{
     current_session_credential_path, revoke_task_session_credentials, session_master_secret,
     verify_session_credential,
 };
-use crate::model::{
-    ExecutionAuthorizationState, ExecutionAuthorizationStatusResult, LocalMode,
-};
+use crate::model::{ExecutionAuthorizationState, ExecutionAuthorizationStatusResult, LocalMode};
 use crate::vcs::workspace_root_for;
 use crate::wire::ExecutionAuthorizationStateDto;
 use crate::workspace::{read_workspace_task_id, workspace_state_path};
@@ -97,13 +95,12 @@ pub fn load_execution_authorization(path: &Path) -> Result<Option<ExecutionAutho
         context: format!("reading {}", path.display()),
         source,
     })?;
-    let state =
-        toml::from_str::<ExecutionAuthorizationStateDto>(&raw).map_err(|source| {
-            KimuraError::TomlParse {
+    let state = toml::from_str::<ExecutionAuthorizationStateDto>(&raw).map_err(|source| {
+        KimuraError::TomlParse {
             path: path.to_path_buf(),
             source,
         }
-        })?;
+    })?;
     Ok(Some(state.into()))
 }
 
@@ -185,8 +182,12 @@ pub fn inspect_execution_authorization_for_active_task(
         Some(state) => execution_authorization_signature_valid(state)?,
         None => false,
     };
-    let writes_authorized =
-        writes_are_authorized(repo_root, workspace_name, authorization.as_ref(), active_task_id);
+    let writes_authorized = writes_are_authorized(
+        repo_root,
+        workspace_name,
+        authorization.as_ref(),
+        active_task_id,
+    );
 
     Ok(ExecutionAuthorizationStatusResult {
         workspace: workspace_name.to_string(),
