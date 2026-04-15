@@ -1,10 +1,10 @@
-/**
-@module KIMURA.TESTS.SUPPORT.WORKSPACE
-Shared integration-test helpers for managed workspace paths, runtime state, and fixture workspace setup.
-*/
-// @implements KIMURA.TESTS.SUPPORT.WORKSPACE
 #![allow(dead_code)]
 
+/**
+@module KIMURA.TESTS.SUPPORT.WORKSPACE
+Shared integration-test helpers for managed workspace inspection and controlled runtime fixture setup when integration scenarios cannot yet be bootstrapped purely through public CLI flows.
+*/
+// @implements KIMURA.TESTS.SUPPORT.WORKSPACE
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;

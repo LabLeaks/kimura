@@ -1,6 +1,6 @@
 /**
 @module KIMURA.DOMAIN.TASK_HISTORY
-Stores the user-visible execution narrative of a task—mainline `do` checkpoints, archived `try` branches, and the one redo slot—rather than raw JJ mechanics.
+Stores the user-visible execution narrative of a task—mainline `do` checkpoints, archived `try` branches, and the one redo slot—using snapshots supplied by runtime transitions instead of looking up live policy state itself.
 */
 // @implements KIMURA.DOMAIN.TASK_HISTORY
 use std::path::Path;
@@ -10,7 +10,6 @@ use chrono::Utc;
 use crate::error::{Result, TaskStateError};
 use crate::model::{ArchivedTryState, DoCheckpoint, RedoableUndoneDoState, TryArchiveResult};
 use crate::task_store::{load_task, parse_task_file, resolve_task_path, write_task_file};
-use crate::vcs::{current_jj_change_id_in, workspace_root_for};
 
 #[derive(Debug, Clone)]
 pub struct ArchivedTryAppendInput {
@@ -30,17 +29,17 @@ pub fn append_do_checkpoint(
     workspace_name: &str,
     task_id: &str,
     description: &str,
+    change_id: &str,
 ) -> Result<DoCheckpoint> {
     let task_path = resolve_task_path(repo_root, task_id)?;
     let mut task = parse_task_file(&task_path)?;
-    let workspace_root = workspace_root_for(repo_root, workspace_name)?;
     task.jj.workspace = workspace_name.to_string();
-    task.jj.change_id = current_jj_change_id_in(&workspace_root)?;
+    task.jj.change_id = change_id.to_string();
     let checkpoint = DoCheckpoint {
         id: do_id.to_string(),
         description: description.trim().to_string(),
         workspace: workspace_name.to_string(),
-        change_id: task.jj.change_id.clone(),
+        change_id: change_id.to_string(),
         recorded_at: Utc::now().to_rfc3339(),
     };
     task.do_history.push(checkpoint.clone());

@@ -1,9 +1,10 @@
 /**
 @module KIMURA.EDGE.RENDER.TASK_VIEW
-Renders task status, task show, and cancel outputs from task-view read models.
+Renders task inspection and cancel outputs from owned task-view read models instead of restitching task, runtime, and graph state ad hoc.
 */
 // @implements KIMURA.EDGE.RENDER.TASK_VIEW
 use crate::model::{AcceptanceStatus, CancelResult, LocalMode, LocalRuntimeState, TaskFile};
+use crate::task_view::{TaskShowView, TaskStatusView};
 
 fn render_task_list_section(lines: &mut Vec<String>, heading: &str, tasks: &[TaskFile]) {
     lines.push(format!("{heading}:"));
@@ -95,23 +96,12 @@ fn render_redoable_undone_do(lines: &mut Vec<String>, task: &TaskFile) {
     ));
 }
 
-pub fn render_active_task_status(
-    workspace_name: &str,
-    task: &TaskFile,
-    current_execution: Option<&LocalRuntimeState>,
-    live_descendants: &[TaskFile],
-    rolled_up_descendants: &[TaskFile],
-) -> String {
+pub fn render_active_task_status(workspace_name: &str, view: &TaskStatusView) -> String {
     [
         format!("Workspace: {workspace_name}"),
-        format!("Active task: {}", task.id),
+        format!("Active task: {}", view.task.id),
         String::new(),
-        render_task_status(
-            task,
-            current_execution,
-            live_descendants,
-            rolled_up_descendants,
-        ),
+        render_task_status(view),
     ]
     .join("\n")
 }
@@ -120,33 +110,18 @@ pub fn render_no_active_task_status(workspace_name: &str) -> String {
     format!("No active kimura task for workspace: {workspace_name}")
 }
 
-pub fn render_paused_task_status(
-    workspace_name: &str,
-    task: &TaskFile,
-    current_execution: Option<&LocalRuntimeState>,
-    live_descendants: &[TaskFile],
-    rolled_up_descendants: &[TaskFile],
-) -> String {
+pub fn render_paused_task_status(workspace_name: &str, view: &TaskStatusView) -> String {
     [
         format!("Workspace: {workspace_name}"),
-        format!("Paused task: {}", task.id),
+        format!("Paused task: {}", view.task.id),
         String::new(),
-        render_task_status(
-            task,
-            current_execution,
-            live_descendants,
-            rolled_up_descendants,
-        ),
+        render_task_status(view),
     ]
     .join("\n")
 }
 
-pub fn render_task_status(
-    task: &TaskFile,
-    current_execution: Option<&LocalRuntimeState>,
-    live_descendants: &[TaskFile],
-    rolled_up_descendants: &[TaskFile],
-) -> String {
+pub fn render_task_status(view: &TaskStatusView) -> String {
+    let task = &view.task;
     let mut passed = 0usize;
     let mut pending = 0usize;
     let mut failed = 0usize;
@@ -187,7 +162,7 @@ pub fn render_task_status(
     if !task.depends_on.is_empty() {
         lines.push(format!("Depends on: {}", task.depends_on.join(", ")));
     }
-    if let Some(state) = current_execution {
+    if let Some(state) = view.local_status.state.as_ref() {
         render_current_execution_node(&mut lines, state);
     }
     render_do_history(&mut lines, task);
@@ -216,19 +191,20 @@ pub fn render_task_status(
         }
     }
 
-    render_task_list_section(&mut lines, "Live subtasks", live_descendants);
-    if !rolled_up_descendants.is_empty() {
-        render_task_list_section(&mut lines, "Rolled-up descendants", rolled_up_descendants);
+    render_task_list_section(&mut lines, "Live subtasks", &view.live_descendants);
+    if !view.rolled_up_descendants.is_empty() {
+        render_task_list_section(
+            &mut lines,
+            "Rolled-up descendants",
+            &view.rolled_up_descendants,
+        );
     }
 
     lines.join("\n")
 }
 
-pub fn render_task_show(
-    task: &TaskFile,
-    live_descendants: &[TaskFile],
-    rolled_up_descendants: &[TaskFile],
-) -> String {
+pub fn render_task_show(view: &TaskShowView) -> String {
+    let task = &view.task;
     let mut lines = vec![
         format!("Task: {} {}", task.id, task.title),
         format!("Status: {}", task.status),
@@ -353,9 +329,13 @@ pub fn render_task_show(
         }
     }
 
-    render_task_list_section(&mut lines, "Live subtasks", live_descendants);
-    if !rolled_up_descendants.is_empty() {
-        render_task_list_section(&mut lines, "Rolled-up descendants", rolled_up_descendants);
+    render_task_list_section(&mut lines, "Live subtasks", &view.live_descendants);
+    if !view.rolled_up_descendants.is_empty() {
+        render_task_list_section(
+            &mut lines,
+            "Rolled-up descendants",
+            &view.rolled_up_descendants,
+        );
     }
 
     lines.join("\n")

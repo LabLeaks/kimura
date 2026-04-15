@@ -1,6 +1,6 @@
 /**
 @module KIMURA.TESTS.INIT
-Integration tests that verify repository initialization, JJ bootstrap, and Git adoption behavior.
+Integration tests that verify repository initialization together with the first task-creation, inheritance, and child workspace-seeding flows layered on top of that bootstrap.
 */
 // @implements KIMURA.TESTS.INIT
 mod common;

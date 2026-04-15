@@ -12,20 +12,23 @@ use crate::task_graph::{load_descendant_tasks, load_rolled_up_descendant_tasks};
 use crate::task_store::load_task;
 use crate::workspace_lifecycle::{active_task, paused_task};
 
-pub(crate) struct TaskStatusView {
+#[derive(Debug, Clone)]
+pub struct TaskStatusView {
     pub task: TaskFile,
     pub local_status: LocalStatusResult,
     pub live_descendants: Vec<TaskFile>,
     pub rolled_up_descendants: Vec<TaskFile>,
 }
 
-pub(crate) enum ActiveTaskStatusView {
+#[derive(Debug, Clone)]
+pub enum ActiveTaskStatusView {
     None,
     Paused(TaskStatusView),
     Active(TaskStatusView),
 }
 
-pub(crate) struct TaskShowView {
+#[derive(Debug, Clone)]
+pub struct TaskShowView {
     pub task: TaskFile,
     pub live_descendants: Vec<TaskFile>,
     pub rolled_up_descendants: Vec<TaskFile>,
@@ -47,7 +50,7 @@ fn load_task_context_view(
     })
 }
 
-pub(crate) fn load_active_task_status_view(
+pub fn load_active_task_status_view(
     repo_root: &Path,
     workspace_name: &str,
 ) -> Result<ActiveTaskStatusView> {
@@ -68,7 +71,7 @@ pub(crate) fn load_active_task_status_view(
     Ok(ActiveTaskStatusView::None)
 }
 
-pub(crate) fn load_task_show_view(repo_root: &Path, task_id: &str) -> Result<TaskShowView> {
+pub fn load_task_show_view(repo_root: &Path, task_id: &str) -> Result<TaskShowView> {
     let task = load_task(repo_root, task_id)?;
     let live_descendants = load_descendant_tasks(repo_root, &task.id)?;
     let rolled_up_descendants = load_rolled_up_descendant_tasks(repo_root, &task.id)?;

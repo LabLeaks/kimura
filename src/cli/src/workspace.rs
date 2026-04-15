@@ -1,6 +1,6 @@
 /**
 @module KIMURA.SUBSTRATE.WORKSPACE
-Provides managed workspace filesystem helpers and workspace-state persistence beneath runtime workflow policy.
+Provides low-level managed workspace filesystem helpers and workspace-state persistence without owning higher-level task or fork policy.
 */
 // @implements KIMURA.SUBSTRATE.WORKSPACE
 use std::fs;
@@ -17,21 +17,17 @@ fn normalize_path(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn should_skip_workspace_entry(path: &Path) -> bool {
-    matches!(
-        path.file_name().and_then(|value| value.to_str()),
-        Some(".jj")
-    )
-}
-
-fn copy_entry(source: &Path, destination: &Path) -> Result<()> {
+fn copy_entry<Skip>(source: &Path, destination: &Path, should_skip: &Skip) -> Result<()>
+where
+    Skip: Fn(&Path) -> bool,
+{
     let metadata = fs::symlink_metadata(source).map_err(|source_err| KimuraError::Io {
         context: format!("reading {}", source.display()),
         source: source_err,
     })?;
 
     if metadata.is_dir() {
-        mirror_workspace_contents(source, destination)?;
+        sync_directory_contents(source, destination, should_skip)?;
         return Ok(());
     }
 
@@ -97,7 +93,14 @@ fn remove_entry(path: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn mirror_workspace_contents(source_root: &Path, destination_root: &Path) -> Result<()> {
+pub(crate) fn sync_directory_contents<Skip>(
+    source_root: &Path,
+    destination_root: &Path,
+    should_skip: &Skip,
+) -> Result<()>
+where
+    Skip: Fn(&Path) -> bool,
+{
     fs::create_dir_all(destination_root).map_err(|source| KimuraError::Io {
         context: format!("creating {}", destination_root.display()),
         source,
@@ -113,7 +116,7 @@ pub fn mirror_workspace_contents(source_root: &Path, destination_root: &Path) ->
             source,
         })?;
         let path = entry.path();
-        if should_skip_workspace_entry(&path) {
+        if should_skip(&path) {
             continue;
         }
         source_entries.insert(entry.file_name(), path);
@@ -128,7 +131,7 @@ pub fn mirror_workspace_contents(source_root: &Path, destination_root: &Path) ->
             source,
         })?;
         let path = entry.path();
-        if should_skip_workspace_entry(&path) {
+        if should_skip(&path) {
             continue;
         }
         if !source_entries.contains_key(&entry.file_name()) {
@@ -138,7 +141,7 @@ pub fn mirror_workspace_contents(source_root: &Path, destination_root: &Path) ->
 
     for (name, source_path) in source_entries {
         let destination_path = destination_root.join(name);
-        copy_entry(&source_path, &destination_path)?;
+        copy_entry(&source_path, &destination_path, should_skip)?;
     }
 
     Ok(())

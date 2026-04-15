@@ -1,10 +1,10 @@
-/**
-@module KIMURA.TESTS.SUPPORT.TASK
-Shared integration-test helpers for task-file inspection, task-state lookup, and fixture task setup.
-*/
-// @implements KIMURA.TESTS.SUPPORT.TASK
 #![allow(dead_code)]
 
+/**
+@module KIMURA.TESTS.SUPPORT.TASK
+Shared integration-test helpers for task-file inspection plus controlled fixture mutation where the product surface does not yet expose a first-class setup path.
+*/
+// @implements KIMURA.TESTS.SUPPORT.TASK
 use std::fs;
 use std::path::{Path, PathBuf};
 

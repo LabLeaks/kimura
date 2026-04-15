@@ -5,7 +5,7 @@ Owns the guarded workflow transitions where authority, sequencing, and current s
 // @implements KIMURA.RUNTIME
 /**
 @module KIMURA.RUNTIME.WORKSPACE_LIFECYCLE
-Owns who currently occupies a task workspace and how shells and session credentials move between idle, active, paused, and resumed task states.
+Owns who currently occupies a task workspace and how lease state, session credentials, workspace bindings, and permission friction move between idle, active, paused, and resumed task states.
 */
 // @implements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE
 use std::path::Path;

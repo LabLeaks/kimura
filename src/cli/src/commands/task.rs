@@ -242,28 +242,10 @@ pub fn run_status() -> Result<ExitCode> {
             println!("{}", render_no_active_task_status(&workspace_name));
         }
         ActiveTaskStatusView::Paused(view) => {
-            println!(
-                "{}",
-                render_paused_task_status(
-                    &workspace_name,
-                    &view.task,
-                    view.local_status.state.as_ref(),
-                    &view.live_descendants,
-                    &view.rolled_up_descendants
-                )
-            );
+            println!("{}", render_paused_task_status(&workspace_name, &view));
         }
         ActiveTaskStatusView::Active(view) => {
-            println!(
-                "{}",
-                render_active_task_status(
-                    &workspace_name,
-                    &view.task,
-                    view.local_status.state.as_ref(),
-                    &view.live_descendants,
-                    &view.rolled_up_descendants
-                )
-            );
+            println!("{}", render_active_task_status(&workspace_name, &view));
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -272,14 +254,7 @@ pub fn run_status() -> Result<ExitCode> {
 fn run_show(args: TaskShowArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
     let view = load_task_show_view(&repo_root, &args.task_id)?;
-    println!(
-        "{}",
-        render_task_show(
-            &view.task,
-            &view.live_descendants,
-            &view.rolled_up_descendants
-        )
-    );
+    println!("{}", render_task_show(&view));
     Ok(ExitCode::SUCCESS)
 }
 

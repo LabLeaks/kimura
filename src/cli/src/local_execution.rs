@@ -717,6 +717,7 @@ pub fn execute_done(repo_root: &Path, workspace_name: &str) -> Result<DoneComman
         workspace_name,
         &state.task_id,
         &state.description,
+        &current_jj_change_id_in(&workspace_root_for(repo_root, workspace_name)?)?,
     )?;
     let local_status = clear_local_runtime(repo_root, workspace_name)?;
     let execution_authorization_status = clear_execution_authorization(repo_root, workspace_name)?;

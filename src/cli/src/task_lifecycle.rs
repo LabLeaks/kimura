@@ -1,6 +1,6 @@
 /**
 @module KIMURA.DOMAIN.TASK_LIFECYCLE
-Owns exceptional task-level mutations like `fork` and `cancel` that change task existence or lineage, rather than day-to-day local execution.
+Owns exceptional task-level mutations like `fork` and `cancel`, including the explicit policy for how task workspaces are seeded or cleared when task existence and lineage change.
 */
 // @implements KIMURA.DOMAIN.TASK_LIFECYCLE
 use std::path::{Path, PathBuf};
@@ -27,8 +27,12 @@ use crate::vcs::{
 };
 use crate::workspace::{
     apply_workspace_permission_friction, clear_workspace_permission_friction,
-    mirror_workspace_contents,
+    sync_directory_contents,
 };
+
+fn should_skip_fork_workspace_entry(path: &Path) -> bool {
+    matches!(path.file_name().and_then(|value| value.to_str()), Some(".jj"))
+}
 
 pub fn fork_task(
     repo_root: &Path,
@@ -68,7 +72,11 @@ pub fn fork_task(
         let duplicated_change_id = jj_duplicate_change(&workspace_root, &source.jj.change_id)?;
         jj_edit_change(&workspace_root, &duplicated_change_id)?;
         jj_restore_from_revision(&workspace_root, &duplicated_change_id)?;
-        mirror_workspace_contents(&source_workspace_root, &workspace_root)?;
+        sync_directory_contents(
+            &source_workspace_root,
+            &workspace_root,
+            &should_skip_fork_workspace_entry,
+        )?;
 
         let task_path = tasks_dir.join(format!("{forked_task_id}.toml"));
         let mut forked = fork_task_contract_copy(&source, task_path, forked_task_id);

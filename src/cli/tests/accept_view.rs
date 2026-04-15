@@ -5,7 +5,7 @@ Verifies the product contract and architecture seams through integration tests t
 // @implements KIMURA.TESTS
 /**
 @module KIMURA.TESTS.ACCEPTANCE
-Integration tests that verify task check, approval, and accept behavior at the user-facing CLI surface.
+Integration tests that verify task check, approval, accept, and the closely related task-view surfaces those flows expose at the user-facing CLI.
 */
 // @implements KIMURA.TESTS.ACCEPTANCE
 mod common;
