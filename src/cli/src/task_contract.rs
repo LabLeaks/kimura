@@ -6,9 +6,8 @@ use crate::model::{
     AcceptanceStatus, CheckState, CloseoutState, JjBinding, KimuraConfig,
     RedoableUndoneDoState, TaskFile, TaskStatus,
 };
-use crate::task_store::{
-    create_task_file, load_task, next_task_id, parse_task_file, write_task_file,
-};
+use crate::task_ids::next_task_id;
+use crate::task_store::{load_task, parse_task_file, write_task_file};
 use crate::template::{default_template_path, resolve_template_ref};
 
 #[derive(Debug, Clone)]
@@ -29,6 +28,39 @@ fn merge_unique_strings(target: &mut Vec<String>, source: &[String]) {
 fn inherit_parent_context(task: &mut TaskFile, parent: &TaskFile) {
     merge_unique_strings(&mut task.context.refs, &parent.context.refs);
     merge_unique_strings(&mut task.context.guidance, &parent.context.guidance);
+}
+
+fn create_task_file(
+    task_path: PathBuf,
+    task_id: String,
+    title: String,
+    parent_task: String,
+    config: &KimuraConfig,
+) -> TaskFile {
+    TaskFile {
+        path: task_path,
+        id: task_id,
+        contract_digest: String::new(),
+        forked_from_task: String::new(),
+        has_forks: false,
+        title,
+        status: TaskStatus::Planned,
+        parent_task,
+        depends_on: Vec::new(),
+        description: String::new(),
+        planned_work: Vec::new(),
+        context: crate::task_types::TaskContext {
+            refs: config.canonical_refs.clone(),
+            guidance: Vec::new(),
+        },
+        jj: JjBinding::default(),
+        do_history: Vec::new(),
+        redoable_undone_do: RedoableUndoneDoState::default(),
+        archived_tries: Vec::new(),
+        check: CheckState::default(),
+        acceptance: Vec::new(),
+        closeout: CloseoutState::default(),
+    }
 }
 
 pub fn fork_task_contract_copy(source: &TaskFile, path: PathBuf, task_id: String) -> TaskFile {

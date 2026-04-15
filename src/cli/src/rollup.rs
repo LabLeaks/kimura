@@ -8,7 +8,8 @@ use crate::config::load_repo_config;
 use crate::error::{KimuraError, Result, TaskStateError};
 use crate::model::{KimuraConfig, RollupRecord, RollupResult, TaskFile, TaskStatus};
 use crate::task_graph::{fork_family_root_id, load_descendant_tasks};
-use crate::task_store::{archive_task_for_rollup, load_task};
+use crate::task_ids::archived_tasks_dir;
+use crate::task_store::{delete_task_file, load_task, parse_task_file, resolve_task_path, write_task_file};
 use crate::task_workspace::{
     cleanup_managed_workspace, ensure_managed_workspace_ignore_entry,
     managed_workspace_path_for_name,
@@ -189,6 +190,39 @@ fn archive_selected_tasks(
         archived.push(task_id.clone());
     }
     Ok(archived)
+}
+
+fn archive_task_for_rollup(
+    repo_root: &Path,
+    tasks_dir: &Path,
+    task_id: &str,
+    rollup_id: &str,
+) -> Result<PathBuf> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    crate::task_runtime::clear_task_runtime_bindings(repo_root, &task.id)?;
+    if !task.jj.workspace.trim().is_empty() {
+        cleanup_managed_workspace(repo_root, &task.jj.workspace)?;
+    }
+
+    let archive_dir = archived_tasks_dir(tasks_dir);
+    fs::create_dir_all(&archive_dir).map_err(|source| KimuraError::Io {
+        context: format!("creating {}", archive_dir.display()),
+        source,
+    })?;
+
+    let archived_at = Utc::now().to_rfc3339();
+    let original_path = task.path.clone();
+    task.status = TaskStatus::RolledUp;
+    task.closeout.archived_at = archived_at.clone();
+    task.closeout.rolled_up_at = archived_at;
+    task.closeout.rollup_id = rollup_id.to_string();
+
+    let archive_path = archive_dir.join(format!("{}.toml", task.id));
+    task.path = archive_path.clone();
+    write_task_file(&task)?;
+    delete_task_file(&original_path)?;
+    Ok(archive_path)
 }
 
 fn rollup_into_parent(

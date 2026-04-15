@@ -24,6 +24,7 @@ mod task_history;
 mod task_contract;
 mod task_graph;
 mod task_lifecycle;
+mod task_ids;
 mod task_runtime;
 mod task_store;
 mod task_types;
