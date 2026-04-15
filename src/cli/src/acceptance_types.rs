@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.ACCEPTANCE.TYPES
+Defines acceptance-domain result and contract item types shared between acceptance logic and rendering.
+*/
+// @implements KIMURA.RUNTIME.ACCEPTANCE.TYPES
 use std::fmt;
 
 use serde::{Deserialize, Serialize};

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.CLI.BOOTSTRAP
+Process bootstrap that assembles the compiled kimura binary and enters the top-level CLI dispatcher.
+*/
+// @implements KIMURA.EDGE.CLI.BOOTSTRAP
 use std::process::ExitCode;
 
 mod acceptance;

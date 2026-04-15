@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.LOCAL_EXECUTION
+Integration tests that verify the do, try, done, undo, redo, and task-workspace lifecycle contract.
+*/
+// @implements KIMURA.TESTS.LOCAL_EXECUTION
 mod common;
 
 use std::path::{Path, PathBuf};

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.INIT
+Integration tests that verify repository initialization, JJ bootstrap, and Git adoption behavior.
+*/
+// @implements KIMURA.TESTS.INIT
 mod common;
 
 use std::fs;

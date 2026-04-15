@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.WATCH
+Integration tests that verify watcher control commands and JJ-visible write reconciliation behavior.
+*/
+// @implements KIMURA.TESTS.WATCH
 mod common;
 
 use std::fs;

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.ERRORS
+Defines shared error and state-failure types surfaced across the CLI edge.
+*/
+// @implements KIMURA.EDGE.ERRORS
 use std::path::PathBuf;
 
 use thiserror::Error;

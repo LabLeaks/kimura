@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.ACCEPTANCE
+Integration tests that verify task check, approval, and accept behavior at the user-facing CLI surface.
+*/
+// @implements KIMURA.TESTS.ACCEPTANCE
 mod common;
 
 use common::*;

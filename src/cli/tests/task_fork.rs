@@ -1,3 +1,4 @@
+// @implements KIMURA.TESTS.TASK_LIFECYCLE
 mod common;
 
 use std::fs;

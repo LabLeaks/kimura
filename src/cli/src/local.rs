@@ -1,3 +1,8 @@
+/**
+@module KIMURA.SUBSTRATE.LOCAL_RUNTIME_STATE
+Persists and inspects repo-local local-execution runtime state beneath the owned local-execution policy layer.
+*/
+// @implements KIMURA.SUBSTRATE.LOCAL_RUNTIME_STATE
 use std::fs;
 use std::path::{Path, PathBuf};
 

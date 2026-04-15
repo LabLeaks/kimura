@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.RENDER.TEMPLATE
+Renders template listing, resolution, creation, and editor-opening messages for the CLI edge.
+*/
+// @implements KIMURA.EDGE.RENDER.TEMPLATE
 use std::path::{Path, PathBuf};
 
 pub fn render_template_list(templates: &[(String, PathBuf)], default_path: &Path) -> String {

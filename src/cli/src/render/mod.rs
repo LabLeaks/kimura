@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.RENDER.REGISTRY
+Render-edge registry that assembles the concrete renderer modules beneath the CLI edge layer.
+*/
+// @implements KIMURA.EDGE.RENDER.REGISTRY
 mod acceptance;
 mod errors;
 mod init;

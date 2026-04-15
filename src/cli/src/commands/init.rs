@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.COMMANDS.INIT
+Initialization command edge handler that translates CLI init flags into repo-bootstrap calls.
+*/
+// @implements KIMURA.EDGE.COMMANDS.INIT
 use std::env;
 use std::process::ExitCode;
 

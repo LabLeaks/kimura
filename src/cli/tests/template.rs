@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.TEMPLATES
+Integration tests that verify template listing, creation, resolution, and default-template behavior.
+*/
+// @implements KIMURA.TESTS.TEMPLATES
 mod common;
 
 use std::fs;

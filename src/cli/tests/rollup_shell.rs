@@ -1,3 +1,4 @@
+// @implements KIMURA.TESTS.SHELL
 mod common;
 
 use common::*;

@@ -1,3 +1,4 @@
+// @implements KIMURA.TESTS.ACCEPTANCE
 mod common;
 
 use common::*;

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.HARNESS_BOUNDARY
+Integration tests that verify repo-local kimura state is not guarded by an extra in-process sandbox layer.
+*/
+// @implements KIMURA.TESTS.HARNESS_BOUNDARY
 mod common;
 
 use std::fs;

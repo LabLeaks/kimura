@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.RENDER.ERRORS
+Renders user-facing error messages and task-state hints for the CLI edge.
+*/
+// @implements KIMURA.EDGE.RENDER.ERRORS
 use crate::error::{KimuraError, TaskStateError};
 
 fn render_task_state_error(error: &TaskStateError) -> String {

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.TASK_LIFECYCLE
+Integration tests that verify task cancel behavior, archival rules, and lifecycle edge conditions.
+*/
+// @implements KIMURA.TESTS.TASK_LIFECYCLE
 mod common;
 
 use std::fs;

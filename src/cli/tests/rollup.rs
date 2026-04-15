@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.ROLLUP
+Integration tests that verify rollup planning, lineage rules, provenance, and JJ-backed integration behavior.
+*/
+// @implements KIMURA.TESTS.ROLLUP
 mod common;
 
 use std::fs;

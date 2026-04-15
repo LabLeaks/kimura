@@ -1,3 +1,8 @@
+/**
+@module KIMURA.DOMAIN.INIT
+Owns repo initialization and JJ/Git adoption planning for new and existing repositories.
+*/
+// @implements KIMURA.DOMAIN.INIT
 use std::fs;
 use std::path::{Path, PathBuf};
 

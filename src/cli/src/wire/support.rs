@@ -1,3 +1,8 @@
+/**
+@module KIMURA.SUBSTRATE.WIRE.SUPPORT
+Defines support DTOs for rollup records, workspace state, and task-id sequencing beneath the substrate wire layer.
+*/
+// @implements KIMURA.SUBSTRATE.WIRE.SUPPORT
 use serde::{Deserialize, Serialize};
 
 use crate::model::RollupRecord;

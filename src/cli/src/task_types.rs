@@ -1,3 +1,8 @@
+/**
+@module KIMURA.DOMAIN.TASK_TYPES
+Defines the core task, history, rollup, and lineage data types shared across the task domain.
+*/
+// @implements KIMURA.DOMAIN.TASK_TYPES
 use std::fmt;
 use std::path::PathBuf;
 

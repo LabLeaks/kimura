@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.SUPPORT.EXEC
+Shared integration-test process harness for running kimura commands and asserting CLI outcomes.
+*/
+// @implements KIMURA.TESTS.SUPPORT.EXEC
 #![allow(dead_code)]
 
 use std::fs;

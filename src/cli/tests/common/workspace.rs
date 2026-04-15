@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.SUPPORT.WORKSPACE
+Shared integration-test helpers for managed workspace paths, runtime state, and fixture workspace setup.
+*/
+// @implements KIMURA.TESTS.SUPPORT.WORKSPACE
 #![allow(dead_code)]
 
 use std::fs;

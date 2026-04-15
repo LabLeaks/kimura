@@ -1,3 +1,8 @@
+/**
+@module KIMURA.RUNTIME.LOCAL_EXECUTION.TYPES
+Defines local-execution and watcher result types shared between runtime logic and edge rendering.
+*/
+// @implements KIMURA.RUNTIME.LOCAL_EXECUTION.TYPES
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};

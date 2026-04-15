@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.SUPPORT.TASK
+Shared integration-test helpers for task-file inspection, task-state lookup, and fixture task setup.
+*/
+// @implements KIMURA.TESTS.SUPPORT.TASK
 #![allow(dead_code)]
 
 use std::fs;

@@ -33,8 +33,17 @@ Watcher reconciliation over JJ-visible changes using runtime policy from the own
 ### `@area KIMURA.DOMAIN`
 Durable task, lineage, and rollup structure that does not need full state-machine machinery.
 
+### `@area KIMURA.SHARED`
+Shared type surfaces that bridge runtime, domain, substrate, and edge layers without owning workflow policy.
+
 ### `@area KIMURA.SUBSTRATE`
 Adapters for JJ, filesystem, persistence, XDG state, and wire serialization.
 
 ### `@area KIMURA.SUBSTRATE.WIRE`
 On-disk DTO and serialization boundaries for repo-local and XDG-backed state.
+
+### `@area KIMURA.TESTS`
+Integration and contract tests that verify the owned product, runtime, and substrate modules.
+
+### `@area KIMURA.TESTS.SUPPORT`
+Shared integration-test harness helpers for process execution, repo setup, and workspace fixtures.

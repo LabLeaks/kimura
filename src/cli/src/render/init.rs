@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.RENDER.INIT
+Renders repo initialization outcomes for the user-facing CLI edge.
+*/
+// @implements KIMURA.EDGE.RENDER.INIT
 use crate::init::InitResult;
 
 pub fn render_init_result(result: &InitResult) -> String {

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.COMMANDS.ROLLUP
+Rollup command edge handler that translates CLI rollup inputs into domain rollup calls and shell handoff behavior.
+*/
+// @implements KIMURA.EDGE.COMMANDS.ROLLUP
 use std::process::ExitCode;
 
 use clap::Args;

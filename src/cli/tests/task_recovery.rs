@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.RECOVERY
+Integration tests that verify recovery-key validation and forced pause/cancel behavior for stranded tasks.
+*/
+// @implements KIMURA.TESTS.RECOVERY
 mod common;
 
 use std::fs;

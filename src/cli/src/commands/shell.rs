@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.COMMANDS.SHELL
+Shell command edge handlers that expose shell-integration initialization to the user-facing CLI.
+*/
+// @implements KIMURA.EDGE.COMMANDS.SHELL
 use std::io::IsTerminal;
 use std::process::ExitCode;
 

@@ -1,3 +1,8 @@
+/**
+@module KIMURA.SHARED.MODEL
+Collects shared public type exports so edge, runtime, domain, and substrate modules can share a stable type surface.
+*/
+// @implements KIMURA.SHARED.MODEL
 #[derive(Debug, Clone)]
 pub struct KimuraConfig {
     pub tasks_directory: String,

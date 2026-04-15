@@ -1,3 +1,8 @@
+/**
+@module KIMURA.TESTS.SHELL
+Integration tests that verify shell init, shell handoff, and task workspace entry and exit behavior.
+*/
+// @implements KIMURA.TESTS.SHELL
 mod common;
 
 use std::path::Path;

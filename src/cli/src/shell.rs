@@ -1,3 +1,8 @@
+/**
+@module KIMURA.EDGE.SHELL_INTEGRATION
+Owns shell handoff script rendering, environment projection, and shell bootstrap helpers for interactive task entry.
+*/
+// @implements KIMURA.EDGE.SHELL_INTEGRATION
 use std::env;
 use std::path::{Path, PathBuf};
 
