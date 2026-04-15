@@ -56,6 +56,7 @@
 - Only couple tests to implementation details in rare cases where an implementation quirk is itself the behavior that must be locked down.
 - It is valid to keep implementation-detail or invariant tests without `@verifies` when they do not prove a product contract directly.
 - New or materially changed normative behavior should not land without corresponding claim updates and honest proof attachments.
+- Close out subagents when their scoped work is complete unless the user explicitly says the task is long-running and multi-step.
 - Before treating work as accepted, run at least `mise exec -- special lint` plus the relevant Rust verification command (`mise exec rust@stable -- cargo check`, targeted tests, or stronger when warranted), update docs if needed, and checkpoint in VCS.
 - When checkpointing locally, prefer `jj` operations unless the work specifically needs a Git commit or Git-only integration step.
 
