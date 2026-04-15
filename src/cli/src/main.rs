@@ -11,6 +11,7 @@ mod init;
 mod lease_registry;
 mod lease_session;
 mod local;
+mod local_execution;
 mod model;
 mod render;
 mod rollup;
