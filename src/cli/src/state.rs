@@ -1,6 +1,6 @@
 /**
 @module KIMURA.SUBSTRATE.STATE
-Resolves XDG state roots and secret-file helpers for recovery, approval, and session credentials.
+Resolves user-local authority state roots and secret artifacts so workflow code does not hand-roll XDG layout or secret-file conventions.
 */
 // @implements KIMURA.SUBSTRATE.STATE
 use std::fs;

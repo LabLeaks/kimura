@@ -1,6 +1,11 @@
 /**
+@module KIMURA.RUNTIME.WATCH
+Reconciles observed JJ-visible changes against runtime policy rather than inventing an independent watcher-specific rule system.
+*/
+// @implements KIMURA.RUNTIME.WATCH
+/**
 @module KIMURA.RUNTIME.WATCH.RECONCILER
-Reconciles JJ-visible workspace writes against runtime lease and execution-authorization policy.
+Enforces the do/try write contract by restoring unauthorized JJ-visible changes while leaving JJ-ignored byproducts outside the product boundary.
 */
 // @implements KIMURA.RUNTIME.WATCH.RECONCILER
 use std::env;

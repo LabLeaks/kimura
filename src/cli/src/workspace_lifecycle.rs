@@ -1,6 +1,11 @@
 /**
+@module KIMURA.RUNTIME
+Owns the guarded workflow transitions where authority, sequencing, and current state matter more than durable task structure.
+*/
+// @implements KIMURA.RUNTIME
+/**
 @module KIMURA.RUNTIME.WORKSPACE_LIFECYCLE
-Owns task-workspace occupancy, session routing, shell handoff, and pause/resume transitions.
+Owns who currently occupies a task workspace and how shells and session credentials move between idle, active, paused, and resumed task states.
 */
 // @implements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE
 use std::path::Path;

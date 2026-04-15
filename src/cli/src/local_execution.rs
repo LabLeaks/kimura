@@ -1,6 +1,6 @@
 /**
 @module KIMURA.RUNTIME.LOCAL_EXECUTION
-Owns the `do` / `try` / `done` / `undo` / `redo` state machine, topology, and active execution authorization flow.
+Forces JJ-visible deliverable work through explicit, intent-bearing local execution envelopes so leased task work is writable only during active `do` or `try` and remains recoverable as mainline or archived branch history.
 */
 // @implements KIMURA.RUNTIME.LOCAL_EXECUTION
 use std::path::Path;

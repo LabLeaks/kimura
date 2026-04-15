@@ -1,6 +1,11 @@
 /**
+@module KIMURA.EDGE.RENDER
+Formats read models and transition outcomes for humans without re-deriving runtime or domain policy.
+*/
+// @implements KIMURA.EDGE.RENDER
+/**
 @module KIMURA.EDGE.RENDER.REGISTRY
-Render-edge registry that assembles the concrete renderer modules beneath the CLI edge layer.
+Collects the concrete renderer modules so presentation stays organized while each render surface keeps its own boundary.
 */
 // @implements KIMURA.EDGE.RENDER.REGISTRY
 mod acceptance;

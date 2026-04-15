@@ -1,6 +1,6 @@
 /**
 @module KIMURA.DOMAIN.TASK_HISTORY
-Owns durable do checkpoints, archived tries, redoable undone-do state, and per-task topology ids.
+Stores the user-visible execution narrative of a task—mainline `do` checkpoints, archived `try` branches, and the one redo slot—rather than raw JJ mechanics.
 */
 // @implements KIMURA.DOMAIN.TASK_HISTORY
 use std::path::Path;

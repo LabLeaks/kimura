@@ -1,6 +1,6 @@
 /**
 @module KIMURA.DOMAIN.TASK_VIEW
-Composes task status and show read models from task files, descendant state, and local runtime status.
+Builds coherent task inspection read models so renderers do not stitch together runtime, domain, and substrate details ad hoc.
 */
 // @implements KIMURA.DOMAIN.TASK_VIEW
 use std::path::Path;

@@ -1,6 +1,6 @@
 /**
 @module KIMURA.RUNTIME.ACCEPTANCE
-Owns task check, privileged approval flow, checked-state digesting, and accept decisions.
+Separates readiness attestation from closure by checking exact current task state, recording privileged approval artifacts, and deciding acceptability without becoming a general task lifecycle owner.
 */
 // @implements KIMURA.RUNTIME.ACCEPTANCE
 use std::process::Command;

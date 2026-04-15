@@ -1,6 +1,6 @@
 /**
 @module KIMURA.DOMAIN.TASK_GRAPH
-Owns parentage, dependency, descendant, and fork-lineage queries across live and archived tasks.
+Answers lineage and dependency questions without owning workflow mutation, keeping graph queries separate from task lifecycle actions.
 */
 // @implements KIMURA.DOMAIN.TASK_GRAPH
 use std::collections::{BTreeSet, HashMap};

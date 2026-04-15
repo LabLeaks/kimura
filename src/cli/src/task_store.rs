@@ -1,6 +1,6 @@
 /**
 @module KIMURA.SUBSTRATE.TASK_STORE
-Persists, resolves, parses, and validates task files without owning task workflow policy.
+Reads and writes task files while validating immutable contract digests, but deliberately does not own workflow policy or lifecycle decisions.
 */
 // @implements KIMURA.SUBSTRATE.TASK_STORE
 use std::fs;

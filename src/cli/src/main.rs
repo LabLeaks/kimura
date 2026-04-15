@@ -1,6 +1,11 @@
 /**
+@module KIMURA
+Organizes explicit, intent-bearing task work on top of JJ by separating edge routing, guarded runtime transitions, durable task meaning, and substrate adapters.
+*/
+// @implements KIMURA
+/**
 @module KIMURA.EDGE.CLI.BOOTSTRAP
-Process bootstrap that assembles the compiled kimura binary and enters the top-level CLI dispatcher.
+Bootstraps the compiled binary into the top-level CLI dispatcher so process setup stays minimal and policy-free.
 */
 // @implements KIMURA.EDGE.CLI.BOOTSTRAP
 use std::process::ExitCode;

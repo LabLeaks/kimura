@@ -1,6 +1,6 @@
 /**
 @module KIMURA.RUNTIME.RECOVERY
-Owns recovery-key validation and the forced pause/cancel override path for stranded tasks.
+Provides the narrow human override path for stranded tasks when ordinary authority is lost, instead of broad privileged mutation over normal workflow.
 */
 // @implements KIMURA.RUNTIME.RECOVERY
 use std::fs;

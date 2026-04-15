@@ -1,6 +1,6 @@
 /**
 @module KIMURA.DOMAIN.TASK_LIFECYCLE
-Owns task fork and cancel orchestration over the durable task graph and managed workspaces.
+Owns exceptional task-level mutations like `fork` and `cancel` that change task existence or lineage, rather than day-to-day local execution.
 */
 // @implements KIMURA.DOMAIN.TASK_LIFECYCLE
 use std::path::{Path, PathBuf};

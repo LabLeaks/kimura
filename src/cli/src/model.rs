@@ -1,6 +1,11 @@
 /**
+@module KIMURA.SHARED
+Holds cross-cutting type surfaces that are shared for interoperability, not because they own workflow behavior.
+*/
+// @implements KIMURA.SHARED
+/**
 @module KIMURA.SHARED.MODEL
-Collects shared public type exports so edge, runtime, domain, and substrate modules can share a stable type surface.
+Collects the shared public types that genuinely have to cross module boundaries while trying not to become a dumping ground for misplaced policy.
 */
 // @implements KIMURA.SHARED.MODEL
 #[derive(Debug, Clone)]

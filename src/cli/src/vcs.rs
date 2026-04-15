@@ -1,6 +1,11 @@
 /**
+@module KIMURA.SUBSTRATE
+Wraps JJ, Git, filesystem, XDG, and serialization details so higher layers depend on stable adapters instead of raw process and file-layout knowledge.
+*/
+// @implements KIMURA.SUBSTRATE
+/**
 @module KIMURA.SUBSTRATE.VCS
-Provides JJ and Git substrate queries and graph/workspace operations without owning workflow policy.
+Encapsulates JJ and Git as substrate primitives so higher layers ask for repository operations and queries, not shell-command choreography.
 */
 // @implements KIMURA.SUBSTRATE.VCS
 use std::env;

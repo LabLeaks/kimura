@@ -1,6 +1,6 @@
 /**
 @module KIMURA.DOMAIN.ROLLUP
-Owns rollup planning, validation, JJ graph integration, and provenance recording for accepted tasks.
+Integrates accepted task outcomes back into JJ while preserving task identity, lineage rules, and local-only rollup semantics.
 */
 // @implements KIMURA.DOMAIN.ROLLUP
 use std::collections::BTreeSet;
