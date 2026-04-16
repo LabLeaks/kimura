@@ -6,6 +6,8 @@ Integration tests that verify rollup planning, lineage rules, provenance, and JJ
 mod common;
 
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -226,6 +228,211 @@ fn rollup_folds_accepted_siblings_into_open_parent_and_archives_sources() {
     );
 }
 
+// @verifies LIFECYCLE.ROLLUP.FOLDS_COMPLETED_CHILD_WORK_INTO_PARENT
+#[test]
+fn rollup_uses_latest_completed_do_checkpoint_content_not_successor_baseline() {
+    let repo_root = unique_temp_dir("rollup-uses-do-checkpoint-content");
+    init_started_task(&repo_root, "1");
+    let parent_home = managed_workspace_path(&repo_root, "1");
+    write_file(&parent_home, "child2.txt", "base child2\n");
+    establish_jj_baseline_in(&parent_home, &["child2.txt"]);
+    run_ok(&repo_root, &["task", "pause", "1"]);
+    run_ok(&repo_root, &["task", "resume", "1"]);
+
+    run_ok(
+        &repo_root,
+        &["task", "create", "--parent", "1", "child", "two"],
+    );
+    let (child_two_home, child_two_env) = bind_task_to_managed_home(&repo_root, "2");
+    run_ok_in_with_owned_env(&child_two_home, &["do", "child", "two"], &child_two_env);
+    fs::write(child_two_home.join("child2.txt"), "rolled child 2\n")
+        .expect("failed to write child two content");
+    run_jj_ok_in(&child_two_home, &["describe", "-m", "child two"]);
+    run_ok_in_with_owned_env(&child_two_home, &["done"], &child_two_env);
+    run_ok(&repo_root, &["task", "accept", "2"]);
+
+    let output = run_ok(&repo_root, &["rollup", "2"]);
+    assert!(output.contains("Included tasks: 2"));
+    assert!(output.contains("Target task: 1"));
+    assert_eq!(
+        fs::read_to_string(parent_home.join("child2.txt")).expect("failed to read child2.txt"),
+        "rolled child 2\n"
+    );
+}
+
+// @verifies LIFECYCLE.ROLLUP.LEAVES_PARENT_WORKSPACE_AT_THE_MERGED_RESULT
+#[test]
+fn rollup_keeps_parent_workspace_merged_with_repo_watcher_running() {
+    struct RepoWatchStartGuard<'a> {
+        repo_root: &'a std::path::Path,
+    }
+
+    impl Drop for RepoWatchStartGuard<'_> {
+        fn drop(&mut self) {
+            let _ = run_cli(self.repo_root, &["watch", "stop"]);
+        }
+    }
+
+    let repo_root = unique_temp_dir("rollup-parent-merged-with-watcher");
+    init_started_task(&repo_root, "1");
+    let parent_home = managed_workspace_path(&repo_root, "1");
+    write_file(&parent_home, "child2.txt", "base child2\n");
+    write_file(&parent_home, "child3.txt", "base child3\n");
+    establish_jj_baseline_in(&parent_home, &["child2.txt", "child3.txt"]);
+    run_ok(&repo_root, &["task", "pause", "1"]);
+    run_ok(&repo_root, &["task", "resume", "1"]);
+
+    run_ok(
+        &repo_root,
+        &["task", "create", "--parent", "1", "child", "two"],
+    );
+    let (child_two_home, child_two_env) = bind_task_to_managed_home(&repo_root, "2");
+    run_ok_in_with_owned_env(&child_two_home, &["do", "child", "two"], &child_two_env);
+    fs::write(child_two_home.join("child2.txt"), "rolled child 2\n")
+        .expect("failed to write child two content");
+    run_jj_ok_in(&child_two_home, &["describe", "-m", "child two"]);
+    run_ok_in_with_owned_env(&child_two_home, &["done"], &child_two_env);
+    run_ok(&repo_root, &["task", "accept", "2"]);
+
+    run_ok(
+        &repo_root,
+        &["task", "create", "--parent", "1", "child", "three"],
+    );
+    let (child_three_home, child_three_env) = bind_task_to_managed_home(&repo_root, "3");
+    run_ok_in_with_owned_env(
+        &child_three_home,
+        &["do", "child", "three"],
+        &child_three_env,
+    );
+    fs::write(child_three_home.join("child3.txt"), "rolled child 3\n")
+        .expect("failed to write child three content");
+    run_jj_ok_in(&child_three_home, &["describe", "-m", "child three"]);
+    run_ok_in_with_owned_env(&child_three_home, &["done"], &child_three_env);
+    run_ok(&repo_root, &["task", "accept", "3"]);
+
+    let _ = run_cli(&repo_root, &["watch", "start", "--poll-ms", "50"]);
+    let _watch = RepoWatchStartGuard {
+        repo_root: &repo_root,
+    };
+    let heartbeat_before = watch_runtime_state(&repo_root, "repo")["heartbeat_at"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+
+    let output = run_ok(&repo_root, &["rollup", "2", "3"]);
+    assert!(output.contains("Included tasks: 2, 3"));
+
+    wait_until(
+        "repo watcher heartbeat after rollup",
+        std::time::Duration::from_secs(5),
+        || {
+            watch_runtime_state(&repo_root, "repo")["heartbeat_at"]
+                .as_str()
+                .unwrap_or_default()
+                != heartbeat_before
+        },
+    );
+
+    assert_eq!(
+        fs::read_to_string(parent_home.join("child2.txt")).expect("failed to read child2.txt"),
+        "rolled child 2\n"
+    );
+    assert_eq!(
+        fs::read_to_string(parent_home.join("child3.txt")).expect("failed to read child3.txt"),
+        "rolled child 3\n"
+    );
+
+    let status = run_ok(&repo_root, &["watch", "status"]);
+    assert!(
+        !status.contains("Last restore workspace: task-1"),
+        "repo watcher should not restore the parent workspace after rollup:\n{status}"
+    );
+}
+
+// @verifies LIFECYCLE.TASK_STATUS.DESCENDANT_PROGRESS_PROMOTES_THE_PARENT
+#[test]
+fn parent_task_with_descendant_progress_renders_active() {
+    let repo_root = unique_temp_dir("parent-status-active-from-descendants");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+    run_ok(&repo_root, &["task", "create", "--root", "parent"]);
+    assert_eq!(task_status(&repo_root, "1"), "planned");
+
+    run_ok(&repo_root, &["task", "create", "--parent", "1", "child"]);
+    assert_eq!(task_status(&repo_root, "1"), "active");
+
+    run_ok(&repo_root, &["task", "start", "2"]);
+    let child_home = managed_workspace_path(&repo_root, "2");
+    run_ok_in(&child_home, &["do", "child", "work"]);
+    write_file(&child_home, "child.txt", "rolled child\n");
+    run_ok_in(&child_home, &["done"]);
+    run_ok(&repo_root, &["task", "accept", "2"]);
+    run_ok(&repo_root, &["rollup", "2"]);
+
+    assert_eq!(task_status(&repo_root, "1"), "active");
+    let parent_show = run_ok(&repo_root, &["task", "show", "1"]);
+    assert!(parent_show.contains("Status: active"));
+}
+
+// @verifies LIFECYCLE.ROLLUP.ARCHIVES_ACCEPTED_CHILDREN_WHILE_PARENT_REMAINS_ACTIVE
+#[cfg(unix)]
+#[test]
+fn rollup_archives_sources_under_active_parent_task_contract_friction() {
+    let repo_root = unique_temp_dir("rollup-parent-task-friction");
+    init_started_task(&repo_root, "1");
+    let parent_home = managed_workspace_path(&repo_root, "1");
+    write_file(&parent_home, "child2.txt", "base child2\n");
+    write_file(&parent_home, "child3.txt", "base child3\n");
+    establish_jj_baseline_in(&parent_home, &["child2.txt", "child3.txt"]);
+    run_ok(&repo_root, &["task", "pause", "1"]);
+    run_ok(&repo_root, &["task", "resume", "1"]);
+
+    run_ok(
+        &repo_root,
+        &["task", "create", "--parent", "1", "child", "two"],
+    );
+    let (child_two_home, child_two_env) = bind_task_to_managed_home(&repo_root, "2");
+    run_ok_in_with_owned_env(&child_two_home, &["do", "child", "two"], &child_two_env);
+    fs::write(child_two_home.join("child2.txt"), "rolled child 2\n")
+        .expect("failed to write child two content");
+    run_jj_ok_in(&child_two_home, &["describe", "-m", "child two"]);
+    run_ok_in_with_owned_env(&child_two_home, &["done"], &child_two_env);
+    run_ok(&repo_root, &["task", "accept", "2"]);
+
+    run_ok(
+        &repo_root,
+        &["task", "create", "--parent", "1", "child", "three"],
+    );
+    let (child_three_home, child_three_env) = bind_task_to_managed_home(&repo_root, "3");
+    run_ok_in_with_owned_env(
+        &child_three_home,
+        &["do", "child", "three"],
+        &child_three_env,
+    );
+    fs::write(child_three_home.join("child3.txt"), "rolled child 3\n")
+        .expect("failed to write child three content");
+    run_jj_ok_in(&child_three_home, &["describe", "-m", "child three"]);
+    run_ok_in_with_owned_env(&child_three_home, &["done"], &child_three_env);
+    run_ok(&repo_root, &["task", "accept", "3"]);
+
+    let tasks_dir = repo_root.join(".kimura").join("tasks");
+    fs::set_permissions(&tasks_dir, fs::Permissions::from_mode(0o555))
+        .expect("lock task contract dir");
+
+    let output = run_ok(&repo_root, &["rollup", "2", "3"]);
+    assert!(output.contains("Included tasks: 2, 3"));
+
+    let archive_dir = tasks_dir.join("archive");
+    assert!(archive_dir.is_dir(), "archive dir should be created");
+    assert!(
+        archive_dir.join("2.toml").is_file(),
+        "task 2 should be archived"
+    );
+    assert!(
+        archive_dir.join("3.toml").is_file(),
+        "task 3 should be archived"
+    );
+}
+
 // @verifies LIFECYCLE.ROLLUP.ARCHIVES_TOP_LEVEL_TASKS_ONTO_CONFIGURED_BASE
 #[test]
 fn rollup_archives_accepted_top_level_tasks_onto_configured_base() {
@@ -424,7 +631,7 @@ fn rollup_into_parent_relocks_a_paused_parent_when_rollup_fails() {
     run_ok(&repo_root, &["task", "accept", "2"]);
 
     let mut child = task_file(&repo_root, "2");
-    child["jj"]["change_id"] = Value::String("this-change-does-not-exist".to_string());
+    child["do_history"][0]["change_id"] = Value::String("this-change-does-not-exist".to_string());
     write_task_file(&repo_root, "2", &child);
 
     let output = run_err(&repo_root, &["rollup", "2"]);

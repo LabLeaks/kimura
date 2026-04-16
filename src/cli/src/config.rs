@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 /**
 @module KIMURA.SUBSTRATE.REPO_CONFIG
 Parses repo-local kimura configuration and discovers the effective kimura repo root.
@@ -9,8 +10,10 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::error::{KimuraError, Result};
-use crate::model::KimuraConfig;
-use crate::vcs::list_workspaces;
+use crate::model::{KimuraConfig, TaskEnvironmentPolicy};
+use crate::workspace_discovery::list_workspaces;
+
+const CANONICAL_REPO_CONFIG_BASENAME: &str = "kimura.toml";
 
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
@@ -38,6 +41,18 @@ struct ReviewersConfig {
 #[serde(default)]
 struct DefaultsConfig {
     canonical_refs: Vec<String>,
+    work_preset: String,
+    review_preset: String,
+    work_task_environment_policy: String,
+    review_task_environment_policy: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct TaskEnvironmentPolicyConfig {
+    capability_classes: Vec<String>,
+    read_only_paths: Vec<String>,
+    writable_paths: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -61,13 +76,18 @@ struct RepoConfigFile {
     reviewers: ReviewersConfig,
     auditors: AuditorsConfig,
     defaults: DefaultsConfig,
+    task_environments: BTreeMap<String, TaskEnvironmentPolicyConfig>,
     enforcement: EnforcementConfig,
 }
 
 fn is_kimura_repo_root(path: &Path) -> bool {
-    path.join(".kimura.toml").exists()
+    repo_config_exists(path)
         && path.join(".kimura").join("tasks").is_dir()
         && path.join(".kimura").join("workspaces").is_dir()
+}
+
+fn repo_config_exists(repo_root: &Path) -> bool {
+    repo_root.join(CANONICAL_REPO_CONFIG_BASENAME).exists()
 }
 
 pub fn find_repo_root() -> Result<PathBuf> {
@@ -145,6 +165,24 @@ pub fn load_repo_config(repo_root: &Path) -> Result<KimuraConfig> {
         } else {
             parsed.tasks.default_template
         },
+        default_work_preset: parsed.defaults.work_preset,
+        default_review_preset: parsed.defaults.review_preset,
+        default_work_task_environment_policy: parsed.defaults.work_task_environment_policy,
+        default_review_task_environment_policy: parsed.defaults.review_task_environment_policy,
+        task_environment_policies: parsed
+            .task_environments
+            .into_iter()
+            .map(|(name, policy)| {
+                (
+                    name,
+                    TaskEnvironmentPolicy {
+                        capability_classes: policy.capability_classes,
+                        read_only_paths: policy.read_only_paths,
+                        writable_paths: policy.writable_paths,
+                    },
+                )
+            })
+            .collect(),
         rollup_base: if parsed.repo.rollup_base.is_empty() {
             if parsed.repo.trunk.is_empty() {
                 "main".to_string()
@@ -165,13 +203,13 @@ pub fn load_repo_config(repo_root: &Path) -> Result<KimuraConfig> {
     })
 }
 
-fn repo_config_path(repo_root: &Path) -> PathBuf {
-    repo_root.join(".kimura.toml")
+pub(crate) fn repo_config_path(repo_root: &Path) -> PathBuf {
+    repo_root.join(CANONICAL_REPO_CONFIG_BASENAME)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::load_repo_config;
+    use super::{load_repo_config, repo_config_path};
     use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -195,7 +233,7 @@ mod tests {
     fn load_repo_config_parses_rollup_base() {
         let repo_root = unique_temp_dir("rollup-base");
         fs::write(
-            repo_root.join(".kimura.toml"),
+            repo_config_path(&repo_root),
             r#"
 version = 1
 
@@ -214,6 +252,10 @@ artifact_directory = ".kimura/reviews"
 
 [defaults]
 canonical_refs = []
+work_preset = ""
+review_preset = ""
+work_task_environment_policy = ""
+review_task_environment_policy = ""
 
 [enforcement]
 poll_interval_ms = 750
@@ -223,5 +265,143 @@ poll_interval_ms = 750
 
         let config = load_repo_config(&repo_root).expect("config should load");
         assert_eq!(config.rollup_base, "release/train");
+    }
+
+    #[test]
+    fn load_repo_config_parses_launch_defaults() {
+        let repo_root = unique_temp_dir("launch-defaults");
+        fs::write(
+            repo_config_path(&repo_root),
+            r#"
+version = 1
+
+[repo]
+trunk = "main"
+rollup_base = "main"
+
+[tasks]
+directory = ".kimura/tasks"
+template_directory = ".kimura/templates"
+default_template = ".kimura/templates/default.toml"
+
+[reviewers]
+default_profile = "spark-reviewer"
+artifact_directory = ".kimura/reviews"
+
+[defaults]
+canonical_refs = []
+work_preset = "shell"
+review_preset = "codex-review"
+work_task_environment_policy = "same-machine-work"
+review_task_environment_policy = "privileged-review"
+
+[enforcement]
+poll_interval_ms = 750
+"#,
+        )
+        .expect("failed to write config");
+
+        let config = load_repo_config(&repo_root).expect("config should load");
+        assert_eq!(config.default_work_preset, "shell");
+        assert_eq!(config.default_review_preset, "codex-review");
+        assert_eq!(
+            config.default_work_task_environment_policy,
+            "same-machine-work"
+        );
+        assert_eq!(
+            config.default_review_task_environment_policy,
+            "privileged-review"
+        );
+    }
+
+    // @verifies TASK_LAUNCH.CONFIG.REPO_CONFIG_CAN_DEFINE_NAMED_TASK_ENVIRONMENT_POLICIES
+    #[test]
+    fn load_repo_config_parses_task_environment_policies() {
+        let repo_root = unique_temp_dir("task-environment-policies");
+        fs::write(
+            repo_config_path(&repo_root),
+            r#"
+version = 1
+
+[repo]
+trunk = "main"
+rollup_base = "main"
+
+[tasks]
+directory = ".kimura/tasks"
+template_directory = ".kimura/templates"
+default_template = ".kimura/templates/default.toml"
+
+[reviewers]
+default_profile = "spark-reviewer"
+artifact_directory = ".kimura/reviews"
+
+[defaults]
+canonical_refs = []
+work_preset = ""
+review_preset = ""
+work_task_environment_policy = ""
+review_task_environment_policy = ""
+
+[task_environments.same-machine-work]
+capability_classes = ["task-metadata", "task-topology", "task-runtime", "repo-vcs-runtime", "host-toolchain"]
+read_only_paths = []
+writable_paths = ["/tmp/kimura-side-output"]
+
+[task_environments.privileged-review]
+capability_classes = ["task-metadata", "task-runtime", "review-artifacts", "review-signing"]
+read_only_paths = ["/tmp/kimura-side-output"]
+writable_paths = []
+
+[enforcement]
+poll_interval_ms = 750
+"#,
+        )
+        .expect("failed to write config");
+
+        let config = load_repo_config(&repo_root).expect("config should load");
+        assert_eq!(
+            config
+                .task_environment_policies
+                .get("same-machine-work")
+                .expect("same-machine-work policy")
+                .capability_classes,
+            vec![
+                "task-metadata".to_string(),
+                "task-topology".to_string(),
+                "task-runtime".to_string(),
+                "repo-vcs-runtime".to_string(),
+                "host-toolchain".to_string(),
+            ]
+        );
+        assert_eq!(
+            config
+                .task_environment_policies
+                .get("same-machine-work")
+                .expect("same-machine-work policy")
+                .writable_paths,
+            vec!["/tmp/kimura-side-output".to_string()]
+        );
+        assert_eq!(
+            config
+                .task_environment_policies
+                .get("privileged-review")
+                .expect("privileged-review policy")
+                .capability_classes,
+            vec![
+                "task-metadata".to_string(),
+                "task-runtime".to_string(),
+                "review-artifacts".to_string(),
+                "review-signing".to_string(),
+            ]
+        );
+        assert_eq!(
+            config
+                .task_environment_policies
+                .get("privileged-review")
+                .expect("privileged-review policy")
+                .read_only_paths,
+            vec!["/tmp/kimura-side-output".to_string()]
+        );
     }
 }

@@ -100,6 +100,7 @@ pub struct CheckResult {
     pub pending_reviews: Vec<String>,
     pub check_packets: Vec<ReviewPacket>,
     pub ready_to_accept: bool,
+    pub revision_packet_path: Option<String>,
 }
 
 #[derive(Debug, Clone)]

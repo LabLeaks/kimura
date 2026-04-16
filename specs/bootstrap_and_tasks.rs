@@ -27,17 +27,12 @@ Repository bootstrap writes only `kimura` repo state and does not scaffold Codex
 
 @spec LIFECYCLE.INIT.REJECTS_NON_FILE_BOOTSTRAP_CONFLICTS
 Repository bootstrap fails instead of silently treating a conflicting non-file path as an already-written bootstrap file.
-*/
 
-/**
-@group LIFECYCLE.SHELL_INIT
-Shell integration bootstrap behavior.
+@group LIFECYCLE.REPO_CONFIG
+Repo-config path behavior.
 
-@spec LIFECYCLE.SHELL_INIT.WRITES_ONLY_SHELL_CODE_TO_STDOUT
-`kimura shell init` writes only shell integration code to stdout and keeps setup guidance off stdout.
-
-@spec LIFECYCLE.SHELL_INIT.ACCEPTS_PATH_STYLE_SUPPORTED_SHELLS
-`kimura shell init` accepts supported shell names whether they are passed as bare names like `bash` or as common executable paths like `/bin/bash`.
+@spec LIFECYCLE.REPO_CONFIG.CANONICAL_PATH_IS_KIMURA_TOML
+Canonical repo-local kimura config lives at `kimura.toml` in the repo root.
 */
 
 /**
@@ -58,6 +53,26 @@ Task creation applies the default template before overlaying an explicit templat
 */
 
 /**
+@group LIFECYCLE.TASK_CONTRACT
+Task-contract mutability and freeze behavior.
+
+@spec LIFECYCLE.TASK_CONTRACT.UNSTARTED_TASKS_ALLOW_CONTRACT_EDITS
+Unstarted tasks allow contract edits during setup instead of freezing all task contract fields immediately at creation time.
+
+@spec LIFECYCLE.TASK_CONTRACT.FIRST_START_FREEZES_TASK_CONTRACT
+The first task start freezes the task contract so later direct mutation is rejected.
+
+@spec LIFECYCLE.TASK_CONTRACT.FROZEN_TASKS_PERSIST_RUNTIME_STATE_IN_RUNTIME_SIDECAR
+Frozen tasks persist mutable workflow state in the repo-local `.kimura/runtime/tasks/<task-id>.toml` sidecar instead of rewriting the frozen task contract file.
+
+@spec LIFECYCLE.TASK_CONTRACT.FROZEN_TASK_FILES_NORMALIZE_TO_CONTRACT_ONLY_SNAPSHOTS
+Frozen task files normalize down to contract-only snapshots on disk instead of retaining stale runtime fields after runtime state moves to the sidecar.
+
+@spec LIFECYCLE.TASK_CONTRACT.TEMPLATE_DERIVED_WORK_AND_REVIEW_CONFIG_REMAIN_EDITABLE_UNTIL_START
+Template-derived task `work` and `review` configuration remain editable until the task is first started.
+*/
+
+/**
 @group LIFECYCLE.TASK_START
 Task-start behavior.
 
@@ -65,7 +80,10 @@ Task-start behavior.
 Starting an unbound task from an unbound JJ workspace creates a dedicated managed task home instead of rebinding that JJ workspace itself.
 
 @spec LIFECYCLE.TASK_START.CHILD_TASK_HOME_STARTS_FROM_PARENT_CHANGE
-Starting a child task seeds its dedicated task workspace from the parent task's current jj change instead of from the default or base workspace.
+Starting a child task whose parent already has a bound task workspace seeds its dedicated task workspace from the parent task's current jj change instead of from the default or base workspace.
+
+@spec LIFECYCLE.TASK_START.PARALLEL_CHILD_STARTS_YIELD_USABLE_CHILD_WORKSPACES
+Starting sibling child tasks under an unstarted parent yields usable child workspaces seeded from the current repo contents instead of empty or broken task homes.
 
 @spec LIFECYCLE.TASK_START.REUSES_EXISTING_TASK_HOME
 Starting a task with an existing managed home reuses that home instead of rebinding the current workspace.
@@ -74,6 +92,9 @@ Starting a task with an existing managed home reuses that home instead of rebind
 /**
 @spec LIFECYCLE.TASK_START.EMITS_EXECUTION_BRIEF_WITH_TASK_CONTEXT
 Starting a task emits an execution brief with task description, planned work, context, acceptance contract, and current jj binding.
+
+@spec LIFECYCLE.TASK_START.DOES_NOT_ENTER_WORK_SURFACE
+Task start establishes task workspace state without launching the configured work surface.
 */
 
 /**
@@ -102,11 +123,6 @@ Pausing a task releases ordinary session authority for that task workspace while
 /**
 @spec LIFECYCLE.TASK_PAUSE.FORCE_WITH_RECOVERY_KEY_PAUSES_STRANDED_TASKS
 Pausing a stranded failed-open task with `--force` and a valid recovery key on stdin force-closes local runtime state and leaves the task in the normal paused state.
-*/
-
-/**
-@spec LIFECYCLE.TASK_PAUSE.SHELL_HANDOFF_EXITS_CURRENT_TASK_WORKSPACE
-Task pause can emit a shell handoff that exits the current task workspace and clears ordinary task-session routing before the paused workspace is locked down.
 */
 
 /**
@@ -140,6 +156,9 @@ Resuming a paused task mints a fresh task-workspace session credential instead o
 /**
 @spec LIFECYCLE.TASK_RESUME.EMITS_EXECUTION_BRIEF_WITH_TASK_CONTEXT
 Resuming a task emits the same full execution brief as task start, including task description, planned work, context, acceptance contract, and current jj binding.
+
+@spec LIFECYCLE.TASK_RESUME.DOES_NOT_ENTER_WORK_SURFACE
+Task resume reestablishes task workspace state without launching the configured work surface.
 */
 
 /**
@@ -187,11 +206,25 @@ Task status lists archived tries as a flat history with each try's explicit pare
 @spec LIFECYCLE.TASK_VIEW.STATUS_SURFACES_REDOABLE_UNDONE_DO
 Task status surfaces the one redoable undone do when it exists.
 
+@spec LIFECYCLE.TASK_VIEW.STATUS_READS_LOCAL_RUNTIME_STATE_WITHOUT_CREATING_IT
+Task status reads user-local local-execution runtime state without creating the XDG `kimura` local-runtime directory when no local runtime state exists yet.
+
 @spec LIFECYCLE.TASK_VIEW.LIVE_SUBTASKS_AND_ACCEPTANCE_SUMMARY
 Task views surface live subtasks together with the acceptance-contract summary.
 
 @spec LIFECYCLE.TASK_VIEW.ROLLED_UP_DESCENDANTS_RENDER_SEPARATELY
 Task views render rolled-up descendants separately from live subtasks.
+*/
+
+/**
+@group LIFECYCLE.TASK_STATUS
+Open-task progress status behavior.
+
+@spec LIFECYCLE.TASK_STATUS.STARTED_TASKS_RENDER_ACTIVE
+Once a task has been started and bound to its own JJ workspace, task status surfaces it as active rather than still planned.
+
+@spec LIFECYCLE.TASK_STATUS.DESCENDANT_PROGRESS_PROMOTES_THE_PARENT
+A parent task with live or rolled-up descendant work renders as active rather than still planned.
 */
 
 /**
@@ -225,6 +258,4 @@ Canceling a stranded failed-open task with `--force` and a valid recovery key on
 @spec LIFECYCLE.TASK_CANCEL.REMOVES_MANAGED_TASK_WORKSPACE_HOME
 Canceling a task removes its dedicated managed task workspace from jj and from disk instead of leaving dead task workspaces behind.
 
-@spec LIFECYCLE.TASK_CANCEL.SHELL_HANDOFF_EXITS_REMOVED_TASK_WORKSPACE
-Task cancel can emit a shell handoff that exits the current task workspace and clears ordinary task-session routing before the task workspace is removed.
 */

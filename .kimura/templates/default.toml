@@ -1,0 +1,11 @@
+# Default kimura task template
+
+# Reusable task defaults belong here.
+# Task ids, titles, status, jj binding, and contract freeze state are set by kimura.
+
+description = ""
+planned_work = []
+
+[context]
+refs = []
+guidance = []

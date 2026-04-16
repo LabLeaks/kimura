@@ -14,9 +14,9 @@ use crate::recovery::{
     ensure_recovery_key_from_stdin, force_revoke_task_workspace_authority, write_recovery_artifact,
     ForcedTaskOperation,
 };
-use crate::vcs::workspace_root_for;
 use crate::wire::WorkspaceStateDto;
 use crate::workspace::{read_workspace_state, write_workspace_state};
+use crate::workspace_discovery::workspace_root_for;
 
 pub fn clear_task_runtime_bindings_except(
     repo_root: &Path,
@@ -25,11 +25,22 @@ pub fn clear_task_runtime_bindings_except(
 ) -> Result<Vec<String>> {
     let workspaces_dir = repo_root.join(".kimura").join("workspaces");
     let mut cleared = Vec::new();
-    let Ok(entries) = fs::read_dir(&workspaces_dir) else {
-        return Ok(cleared);
+    let entries = match fs::read_dir(&workspaces_dir) {
+        Ok(entries) => entries,
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(cleared),
+        Err(source) => {
+            return Err(KimuraError::Io {
+                context: format!("reading {}", workspaces_dir.display()),
+                source,
+            });
+        }
     };
 
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = entry.map_err(|source| KimuraError::Io {
+            context: format!("iterating {}", workspaces_dir.display()),
+            source,
+        })?;
         let path = entry.path();
         if path.extension().and_then(|value| value.to_str()) != Some("toml") {
             continue;
@@ -49,8 +60,8 @@ pub fn clear_task_runtime_bindings_except(
         clear_execution_authorization_file(&crate::execution_auth::execution_authorization_path(
             repo_root,
             workspace_name,
-        ))?;
-        clear_local_state(&local_state_path(repo_root, workspace_name))?;
+        )?)?;
+        clear_local_state(&local_state_path(repo_root, workspace_name)?)?;
         cleared.push(workspace_name.to_string());
     }
 
@@ -69,12 +80,23 @@ pub fn clear_task_runtime_bindings_for_cancel(
 ) -> Result<Vec<String>> {
     let workspaces_dir = repo_root.join(".kimura").join("workspaces");
     let mut cleared = Vec::new();
-    let Ok(entries) = fs::read_dir(&workspaces_dir) else {
-        return Ok(cleared);
+    let entries = match fs::read_dir(&workspaces_dir) {
+        Ok(entries) => entries,
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(cleared),
+        Err(source) => {
+            return Err(KimuraError::Io {
+                context: format!("reading {}", workspaces_dir.display()),
+                source,
+            });
+        }
     };
     let mut recovery_validated = false;
 
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = entry.map_err(|source| KimuraError::Io {
+            context: format!("iterating {}", workspaces_dir.display()),
+            source,
+        })?;
         let path = entry.path();
         if path.extension().and_then(|value| value.to_str()) != Some("toml") {
             continue;
@@ -136,8 +158,8 @@ pub fn clear_task_runtime_bindings_for_cancel(
         clear_execution_authorization_file(&crate::execution_auth::execution_authorization_path(
             repo_root,
             workspace_name,
-        ))?;
-        clear_local_state(&local_state_path(repo_root, workspace_name))?;
+        )?)?;
+        clear_local_state(&local_state_path(repo_root, workspace_name)?)?;
         clear_active_task_workspace_lease_if_matches(
             repo_root,
             workspace_name,

@@ -1,24 +1,28 @@
 /**
 @module KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.SESSION_CREDENTIALS
-Mints, reads, and revokes task-workspace session credentials in user-local XDG state.
+Mints, reads, verifies, and revokes task-workspace session credentials in user-local XDG state.
 */
 // @fileimplements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.SESSION_CREDENTIALS
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 
+use crate::active_session_registry::{
+    clear_active_session_id, read_active_session_id, write_active_session_id,
+};
 use crate::error::{KimuraError, Result, TaskStateError};
 use crate::state::{
-    ensure_parent_dir, kimura_state_root, random_secret_bytes, read_or_create_secret,
+    ensure_parent_dir, kimura_state_root, normalized_path_string, random_secret_bytes,
+    read_or_create_secret,
 };
 
 type HmacSha256 = Hmac<Sha256>;
-
-const SESSION_CREDENTIAL_ENV: &str = "KIMURA_SESSION_CREDENTIAL_PATH";
 
 #[derive(Debug, Clone)]
 pub(crate) struct VerifiedSessionCredential {
@@ -27,7 +31,7 @@ pub(crate) struct VerifiedSessionCredential {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct CurrentSessionBinding {
+pub(crate) struct SessionCredentialBinding {
     pub workspace: String,
     pub workspace_root: PathBuf,
     pub task_id: String,
@@ -108,15 +112,12 @@ fn now_rfc3339() -> String {
     Utc::now().to_rfc3339()
 }
 
-fn normalized_path_string(path: &Path) -> String {
-    fs::canonicalize(path)
-        .unwrap_or_else(|_| path.to_path_buf())
-        .display()
-        .to_string()
+pub(crate) fn session_master_secret_path() -> Result<PathBuf> {
+    Ok(session_master_secret_path_under(&kimura_state_root()?))
 }
 
-fn session_master_secret_path() -> Result<PathBuf> {
-    Ok(kimura_state_root()?.join("task-workspace-master-key"))
+pub(crate) fn session_master_secret_path_under(state_root: &Path) -> PathBuf {
+    state_root.join("task-workspace-master-key")
 }
 
 pub(crate) fn session_master_secret() -> Result<Vec<u8>> {
@@ -128,92 +129,8 @@ fn session_credentials_dir() -> Result<PathBuf> {
     Ok(kimura_state_root()?.join("task-workspace-sessions"))
 }
 
-fn session_credential_path_for_id(session_id: &str) -> Result<PathBuf> {
+pub(crate) fn session_credential_path_for_id(session_id: &str) -> Result<PathBuf> {
     Ok(session_credentials_dir()?.join(format!("{session_id}.json")))
-}
-
-fn active_session_dir() -> Result<PathBuf> {
-    Ok(kimura_state_root()?.join("task-workspace-current"))
-}
-
-fn active_session_key(
-    repo_root: &Path,
-    workspace_name: &str,
-    workspace_root: &Path,
-    task_id: &str,
-) -> String {
-    let payload = format!(
-        "{}\n{}\n{}\n{}\n",
-        normalized_path_string(repo_root),
-        workspace_name,
-        normalized_path_string(workspace_root),
-        task_id
-    );
-    hex::encode(Sha256::digest(payload.as_bytes()))
-}
-
-fn active_session_path(
-    repo_root: &Path,
-    workspace_name: &str,
-    workspace_root: &Path,
-    task_id: &str,
-) -> Result<PathBuf> {
-    Ok(active_session_dir()?.join(format!(
-        "{}.txt",
-        active_session_key(repo_root, workspace_name, workspace_root, task_id)
-    )))
-}
-
-pub(crate) fn read_active_session_id(
-    repo_root: &Path,
-    workspace_name: &str,
-    workspace_root: &Path,
-    task_id: &str,
-) -> Result<Option<String>> {
-    let path = active_session_path(repo_root, workspace_name, workspace_root, task_id)?;
-    if !path.exists() {
-        return Ok(None);
-    }
-    let raw = fs::read_to_string(&path).map_err(|source| KimuraError::Io {
-        context: format!("reading {}", path.display()),
-        source,
-    })?;
-    let session_id = raw.trim().to_string();
-    if session_id.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(session_id))
-}
-
-fn write_active_session_id(
-    repo_root: &Path,
-    workspace_name: &str,
-    workspace_root: &Path,
-    task_id: &str,
-    session_id: &str,
-) -> Result<()> {
-    let path = active_session_path(repo_root, workspace_name, workspace_root, task_id)?;
-    ensure_parent_dir(&path)?;
-    fs::write(&path, format!("{session_id}\n")).map_err(|source| KimuraError::Io {
-        context: format!("writing {}", path.display()),
-        source,
-    })
-}
-
-pub(crate) fn clear_active_session_id(
-    repo_root: &Path,
-    workspace_name: &str,
-    workspace_root: &Path,
-    task_id: &str,
-) -> Result<()> {
-    let path = active_session_path(repo_root, workspace_name, workspace_root, task_id)?;
-    if path.exists() {
-        fs::remove_file(&path).map_err(|source| KimuraError::Io {
-            context: format!("removing {}", path.display()),
-            source,
-        })?;
-    }
-    Ok(())
 }
 
 fn remove_matching_session_credentials(
@@ -292,59 +209,6 @@ fn read_session_credential(path: &Path) -> Result<SessionCredential> {
     Ok(dto.into())
 }
 
-pub(crate) fn current_session_binding_from_env(repo_root: &Path) -> Option<CurrentSessionBinding> {
-    let path = std::env::var_os(SESSION_CREDENTIAL_ENV)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)?;
-    let credential = read_session_credential(&path).ok()?;
-    let secret = session_master_secret().ok()?;
-    let expected_signature = sign_session_credential(&secret, &credential).ok()?;
-    if credential.version != 1
-        || credential.signature != expected_signature
-        || credential.repo_root != normalized_path_string(repo_root)
-    {
-        return None;
-    }
-    let workspace_root = PathBuf::from(&credential.workspace_root);
-    let current_session_id = read_active_session_id(
-        repo_root,
-        &credential.workspace,
-        &workspace_root,
-        &credential.task_id,
-    )
-    .ok()??;
-    if current_session_id != credential.session_id {
-        return None;
-    }
-    Some(CurrentSessionBinding {
-        workspace: credential.workspace,
-        workspace_root,
-        task_id: credential.task_id,
-    })
-}
-
-pub(crate) fn current_session_credential_path(
-    repo_root: &Path,
-    workspace_name: &str,
-    workspace_root: &Path,
-    task_id: &str,
-) -> Result<PathBuf> {
-    if let Some(value) = std::env::var_os(SESSION_CREDENTIAL_ENV).filter(|value| !value.is_empty())
-    {
-        return Ok(PathBuf::from(value));
-    }
-
-    let Some(session_id) =
-        read_active_session_id(repo_root, workspace_name, workspace_root, task_id)?
-    else {
-        return Err(TaskStateError::MissingSessionCredential {
-            workspace: workspace_name.to_string(),
-        }
-        .into());
-    };
-    session_credential_path_for_id(&session_id)
-}
-
 pub(crate) fn verify_session_credential(
     path: &Path,
     repo_root: &Path,
@@ -375,6 +239,26 @@ pub(crate) fn verify_session_credential(
     Ok(VerifiedSessionCredential {
         session_id: credential.session_id,
         delegated_from_session_id: credential.delegated_from_session_id,
+    })
+}
+
+pub(crate) fn binding_from_session_credential_path(
+    path: &Path,
+    repo_root: &Path,
+) -> Result<SessionCredentialBinding> {
+    let credential = read_session_credential(path)?;
+    let workspace_root = PathBuf::from(&credential.workspace_root);
+    verify_session_credential(
+        path,
+        repo_root,
+        &credential.workspace,
+        &workspace_root,
+        &credential.task_id,
+    )?;
+    Ok(SessionCredentialBinding {
+        workspace: credential.workspace,
+        workspace_root,
+        task_id: credential.task_id,
     })
 }
 
@@ -410,6 +294,13 @@ pub(crate) fn create_task_session_credential(
     fs::write(&path, rendered).map_err(|source| KimuraError::Io {
         context: format!("writing {}", path.display()),
         source,
+    })?;
+    #[cfg(unix)]
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(|source| {
+        KimuraError::Io {
+            context: format!("chmod {}", path.display()),
+            source,
+        }
     })?;
     write_active_session_id(
         repo_root,

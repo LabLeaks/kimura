@@ -19,5 +19,6 @@ Current real script families:
   - `rust-release-review.schema.json`
 - quality checks:
   - `verify-rust-clippy.sh`
+  - `codex_container_rehearsal.py`
 The implementation target for shipped CLI behavior is the Rust CLI under `../src/cli/`.
 Behavioral guarantees should live in `specs/` and be proved by spec-attached Rust tests or narrow verify scripts, not by an unspecced omnibus smoke script.

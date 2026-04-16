@@ -5,6 +5,9 @@ Linear local execution behavior.
 @spec LOCAL.DO.CHECKPOINT_IDS_ARE_MONOTONIC_PER_TASK
 Durable do checkpoints use monotonic task-scoped logical ids so later try branches and status surfaces can refer to mainline do nodes explicitly.
 
+@spec LOCAL.DO.CORRUPTED_CHECKPOINT_IDS_FAIL_CLOSED
+Opening a new do fails closed when existing do checkpoint ids or redo ids are malformed instead of silently reusing a fallback logical id.
+
 @spec LOCAL.DO.CHECKPOINTS_FORM_THE_MAINLINE
 Durable do checkpoints form the task's single linear mainline execution history instead of a second branching structure beside try.
 
@@ -13,6 +16,12 @@ Opening a fresh do from an active try archives that try and resets the working c
 
 @spec LOCAL.DO.REQUIRES_ACTIVE_SESSION_CREDENTIAL
 Opening a do requires an active task workspace session credential.
+
+@spec TASK_WORKSPACE.CREDENTIALS.WORKSPACE_DISCOVERY_FAILURE_FAILS_CLOSED
+Task-workspace command surfaces fail closed when they cannot determine the current JJ workspace name instead of silently falling back to the default workspace.
+
+@spec TASK_WORKSPACE.CREDENTIALS.PARTIAL_LAUNCHED_WORKSPACE_BINDING_FAILS_CLOSED
+Task-workspace command surfaces fail closed when launched workspace binding env is partial instead of falling back to ambient workspace lookup.
 
 @spec LOCAL.DO.RENDERS_LIGHTWEIGHT_EXECUTION_HEADER
 Opening a do renders a lightweight execution header with task identity, mode, current local intent, and current jj binding instead of replaying the full task context brief.
@@ -33,6 +42,9 @@ Opening a try requires an active task workspace session credential.
 
 @spec LOCAL.TRY.IDS_ARE_MONOTONIC_PER_TASK
 Archived try ids stay monotonic within a task and restart for a different task.
+
+@spec LOCAL.TRY.CORRUPTED_TRY_IDS_FAIL_CLOSED
+Opening a new try fails closed when archived try ids or the active try node id are malformed instead of silently falling back to a reused logical id.
 
 @spec LOCAL.TRY.RECORDS_EXPLICIT_PARENT_NODE_IDENTITY
 Each archived try records the single logical parent node it branched from as `task`, `do:<id>`, or `try:<id>` instead of relying on inferred topology.
@@ -69,6 +81,18 @@ Closing an active do requires a valid signed local execution authorization state
 /**
 @spec LOCAL.DONE.PRESERVES_TASK_WORKSPACE_LEASE
 Closing an active do ends the current local execution cycle without giving up the surrounding task-workspace lease.
+
+@spec LOCAL.DONE.ADVANCES_TASK_WORKSPACE_BASELINE
+Closing an active do advances the task workspace to a fresh follow-on JJ baseline before watcher friction resumes, so the completed do contents remain durable while later unauthorized drift is still restored.
+
+@spec LOCAL.DONE.PRIVILEGED_FOREIGN_SESSION_CAN_CLOSE_ACTIVE_DO
+Privileged review or orchestrator sessions may close an active do for the current task even when they are not the originating task-workspace session, so stranded worker-local execution does not block task closeout.
+
+@spec LOCAL.DONE.MALFORMED_PRIVILEGED_FOREIGN_CLOSEOUT_FAILS_CLOSED
+Malformed privileged workflow authority env fails closed during foreign `done` closeout instead of silently degrading into an ordinary-session mismatch path.
+
+@spec LOCAL.DONE.REJECTS_ORDINARY_FOREIGN_SESSION_CLOSEOUT
+Ordinary foreign sessions cannot close an active do they did not open, and failed closeout attempts do not leave behind partial checkpoint or runtime-state mutations.
 */
 
 /**

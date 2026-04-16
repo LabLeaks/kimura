@@ -33,7 +33,7 @@ This rollout is successful when:
 - the live `special` contract has been audited spec by spec against the implementation
 - a later architectural overhaul is informed by the now-complete self-hosting workflow
 - a final code-quality audit has been run using the local Codex-based quality pattern proven in `special`
-- only then does `kimura` cut `0.1.0` and become the serious self-hosting operating model
+- only then does `kimura` cut `0.2.0` and become the serious self-hosting operating model
 
 ## Rollout Order
 
@@ -63,7 +63,7 @@ This rollout is successful when:
 4. Run a final code-quality audit.
    Use the principles from the Codex-based automated quality system proven in the sibling `special` repo as the final local quality backstop before release.
 
-5. Release `0.1.0` and begin serious self-hosting.
+5. Release `0.2.0` and begin serious self-hosting.
    At this point `kimura` can become the serious default operating model rather than an experimental substrate.
 
 ## Self-Hosting Gate Categories
@@ -82,7 +82,7 @@ categories:
 - complete continuation and recovery semantics for lost authority, cloning, and handoff
 - explicit negative boundaries on what human-only recovery may not do
 
-## Important Quality Backstop Before `0.1.0`
+## Important Quality Backstop Before `0.2.0`
 
 `kimura` should import the local release-review quality backstop pattern from the sibling `special` repo before serious self-hosting.
 
@@ -98,7 +98,7 @@ The `special` implementation currently provides:
 - runner warnings when chunk context must be skipped or degraded
 - an explicit manual-only boundary so the local Codex review is not wired into CI or release publication
 
-For `kimura`, this should be treated as a pre-`0.1.0` gate even though it is implementation-quality machinery rather than end-user product behavior.
+For `kimura`, this should be treated as a pre-`0.2.0` gate even though it is implementation-quality machinery rather than end-user product behavior.
 
 The current recommendation is to copy the `special` implementation directly first, then extract a shared utility later if the pattern stabilizes across repos.
 
@@ -112,7 +112,7 @@ Doing the architecture pass after feature completion ensures the design work is 
 
 Running a final code-quality audit after the architecture pass catches craft and reviewability issues in the actual release candidate shape instead of an earlier transient structure.
 
-Deferring `0.1.0` and serious dogfooding until after all four steps avoids adopting a system that is functionally green but still insufficiently proven or too fragile internally.
+Deferring `0.2.0` and serious dogfooding until after all four steps avoids adopting a system that is functionally green but still insufficiently proven or too fragile internally.
 
 ## Non-Goals
 

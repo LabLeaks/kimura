@@ -10,7 +10,7 @@ Collects the concrete command modules so the CLI edge has one routing surface wh
 pub mod init;
 pub mod local;
 pub mod rollup;
-pub mod shell;
+pub mod runtime;
 pub mod task;
 pub mod template;
 pub mod watch;

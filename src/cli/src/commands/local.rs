@@ -9,12 +9,13 @@ use clap::Args;
 
 use crate::config::find_repo_root;
 use crate::error::Result;
-use crate::local_execution::{execute_do, execute_done, execute_redo, execute_try, execute_undo};
+use crate::local_activation::{execute_do, execute_try};
+use crate::local_closeout::{execute_done, execute_redo, execute_undo};
 use crate::render::{
     render_do_command_result, render_done_command_result, render_try_command_result,
     render_undo_command_result,
 };
-use crate::vcs::current_workspace_name;
+use crate::workspace_discovery::current_workspace_name;
 
 #[derive(Debug, Args)]
 pub struct DoArgs {
@@ -41,7 +42,7 @@ pub struct TryArgs {
 
 pub fn run_do(parsed: DoArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
-    let workspace_name = current_workspace_name();
+    let workspace_name = current_workspace_name()?;
     let description =
         (!parsed.description_parts.is_empty()).then(|| parsed.description_parts.join(" "));
     let result = execute_do(
@@ -58,7 +59,7 @@ pub fn run_do(parsed: DoArgs) -> Result<ExitCode> {
 
 pub fn run_try(args: TryArgs) -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
-    let workspace_name = current_workspace_name();
+    let workspace_name = current_workspace_name()?;
     let description = args.description_parts.join(" ");
 
     let result = execute_try(&repo_root, &workspace_name, &description)?;
@@ -68,7 +69,7 @@ pub fn run_try(args: TryArgs) -> Result<ExitCode> {
 
 pub fn run_done() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
-    let workspace_name = current_workspace_name();
+    let workspace_name = current_workspace_name()?;
     let result = execute_done(&repo_root, &workspace_name)?;
     println!("{}", render_done_command_result(&result));
     Ok(ExitCode::SUCCESS)
@@ -76,7 +77,7 @@ pub fn run_done() -> Result<ExitCode> {
 
 pub fn run_undo() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
-    let workspace_name = current_workspace_name();
+    let workspace_name = current_workspace_name()?;
     let result = execute_undo(&repo_root, &workspace_name)?;
     println!("{}", render_undo_command_result(&result));
     Ok(ExitCode::SUCCESS)
@@ -84,7 +85,7 @@ pub fn run_undo() -> Result<ExitCode> {
 
 pub fn run_redo() -> Result<ExitCode> {
     let repo_root = find_repo_root()?;
-    let workspace_name = current_workspace_name();
+    let workspace_name = current_workspace_name()?;
     let result = execute_redo(&repo_root, &workspace_name)?;
     println!("{}", render_do_command_result(&result));
     Ok(ExitCode::SUCCESS)

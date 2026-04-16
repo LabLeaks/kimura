@@ -3,6 +3,7 @@
 Separates readiness attestation from closure by checking exact current task state, recording privileged approval artifacts, and deciding acceptability without becoming a general task lifecycle owner.
 */
 // @fileimplements KIMURA.RUNTIME.ACCEPTANCE
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use chrono::Utc;
@@ -14,16 +15,18 @@ use crate::model::{
     AcceptResult, AcceptanceStatus, CheckResult, FailedCheck, KimuraConfig, ReviewVerdict,
     TaskFile, TaskStatus,
 };
-use crate::review_artifact::{
-    build_review_packet, create_signoff_artifact, signing_secret_available, verify_review_signoff,
-};
+use crate::review_artifact::{create_signoff_artifact, verify_review_signoff};
+use crate::review_packet::build_review_packet;
+use crate::review_signing::signing_secret_available;
 use crate::shell::program_shell;
 use crate::task_graph::ensure_no_live_descendants;
 use crate::task_store::{parse_task_file, resolve_task_path, write_task_file};
+use crate::workspace_discovery::workspace_root_for;
 
-fn run_check(command: &str) -> Result<()> {
+fn run_check(command: &str, cwd: &Path) -> Result<()> {
     let shell = program_shell();
     let status = Command::new(&shell)
+        .current_dir(cwd)
         .args(["-lc", command])
         .status()
         .map_err(|source| CommandError::Spawn {
@@ -39,6 +42,14 @@ fn run_check(command: &str) -> Result<()> {
             stderr: format!(" (exit {status})"),
         }
         .into())
+    }
+}
+
+fn check_command_cwd(repo_root: &Path, task: &TaskFile) -> Result<PathBuf> {
+    if task.jj.workspace.trim().is_empty() {
+        Ok(repo_root.to_path_buf())
+    } else {
+        workspace_root_for(repo_root, &task.jj.workspace)
     }
 }
 
@@ -58,6 +69,102 @@ fn current_task_check_digest(task: &TaskFile) -> Result<String> {
         source,
     })?;
     Ok(hex::encode(Sha256::digest(payload)))
+}
+
+fn work_context_dir(repo_root: &Path, task_id: &str) -> PathBuf {
+    repo_root.join(".kimura").join("work").join(task_id)
+}
+
+fn revision_packet_path(repo_root: &Path, task_id: &str) -> PathBuf {
+    work_context_dir(repo_root, task_id).join("revision-packet.txt")
+}
+
+fn render_revision_packet(task: &TaskFile, result: &CheckResult) -> String {
+    let mut lines = vec![
+        format!("Task revision packet: {}", task.id),
+        format!("Task: {} {}", task.id, task.title),
+        format!("Task status: {}", task.status),
+        format!(
+            "Ready to accept: {}",
+            if result.ready_to_accept { "yes" } else { "no" }
+        ),
+        format!("Checked at: {}", task.check.checked_at),
+        format!("Check digest: {}", task.check.digest),
+        "Checks:".to_string(),
+    ];
+
+    if result.passed_checks.is_empty() && result.failed_checks.is_empty() {
+        lines.push("- none".to_string());
+    } else {
+        for id in &result.passed_checks {
+            lines.push(format!("- passed: {id}"));
+        }
+        for id in &result.failed_checks {
+            lines.push(format!("- failed: {id}"));
+            if let Some(detail) = result
+                .failed_check_details
+                .iter()
+                .find(|detail| detail.id == *id && !detail.reason.is_empty())
+            {
+                lines.push(format!("  reason: {}", detail.reason));
+            }
+        }
+    }
+
+    if !result.attested_reviews.is_empty() {
+        lines.push("Attested reviews:".to_string());
+        for id in &result.attested_reviews {
+            lines.push(format!("- {id}"));
+        }
+    }
+
+    if !result.pending_reviews.is_empty() {
+        lines.push("Pending privileged approval:".to_string());
+        for id in &result.pending_reviews {
+            lines.push(format!("- {id}"));
+        }
+    }
+
+    if !result.check_packets.is_empty() {
+        lines.push("Check packets:".to_string());
+        for packet in &result.check_packets {
+            lines.push(String::new());
+            lines.push(crate::render::render_review_packet(packet));
+        }
+    }
+
+    lines.join("\n")
+}
+
+fn persist_revision_packet(
+    repo_root: &Path,
+    task: &TaskFile,
+    result: &CheckResult,
+) -> Result<Option<String>> {
+    let packet_path = revision_packet_path(repo_root, &task.id);
+    if result.ready_to_accept {
+        if packet_path.exists() {
+            std::fs::remove_file(&packet_path).map_err(|source| crate::error::KimuraError::Io {
+                context: format!("removing {}", packet_path.display()),
+                source,
+            })?;
+        }
+        return Ok(None);
+    }
+
+    let context_dir = work_context_dir(repo_root, &task.id);
+    std::fs::create_dir_all(&context_dir).map_err(|source| crate::error::KimuraError::Io {
+        context: format!("creating {}", context_dir.display()),
+        source,
+    })?;
+    std::fs::write(&packet_path, render_revision_packet(task, result)).map_err(|source| {
+        crate::error::KimuraError::Io {
+            context: format!("writing {}", packet_path.display()),
+            source,
+        }
+    })?;
+
+    Ok(Some(packet_path.display().to_string()))
 }
 
 #[derive(Debug, Default)]
@@ -81,8 +188,15 @@ struct AcceptabilityState {
     pending_reviews: Vec<String>,
 }
 
-fn run_acceptance_checks(task: &mut TaskFile) -> CheckPassState {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReviewAttestationPolicy {
+    AllowPrivilegedApproval,
+    LeavePending,
+}
+
+fn run_acceptance_checks(repo_root: &Path, task: &mut TaskFile) -> Result<CheckPassState> {
     let mut state = CheckPassState::default();
+    let cwd = check_command_cwd(repo_root, task)?;
 
     for item in &mut task.acceptance {
         if !item.is_check() {
@@ -97,7 +211,7 @@ fn run_acceptance_checks(task: &mut TaskFile) -> CheckPassState {
             });
             continue;
         }
-        match run_check(&item.command) {
+        match run_check(&item.command, &cwd) {
             Ok(()) => {
                 item.status = AcceptanceStatus::Passed;
                 state.passed_checks.push(item.id.clone());
@@ -113,7 +227,7 @@ fn run_acceptance_checks(task: &mut TaskFile) -> CheckPassState {
         }
     }
 
-    state
+    Ok(state)
 }
 
 fn attest_review_items(
@@ -132,7 +246,7 @@ fn attest_review_items(
             continue;
         }
         let review = task.acceptance[index].clone();
-        let packet = build_review_packet(&task_snapshot, &review)?;
+        let packet = build_review_packet(repo_root, &task_snapshot, &review)?;
         state.check_packets.push(packet);
 
         if checks_failed || !privileged_approval_available {
@@ -238,13 +352,17 @@ fn evaluate_acceptability(
     Ok(state)
 }
 
-pub fn check_task(
+fn check_task_with_review_attestation_policy(
     repo_root: &std::path::Path,
     config: &KimuraConfig,
     task: &mut TaskFile,
+    review_attestation_policy: ReviewAttestationPolicy,
 ) -> Result<CheckResult> {
-    let checks = run_acceptance_checks(task);
-    let privileged_approval_available = signing_secret_available();
+    let checks = run_acceptance_checks(repo_root, task)?;
+    let privileged_approval_available = match review_attestation_policy {
+        ReviewAttestationPolicy::AllowPrivilegedApproval => signing_secret_available()?,
+        ReviewAttestationPolicy::LeavePending => false,
+    };
     let reviews = attest_review_items(
         repo_root,
         config,
@@ -268,7 +386,21 @@ pub fn check_task(
             .acceptance
             .iter()
             .all(|item| item.status == AcceptanceStatus::Passed),
+        revision_packet_path: None,
     })
+}
+
+pub fn check_task(
+    repo_root: &std::path::Path,
+    config: &KimuraConfig,
+    task: &mut TaskFile,
+) -> Result<CheckResult> {
+    check_task_with_review_attestation_policy(
+        repo_root,
+        config,
+        task,
+        ReviewAttestationPolicy::AllowPrivilegedApproval,
+    )
 }
 
 pub fn accept_task(
@@ -321,8 +453,27 @@ pub fn check_existing_task(
 ) -> Result<CheckResult> {
     let task_path = resolve_task_path(repo_root, task_id)?;
     let mut task = parse_task_file(&task_path)?;
-    let result = check_task(repo_root, config, &mut task)?;
+    let mut result = check_task(repo_root, config, &mut task)?;
     write_task_file(&task)?;
+    result.revision_packet_path = persist_revision_packet(repo_root, &task, &result)?;
+    Ok(result)
+}
+
+pub fn check_existing_task_without_privileged_review_attestation(
+    repo_root: &std::path::Path,
+    config: &KimuraConfig,
+    task_id: &str,
+) -> Result<CheckResult> {
+    let task_path = resolve_task_path(repo_root, task_id)?;
+    let mut task = parse_task_file(&task_path)?;
+    let mut result = check_task_with_review_attestation_policy(
+        repo_root,
+        config,
+        &mut task,
+        ReviewAttestationPolicy::LeavePending,
+    )?;
+    write_task_file(&task)?;
+    result.revision_packet_path = persist_revision_packet(repo_root, &task, &result)?;
     Ok(result)
 }
 

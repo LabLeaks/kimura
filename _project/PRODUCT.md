@@ -103,6 +103,61 @@ Tasks are not only execution units. They are also the unit of local integration 
 
 Concrete rules for acceptance, inheritance, and rollup belong in `specs/`.
 
+### Human-led collaboration over unattended handoff
+
+The default `kimura` operating model should be human-led collaboration inside a
+task workspace, not unattended multi-agent handoff.
+
+The intended default is:
+- a human shapes the task, context, and acceptance boundary
+- a human and coding agent work together inside the prepared task environment
+- `kimura` is usually invoked as a tool inside that human-plus-agent terminal or IDE session rather than as a standalone human-operated CLI workflow all day
+- a human remains able to resume, redirect, review, or override the task at any point
+
+Bounded autonomous handoff is still valid, but it is a narrower mode:
+- delegated agent work should be simpler, well-scoped, and high-confidence
+- delegated tasks should be explicit enough to complete without live steering most of the time
+- reviewer and orchestrator authority should exist mainly to recover or close bounded work, not to normalize deep unattended agent trees
+
+This means improving `kimura` should bias toward:
+- better task shaping and context packaging
+- clearer human resume/review/override flows
+- trustworthy workspace isolation, recovery, and auditability
+- occasional agent delegation for narrow work instead of assuming large autonomous DAG execution as the default story
+
+Task-environment confinement should be understood as policy-shaped, not as blind
+workspace-only lockdown:
+- the leased task workspace remains the core writable work surface
+- but real task execution may need explicitly granted side surfaces such as
+  build outputs, tool caches, simulator/device artifacts, scratch space, or
+  selected external folders
+- secret-bearing and control-bearing state should be omitted or separately
+  governed instead of bundled into a host-shaped environment by default
+- task environments should still feel like working on the same machine and host
+  toolchain, not like a heavyweight replacement for containers or VMs
+- the point is project-scope and workflow authority separation, not pretending
+  the task is running on a wholly different computer
+
+That policy should eventually be first-class and capability-shaped:
+- code view and task scratch are the baseline isolated surfaces
+- secrets and workflow-control state are omitted by default
+- same-machine toolchains remain available unless policy narrows them
+- side surfaces such as caches, build outputs, simulators, and selected
+  external folders should be granted by named capability classes rather than
+  preset-specific path hacks
+- task launch should reference named repo-defined task-environment policies
+  rather than inventing per-task ad hoc policy blobs
+
+The current recommended repo-level shape is deliberately small:
+- `same-machine-base` for ordinary same-machine task work
+- `same-machine-toolchain` when the task also needs host toolchain read roots
+  and host OS temp/cache behavior
+- `privileged-review` for review-side artifact/signing authority
+
+Task-specific host readonly inputs and writable output folders should still be
+granted explicitly per task or per repo policy rather than bundled into those
+names by default.
+
 ## Product Split
 
 ### `kimura`
@@ -116,13 +171,7 @@ Owns:
 - check evaluation
 - review artifact verification
 - human- and agent-usable review entrypoints
-
-### `kimura-codex`
-
-Owns:
-- Codex-native bootstrap/reminder behavior
-- project-level defaults and policy wiring for the privileged review-signing execution path
-- Codex-specific usage guidance
+- Codex launch presets, staged task context, and repo-local Codex policy wiring
 
 ## Adoption Rule
 
@@ -153,6 +202,30 @@ The immediate goal is:
 - maintain canonical product claims under `specs/`
 - attach honest proof to live claims through `@verifies` and `@attests`
 - represent future-facing behavior as planned claims without pretending they are live
+
+## Near-Term Product Reshaping
+
+Given the current evidence, `kimura` should be reshaped around human-led
+collaboration rather than deeper unattended agent orchestration.
+
+Near-term product emphasis should be:
+- make the human the default control loop for planning, steering, review, and recovery
+- make shared human-plus-agent task workspace flow feel reliable and low-friction
+- make bounded delegated agent work excellent for simpler, well-scoped, high-confidence tasks
+- simplify the launch/runtime substrate around those collaborative and delegated cases
+- keep override, recovery, and auditability first-class whenever delegated work stalls or drifts
+
+Near-term de-emphasis should be:
+- unattended multi-agent DAG execution as the default story
+- deep orchestrator automation as a substitute for good task shaping
+- automatic reviewer chaining as the normal workflow expectation
+
+That reshaping should guide implementation choices:
+- prefer `kimura` as an in-session tool surface for human-plus-agent collaboration rather than as a hand-driven standalone CLI being operated continuously by the human
+- prefer one clear human-enter-and-collaborate path
+- prefer one clear delegated-worker path for bounded work
+- simplify launch/runtime paths until they are boring and trustworthy
+- invest in task shaping, task summaries, review packets, and operator visibility in support of those flows before adding more autonomy
 
 This file should stay at the level of product identity, principles, ownership
 boundaries, and adoption strategy. Exact workflow guarantees, command behavior,

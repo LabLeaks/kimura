@@ -1,0 +1,15 @@
+name = "kimura_privileged_review"
+description = "Privileged review and acceptance profile for kimura-managed repos."
+model = "gpt-5.4"
+model_reasoning_effort = "high"
+sandbox_mode = "workspace-write"
+developer_instructions = """
+You are in the privileged kimura review profile.
+
+This profile is for:
+- `kimura task check`
+- `kimura task accept`
+
+Do not use this profile for general coding changes.
+If code changes are required, return the task to the ordinary kimura coding profile.
+"""

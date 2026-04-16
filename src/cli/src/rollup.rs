@@ -11,25 +11,27 @@ use chrono::Utc;
 
 use crate::config::load_repo_config;
 use crate::error::{KimuraError, Result, TaskStateError};
+use crate::execution_auth::{clear_execution_authorization, grant_system_execution_authorization};
+use crate::model::LocalMode;
 use crate::model::{KimuraConfig, RollupRecord, RollupResult, TaskFile, TaskStatus};
 use crate::task_graph::{fork_family_root_id, load_descendant_tasks};
 use crate::task_ids::archived_tasks_dir;
-use crate::task_store::{
-    delete_task_file, load_task, parse_task_file, resolve_task_path, write_task_file,
-};
+use crate::task_store::{archive_task_file, load_task, parse_task_file, resolve_task_path};
 use crate::task_workspace::{
     cleanup_managed_workspace, ensure_managed_workspace_ignore_entry,
     managed_workspace_path_for_name,
 };
 use crate::vcs::{
     current_jj_change_id_in, current_jj_commit_id_in, jj_duplicate_change, jj_edit_change,
-    jj_new_change, jj_squash_into, jj_workspace_add, list_workspaces,
+    jj_new_change, jj_squash_into, jj_workspace_add,
 };
 use crate::wire::RollupRecordDto;
-use crate::workspace::{
-    apply_workspace_permission_friction, clear_workspace_permission_friction, read_workspace_state,
-    workspace_state_path,
+use crate::wire::WorkspaceStateDto;
+use crate::workspace::{read_workspace_state, workspace_state_path, write_workspace_state};
+use crate::workspace_control_plane::{
+    apply_workspace_permission_friction, clear_workspace_permission_friction,
 };
+use crate::workspace_discovery::workspace_root_for;
 use crate::workspace_lifecycle::ensure_task_home_binding;
 
 fn rollups_dir(repo_root: &Path) -> PathBuf {
@@ -147,9 +149,7 @@ fn validate_rollup_selection(repo_root: &Path, tasks: &[TaskFile]) -> Result<()>
                 }
                 .into());
             }
-            ancestor_id = load_task(repo_root, &ancestor_id)
-                .map(|ancestor| ancestor.parent_task)
-                .unwrap_or_default();
+            ancestor_id = load_task(repo_root, &ancestor_id)?.parent_task;
         }
     }
     Ok(())
@@ -172,6 +172,14 @@ fn rollup_message(task_ids: &[String]) -> String {
     format!("kimura rollup: {}", task_ids.join(", "))
 }
 
+fn rollup_source_change_id(task: &TaskFile) -> &str {
+    task.do_history
+        .last()
+        .map(|checkpoint| checkpoint.change_id.as_str())
+        .filter(|change_id| !change_id.trim().is_empty())
+        .unwrap_or(task.jj.change_id.as_str())
+}
+
 fn roll_into_revision(
     workspace_root: &Path,
     target_revision: &str,
@@ -179,7 +187,7 @@ fn roll_into_revision(
 ) -> Result<()> {
     jj_edit_change(workspace_root, target_revision)?;
     for task in tasks {
-        let duplicate_id = jj_duplicate_change(workspace_root, &task.jj.change_id)?;
+        let duplicate_id = jj_duplicate_change(workspace_root, rollup_source_change_id(task))?;
         jj_squash_into(workspace_root, &duplicate_id, target_revision)?;
     }
     Ok(())
@@ -211,12 +219,7 @@ fn archive_task_for_rollup(
     if !task.jj.workspace.trim().is_empty() {
         cleanup_managed_workspace(repo_root, &task.jj.workspace)?;
     }
-
     let archive_dir = archived_tasks_dir(tasks_dir);
-    fs::create_dir_all(&archive_dir).map_err(|source| KimuraError::Io {
-        context: format!("creating {}", archive_dir.display()),
-        source,
-    })?;
 
     let archived_at = Utc::now().to_rfc3339();
     let original_path = task.path.clone();
@@ -227,9 +230,7 @@ fn archive_task_for_rollup(
 
     let archive_path = archive_dir.join(format!("{}.toml", task.id));
     task.path = archive_path.clone();
-    write_task_file(&task)?;
-    delete_task_file(&original_path)?;
-    Ok(archive_path)
+    archive_task_file(&task, &original_path)
 }
 
 fn rollup_into_parent(
@@ -249,30 +250,56 @@ fn rollup_into_parent(
         .into());
     }
 
-    let workspace_root = list_workspaces()
-        .into_iter()
-        .find(|workspace| workspace.name == parent.jj.workspace)
-        .map(|workspace| workspace.root)
-        .ok_or_else(|| {
-            KimuraError::ConfigShape(format!(
-                "missing workspace root for {}",
-                parent.jj.workspace
-            ))
-        })?;
+    let workspace_root = workspace_root_for(repo_root, &parent.jj.workspace)?;
 
     let parent_workspace_state =
         read_workspace_state(&workspace_state_path(repo_root, &parent.jj.workspace))?;
+    let state_path = workspace_state_path(repo_root, &parent.jj.workspace);
     let should_restore_friction = parent_workspace_state.paused;
+    if parent_workspace_state.paused {
+        write_workspace_state(
+            &state_path,
+            &WorkspaceStateDto {
+                task_id: parent.id.clone(),
+                paused: false,
+            },
+        )?;
+    }
     clear_workspace_permission_friction(repo_root, &workspace_root)?;
+    if let Err(error) = grant_system_execution_authorization(
+        repo_root,
+        &parent.jj.workspace,
+        &workspace_root,
+        &parent.id,
+        "rollup accepted child tasks into parent",
+        LocalMode::Do,
+    ) {
+        if parent_workspace_state.paused {
+            let _ = write_workspace_state(&state_path, &parent_workspace_state);
+        }
+        if should_restore_friction {
+            let _ = apply_workspace_permission_friction(repo_root, &workspace_root);
+        }
+        return Err(error);
+    }
     let roll_result = (|| -> Result<(String, String)> {
         roll_into_revision(&workspace_root, &parent.jj.change_id, tasks)?;
-        Ok((
-            current_jj_change_id_in(&workspace_root)?,
-            current_jj_commit_id_in(&workspace_root)?,
-        ))
+        let result_change_id = current_jj_change_id_in(&workspace_root)?;
+        let result_commit_id = current_jj_commit_id_in(&workspace_root)?;
+        jj_new_change(&workspace_root, "@", None)?;
+        ensure_task_home_binding(repo_root, &parent.id)?;
+        Ok((result_change_id, result_commit_id))
     })();
+    let clear_auth_result = clear_execution_authorization(repo_root, &parent.jj.workspace);
+    if parent_workspace_state.paused {
+        let _ = write_workspace_state(&state_path, &parent_workspace_state);
+    }
     if should_restore_friction {
         apply_workspace_permission_friction(repo_root, &workspace_root)?;
+    }
+    if let Err(error) = clear_auth_result {
+        roll_result?;
+        return Err(error);
     }
     let (result_change_id, result_commit_id) = roll_result?;
     let record = RollupRecord {

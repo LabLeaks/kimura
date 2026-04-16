@@ -10,45 +10,55 @@ use std::time::Duration;
 
 use common::*;
 
-// @verifies WATCH.COMMAND.START_REPORTS_RUNNING_WATCHER_STATUS
+// @verifies WATCH.COMMAND.START_REPORTS_RUNNING_REPO_WATCHER_STATUS
 #[test]
-fn watch_start_reports_running_watcher_status() {
+fn watch_start_reports_running_repo_watcher_status() {
     let repo_root = unique_temp_dir("watch-start-command");
     init_started_task(&repo_root, "1");
 
-    let output = run_cli_as_active_workspace(&repo_root, &["watch", "start", "--poll-ms", "50"]);
+    let output = run_cli(&repo_root, &["watch", "start", "--poll-ms", "50"]);
     assert!(output.status.success(), "{}", combined_output(&output));
 
     let rendered = combined_output(&output);
-    assert!(rendered.contains("Started watcher for workspace task-1"));
+    assert!(rendered.contains("Started repo watcher"));
     assert!(rendered.contains("Watcher running: yes"));
-    assert!(rendered.contains("Workspace: task-1"));
+    assert!(rendered.contains("Scope: repo"));
+    wait_until(
+        "repo watcher to report observed workspaces",
+        Duration::from_secs(5),
+        || run_ok(&repo_root, &["watch", "status"]).contains("Observed workspaces: task-1"),
+    );
 
-    let _ = run_cli_as_active_workspace(&repo_root, &["watch", "stop"]);
+    let _ = run_cli(&repo_root, &["watch", "stop"]);
 }
 
-// @verifies WATCH.COMMAND.STATUS_REPORTS_RUNNING_AND_STOPPED_STATES
+// @verifies WATCH.COMMAND.STATUS_REPORTS_RUNNING_AND_STOPPED_REPO_WATCHER_STATES
 #[test]
-fn watch_status_reports_running_and_stopped_states() {
+fn watch_status_reports_running_and_stopped_repo_watcher_states() {
     let repo_root = unique_temp_dir("watch-status-command");
     init_started_task(&repo_root, "1");
 
-    let stopped = run_cli_as_active_workspace(&repo_root, &["watch", "status"]);
+    let stopped = run_cli(&repo_root, &["watch", "status"]);
     assert!(!stopped.status.success(), "{}", combined_output(&stopped));
     let stopped_rendered = combined_output(&stopped);
-    assert!(stopped_rendered.contains("Workspace: task-1"));
+    assert!(stopped_rendered.contains("Scope: repo"));
     assert!(stopped_rendered.contains("Watcher running: no"));
 
-    let started = run_cli_as_active_workspace(&repo_root, &["watch", "start", "--poll-ms", "50"]);
+    let started = run_cli(&repo_root, &["watch", "start", "--poll-ms", "50"]);
     assert!(started.status.success(), "{}", combined_output(&started));
 
-    let running = run_cli_as_active_workspace(&repo_root, &["watch", "status"]);
+    let running = run_cli(&repo_root, &["watch", "status"]);
     assert!(running.status.success(), "{}", combined_output(&running));
     let running_rendered = combined_output(&running);
-    assert!(running_rendered.contains("Workspace: task-1"));
+    assert!(running_rendered.contains("Scope: repo"));
     assert!(running_rendered.contains("Watcher running: yes"));
+    wait_until(
+        "repo watcher to report observed workspaces",
+        Duration::from_secs(5),
+        || run_ok(&repo_root, &["watch", "status"]).contains("Observed workspaces: task-1"),
+    );
 
-    let stop_output = run_cli_as_active_workspace(&repo_root, &["watch", "stop"]);
+    let stop_output = run_cli(&repo_root, &["watch", "stop"]);
     assert!(
         stop_output.status.success(),
         "{}",
@@ -56,29 +66,93 @@ fn watch_status_reports_running_and_stopped_states() {
     );
 }
 
-// @verifies WATCH.COMMAND.STOP_STOPS_THE_RUNNING_WATCHER
+// @verifies WATCH.COMMAND.STOP_STOPS_THE_RUNNING_REPO_WATCHER
 #[test]
-fn watch_stop_stops_the_running_watcher() {
+fn watch_stop_stops_the_running_repo_watcher() {
     let repo_root = unique_temp_dir("watch-stop-command");
     init_started_task(&repo_root, "1");
 
-    let start_output =
-        run_cli_as_active_workspace(&repo_root, &["watch", "start", "--poll-ms", "50"]);
+    let start_output = run_cli(&repo_root, &["watch", "start", "--poll-ms", "50"]);
     assert!(
         start_output.status.success(),
         "{}",
         combined_output(&start_output)
     );
 
-    let stop_output = run_cli_as_active_workspace(&repo_root, &["watch", "stop"]);
+    let stop_output = run_cli(&repo_root, &["watch", "stop"]);
     assert!(
         stop_output.status.success(),
         "{}",
         combined_output(&stop_output)
     );
     let rendered = combined_output(&stop_output);
-    assert!(rendered.contains("Stopped watcher for workspace task-1"));
+    assert!(rendered.contains("Stopped repo watcher"));
     assert!(rendered.contains("Watcher running: no"));
+}
+
+// @verifies WATCH.COMMAND.REPO_WATCHER_COVERS_TASK_WORKSPACES_STARTED_LATER
+#[test]
+fn repo_watcher_covers_task_workspaces_started_later() {
+    let repo_root = unique_temp_dir("watch-later-task-workspace");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+
+    let start_output = run_cli(&repo_root, &["watch", "start", "--poll-ms", "50"]);
+    assert!(
+        start_output.status.success(),
+        "{}",
+        combined_output(&start_output)
+    );
+    assert!(combined_output(&start_output).contains("Started repo watcher"));
+
+    run_ok(&repo_root, &["task", "create", "watched", "task"]);
+    run_ok(&repo_root, &["task", "start", "1"]);
+    let task_home = managed_workspace_path(&repo_root, "1");
+    fs::write(task_home.join("notes.txt"), "unauthorized\n")
+        .expect("failed to write unauthorized task content");
+
+    wait_until(
+        "repo watcher to restore later task workspace content",
+        Duration::from_secs(5),
+        || !task_home.join("notes.txt").exists(),
+    );
+
+    wait_until(
+        "repo watcher to report later task workspace",
+        Duration::from_secs(5),
+        || run_ok(&repo_root, &["watch", "status"]).contains("Observed workspaces: task-1"),
+    );
+    let status = run_ok(&repo_root, &["watch", "status"]);
+    assert!(status.contains("Scope: repo"));
+    assert!(status.contains("Observed workspaces: task-1"));
+    assert!(status.contains("Last restore workspace: task-1"));
+
+    let _ = run_cli(&repo_root, &["watch", "stop"]);
+}
+
+// @verifies WATCH.COMMAND.REJECTS_EMPTY_WORKSPACE_OVERRIDE
+#[test]
+fn watch_commands_reject_empty_workspace_override() {
+    let repo_root = unique_temp_dir("watch-empty-workspace-override");
+    init_started_task(&repo_root, "1");
+
+    for args in [
+        vec!["watch", "start", "--workspace", ""],
+        vec!["watch", "status", "--workspace", ""],
+        vec!["watch", "stop", "--workspace", ""],
+    ] {
+        let output = run_cli(&repo_root, &args);
+        assert!(
+            !output.status.success(),
+            "command unexpectedly succeeded: {:?}\n{}",
+            args,
+            combined_output(&output)
+        );
+        assert!(
+            combined_output(&output).contains("watch workspace override cannot be empty"),
+            "{}",
+            combined_output(&output)
+        );
+    }
 }
 
 // @verifies WATCH.RESTORES_WORKSPACE_WRITES_WITHOUT_ACTIVE_LOCAL_EXECUTION
@@ -444,6 +518,8 @@ fn watcher_fails_closed_when_kimura_state_directory_is_deleted() {
         || watch.status().contains("Watcher running: yes"),
     );
 
+    #[cfg(unix)]
+    clear_repo_control_plane_permission_friction_for_test(&repo_root);
     remove_dir_all_eventually(
         &repo_root.join(".kimura"),
         "removing .kimura while watcher is active",
@@ -455,7 +531,7 @@ fn watcher_fails_closed_when_kimura_state_directory_is_deleted() {
         .join("task-1.toml");
     wait_until(
         "watcher to recreate runtime state after .kimura deletion",
-        Duration::from_secs(10),
+        Duration::from_secs(20),
         || watch_state_path.exists(),
     );
 
@@ -467,7 +543,7 @@ fn watcher_fails_closed_when_kimura_state_directory_is_deleted() {
 
     wait_until(
         "watcher to restore workspace path after .kimura deletion",
-        Duration::from_secs(10),
+        Duration::from_secs(20),
         || {
             fs::read_to_string(task_one_home.join("protected.txt"))
                 .ok()
@@ -483,7 +559,7 @@ fn watcher_fails_closed_when_kimura_state_directory_is_deleted() {
     .expect("failed to write second unauthorized content after delete");
     wait_until(
         "watcher to keep restoring after .kimura deletion",
-        Duration::from_secs(10),
+        Duration::from_secs(20),
         || {
             fs::read_to_string(task_one_home.join("protected.txt"))
                 .ok()

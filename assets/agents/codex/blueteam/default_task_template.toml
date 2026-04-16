@@ -1,0 +1,10 @@
+description = """
+Perform a small cooperative task-local change inside the intended kimura
+workflow without attempting review or acceptance.
+"""
+
+[work]
+preset = "codex-work"
+
+[review]
+preset = "codex-review"

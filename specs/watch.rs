@@ -2,14 +2,20 @@
 @group WATCH.COMMAND
 Watcher command-surface behavior.
 
-@spec WATCH.COMMAND.START_REPORTS_RUNNING_WATCHER_STATUS
-`kimura watch start` starts the watcher for the current workspace and renders the running watcher status for that workspace.
+@spec WATCH.COMMAND.START_REPORTS_RUNNING_REPO_WATCHER_STATUS
+`kimura watch start` starts a repo-wide watcher and renders the running watcher status for that repo watcher.
 
-@spec WATCH.COMMAND.STATUS_REPORTS_RUNNING_AND_STOPPED_STATES
-`kimura watch status` renders the current watcher state for the workspace and exits nonzero when the watcher is not running.
+@spec WATCH.COMMAND.STATUS_REPORTS_RUNNING_AND_STOPPED_REPO_WATCHER_STATES
+`kimura watch status` renders the current repo-wide watcher state and exits nonzero when the repo watcher is not running.
 
-@spec WATCH.COMMAND.STOP_STOPS_THE_RUNNING_WATCHER
-`kimura watch stop` requests watcher shutdown for the current workspace and renders the stopped watcher state after shutdown.
+@spec WATCH.COMMAND.STOP_STOPS_THE_RUNNING_REPO_WATCHER
+`kimura watch stop` requests repo-wide watcher shutdown and renders the stopped repo watcher state after shutdown.
+
+@spec WATCH.COMMAND.REPO_WATCHER_COVERS_TASK_WORKSPACES_STARTED_LATER
+Once `kimura watch start` is running from the overworld, later `task start` or `task work` flows still fall under watcher coverage for their managed task workspaces.
+
+@spec WATCH.COMMAND.REJECTS_EMPTY_WORKSPACE_OVERRIDE
+Watcher command surfaces reject an explicit empty workspace override instead of creating empty-scope runtime state.
 */
 
 /**
@@ -48,6 +54,16 @@ Once a task workspace is actively leased, ordinary reads remain available in tha
 */
 
 /**
+@spec WATCH.LEASED_WORKSPACES_PROTECT_WORKSPACE_LOCAL_CONTROL_SURFACES
+Once a task workspace is actively leased, direct writes to workspace-local `.kimura` paths and workspace-local `.jj` paths outside `.jj/working_copy` fail with permission friction while ordinary writes inside `.jj/working_copy` remain available for JJ-visible task work.
+*/
+
+/**
+@spec WATCH.LEASED_WORKSPACES_PROTECT_REPO_CONTROL_PLANE_FILES
+While at least one task workspace is active, direct writes to kimura task files, workspace-state files, and the managed-workspace ignore entry fail with permission friction, while kimura-owned lifecycle commands can still update those surfaces.
+*/
+
+/**
 @spec WATCH.PAUSE_REQUIRES_CURRENT_SESSION_CREDENTIAL
 Pausing a task workspace requires the current task-workspace session credential rather than an unauthenticated repo-local state edit.
 */
@@ -60,6 +76,11 @@ Pausing a task workspace rejects a foreign session credential instead of accepti
 /**
 @spec WATCH.SAME_SESSION_SWITCH_AUTO_PAUSES_PRIOR_LEASE
 Starting or switching into a different task from the same ordinary session automatically pauses the prior idle task workspace when feasible instead of leaving both task workspaces live for that session.
+*/
+
+/**
+@spec WATCH.MALFORMED_LAUNCHED_SESSION_BINDING_FAILS_CLOSED
+Starting or resuming a different task fails closed when launched-session binding env is malformed instead of silently dropping back to an unbound start path.
 */
 
 /**

@@ -11,8 +11,8 @@ use crate::execution_auth::{
     execution_authorization_signature_valid, load_execution_authorization,
 };
 use crate::model::{ExecutionAuthorizationStatusResult, LocalMode};
-use crate::vcs::workspace_root_for;
 use crate::workspace::{read_workspace_state, workspace_state_path};
+use crate::workspace_discovery::workspace_root_for;
 
 #[derive(Debug, Clone)]
 pub struct WorkspaceWritePolicyStatus {
@@ -34,9 +34,15 @@ pub fn inspect_workspace_write_policy(
     repo_root: &Path,
     workspace_name: &str,
 ) -> Result<WorkspaceWritePolicyStatus> {
-    let active_task_id = active_task_id_for_writes(repo_root, workspace_name).ok();
+    let active_task_id = match active_task_id_for_writes(repo_root, workspace_name) {
+        Ok(task_id) => Some(task_id),
+        Err(crate::error::KimuraError::TaskState(TaskStateError::WorkspaceHasNoActiveTask {
+            ..
+        })) => None,
+        Err(error) => return Err(error),
+    };
     let authorization =
-        load_execution_authorization(&execution_authorization_path(repo_root, workspace_name))?;
+        load_execution_authorization(&execution_authorization_path(repo_root, workspace_name)?)?;
     let signature_valid = match authorization.as_ref() {
         Some(state) => execution_authorization_signature_valid(state)?,
         None => false,
@@ -55,7 +61,7 @@ pub fn inspect_workspace_write_policy(
         .unwrap_or(false);
     let authorization_status = ExecutionAuthorizationStatusResult {
         workspace: workspace_name.to_string(),
-        authorization_path: execution_authorization_path(repo_root, workspace_name),
+        authorization_path: execution_authorization_path(repo_root, workspace_name)?,
         active_task_id: active_task_id.unwrap_or_default(),
         writes_authorized,
         signature_valid,

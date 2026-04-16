@@ -10,14 +10,18 @@ use crate::model::{ExecutionAuthorizationState, LocalMode, LocalRuntimeState, Wa
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct WatchRuntimeStateDto {
-    pub workspace: String,
+    pub scope: String,
     pub pid: u32,
     pub repo_root: String,
     pub poll_interval_ms: u64,
     pub started_at: String,
     pub heartbeat_at: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub observed_workspaces: Vec<String>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub last_restore_at: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub last_restore_workspace: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub last_restore_paths: Vec<String>,
 }
@@ -25,13 +29,15 @@ pub struct WatchRuntimeStateDto {
 impl From<WatchRuntimeStateDto> for WatchRuntimeState {
     fn from(value: WatchRuntimeStateDto) -> Self {
         Self {
-            workspace: value.workspace,
+            scope: value.scope,
             pid: value.pid,
             repo_root: value.repo_root,
             poll_interval_ms: value.poll_interval_ms,
             started_at: value.started_at,
             heartbeat_at: value.heartbeat_at,
+            observed_workspaces: value.observed_workspaces,
             last_restore_at: value.last_restore_at,
+            last_restore_workspace: value.last_restore_workspace,
             last_restore_paths: value.last_restore_paths,
         }
     }
@@ -40,13 +46,15 @@ impl From<WatchRuntimeStateDto> for WatchRuntimeState {
 impl From<&WatchRuntimeState> for WatchRuntimeStateDto {
     fn from(value: &WatchRuntimeState) -> Self {
         Self {
-            workspace: value.workspace.clone(),
+            scope: value.scope.clone(),
             pid: value.pid,
             repo_root: value.repo_root.clone(),
             poll_interval_ms: value.poll_interval_ms,
             started_at: value.started_at.clone(),
             heartbeat_at: value.heartbeat_at.clone(),
+            observed_workspaces: value.observed_workspaces.clone(),
             last_restore_at: value.last_restore_at.clone(),
+            last_restore_workspace: value.last_restore_workspace.clone(),
             last_restore_paths: value.last_restore_paths.clone(),
         }
     }

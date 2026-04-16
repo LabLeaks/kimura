@@ -136,7 +136,7 @@ fn github_release_repository_url_is_declared() {
     let repository = package["repository"]
         .as_str()
         .expect("repository should be a string");
-    assert_eq!(repository, "https://github.com/lableaks/kimura");
+    assert_eq!(repository, "https://github.com/LabLeaks/kimura");
 }
 
 // @verifies DISTRIBUTION.GITHUB_RELEASES.WORKFLOW
@@ -282,8 +282,9 @@ fn github_release_plan_contains_checksums_for_archives() {
 fn homebrew_automation_targets_expected_tap_and_formula() {
     let distribution = read_repo_file("scripts/distribution_module.py");
     let updater = read_repo_file("scripts/update-homebrew-formula.py");
-    assert!(distribution.contains("HOMEBREW_TAP_REPOSITORY = \"lableaks/homebrew-tap\""));
-    assert!(distribution.contains("HOMEBREW_FORMULA_PATH = \"kimura.rb\""));
+    assert!(distribution.contains("GITHUB_REPOSITORY = \"LabLeaks/kimura\""));
+    assert!(distribution.contains("HOMEBREW_TAP_REPOSITORY = \"LabLeaks/homebrew-tap\""));
+    assert!(distribution.contains("HOMEBREW_FORMULA_PATH = \"Formula/kimura.rb\""));
     assert!(updater.contains("class Kimura < Formula"));
 }
 

@@ -50,6 +50,37 @@ Inside a task, local execution is governed by:
 
 `kimura` does not own push, fetch, publish, or land.
 
+## Repo Config
+
+Repo-wide human-authored `kimura` configuration lives at:
+- `kimura.toml`
+
+That file is for stable repo defaults and policy, such as:
+- default work/review presets
+- canonical context refs
+- named task-environment policies
+- reviewer defaults and artifact locations
+
+Tool-owned mutable state stays under:
+- `.kimura/`
+
+## Linux Hardened Runtime Setup
+
+On Linux hosts that restrict unprivileged user namespaces, hardened task
+environments need a helper-capable `bubblewrap` copy.
+
+Install the canonical helper path once as root:
+
+```sh
+sudo kimura runtime install-linux-bwrap-helper
+```
+
+That installs the helper at:
+- `/usr/local/libexec/kimura/bwrap-helper`
+
+After that, the Linux runtime auto-detects the helper path for hardened task
+environments without requiring `KIMURA_TASK_ENVIRONMENT_RUNTIME_LINUX_BWRAP_BIN`.
+
 ## Acceptance Model
 
 Tasks may declare:
@@ -95,12 +126,12 @@ Current implementation work is focused on:
 
 ## Install
 
-Published binaries are intended to ship through GitHub Releases for `lableaks/kimura`.
+Published binaries are intended to ship through GitHub Releases for `LabLeaks/kimura`.
 
 Homebrew is the primary install path:
 
 ```sh
-brew install lableaks/homebrew-tap/kimura
+brew install LabLeaks/homebrew-tap/kimura
 ```
 
 Cargo remains a secondary install path:
@@ -124,13 +155,13 @@ python3 scripts/review-rust-release-style.py
 Before publishing, run that review locally and triage any findings. Then publish through the local wrapper so one process handles the manual checklist, `main` bookmark push, release tag push, GitHub release verification, and Homebrew formula update:
 
 ```sh
-python3 scripts/tag-release.py 0.1.0
+python3 scripts/tag-release.py 0.2.0
 ```
 
 If the prerelease checklist is already complete, bypass the interactive prompts with:
 
 ```sh
-python3 scripts/tag-release.py 0.1.0 --skip-checklist
+python3 scripts/tag-release.py 0.2.0 --skip-checklist
 ```
 
 For a no-side-effects dress rehearsal of the release targets, local tool availability, and planned publication commands:

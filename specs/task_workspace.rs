@@ -9,9 +9,6 @@ Dedicated managed task workspaces live under a repo-local `.kimura-workspaces/` 
 */
 
 /**
-@spec TASK_WORKSPACE.PATH.START_HANDOFF_ENTERS_EXPLICIT_TASK_WORKSPACE
-Task start can emit a shell handoff that enters the explicit task-workspace path for that task and exports the matching ordinary session authority.
-
 @spec TASK_WORKSPACE.PATH.MANAGED_WORKSPACE_PATH_FOLLOWS_TASK_WORKSPACE_NAME
 When a task binds to an explicit managed task-workspace name, the managed workspace directory path follows that workspace name instead of silently falling back to the task id.
 
@@ -20,13 +17,8 @@ If child task-workspace creation temporarily unlocks a paused parent workspace a
 */
 
 /**
-@spec TASK_WORKSPACE.PATH.RESUME_HANDOFF_ENTERS_EXPLICIT_TASK_WORKSPACE
-Task resume can emit a shell handoff that enters the explicit task-workspace path for that task and exports the matching ordinary session authority.
-*/
-
-/**
-@spec TASK_WORKSPACE.PATH.HUMANS_AND_AGENTS_SHARE_TASK_WORKSPACE_SHAPE
-Interactive human shells and interactive agent or subagent shells can use the same task shell-handoff path shape for the active task workspace.
+@spec TASK_WORKSPACE.PATH.HUMANS_AND_TOOLS_SHARE_TASK_WORKSPACE_ROOT
+Interactive human tools and launched agent tools can use the same task-workspace root shape for the active task workspace.
 */
 
 /**
@@ -36,12 +28,15 @@ Task-workspace session credential model.
 
 /**
 @spec TASK_WORKSPACE.CREDENTIALS.IMPLICIT_SESSION_AUTHORITY
-Task start shell handoff establishes task-workspace lifecycle authority implicitly for the launched task session instead of requiring manual token entry on `do`, `try`, or `done`.
+`kimura task work` establishes task-workspace lifecycle authority implicitly for the launched work session instead of requiring manual token entry on `do`, `try`, or `done`.
 */
 
 /**
 @spec TASK_WORKSPACE.CREDENTIALS.ACTIVE_AUTHORITY_STATE_LIVES_IN_USER_LOCAL_XDG_STATE
 Active task-workspace session credentials and lease authority state live in the user-local XDG `kimura` state root rather than repo-local state.
+
+@spec TASK_WORKSPACE.CREDENTIALS.LOCAL_EXECUTION_RUNTIME_STATE_LIVES_IN_USER_LOCAL_XDG_STATE
+Ordinary `do` and `try` runtime state and execution-authorization state live in the user-local XDG `kimura` state root rather than repo-local state.
 */
 
 /**
@@ -57,6 +52,16 @@ Task-workspace session credentials bind to one repo, task, and task-workspace pa
 /**
 @spec TASK_WORKSPACE.CREDENTIALS.AUTO_RESOLVE_FROM_USER_LOCAL_STATE
 Ordinary task-local lifecycle commands resolve the current task-workspace session authority from user-local `kimura` state for the current task workspace when explicit credential routing is not provided.
+*/
+
+/**
+@spec TASK_WORKSPACE.CREDENTIALS.LAUNCHED_CONTEXT_EXPORTS_SESSION_ID_INSTEAD_OF_CREDENTIAL_PATH
+Launched `task work` and `task review` contexts export a task-workspace session id for ordinary lifecycle authority instead of handing child processes a direct session-credential file path.
+*/
+
+/**
+@spec TASK_WORKSPACE.CREDENTIALS.LAUNCHED_CONTEXT_RESOLVES_WORKSPACE_ROOT_WITHOUT_JJ_DISCOVERY
+Ordinary task-local lifecycle commands running inside a launched task work context resolve the active task-workspace root from `kimura`'s launched task context instead of depending on ambient `jj workspace list` discovery.
 */
 
 /**
@@ -137,6 +142,24 @@ Recovery-authorized forced task operations do not synthesize `done`, acceptance 
 /**
 @group TASK_WORKSPACE.HARNESS
 Harness and policy boundary for task workspaces.
+*/
+
+/**
+@spec TASK_WORKSPACE.HARNESS.TASK_ENVIRONMENT_IS_POLICY_SHAPED_FILESYSTEM_VIEW
+@planned
+A task environment is a policy-shaped filesystem view rather than a total leased-workspace lockdown, so the launch boundary may expose narrowly granted non-workspace surfaces when real work requires them.
+
+@spec TASK_WORKSPACE.HARNESS.PRESERVES_SAME_MACHINE_TOOLING_BY_DEFAULT
+@planned
+Task environments preserve the feel of working on the same host machine by default, so normal host toolchains and machine-level developer workflows remain available unless a narrower task policy explicitly withholds them.
+
+@spec TASK_WORKSPACE.HARNESS.POLICY_CAN_GRANT_NAMED_SIDE_SURFACES
+@planned
+Task-environment policy may grant named side-surface classes such as build outputs, tool caches, scratch space, simulator or device artifacts, or selected external folders instead of forcing all legitimate work through the leased workspace root alone.
+
+@spec TASK_WORKSPACE.HARNESS.ORTHOGONAL_TO_FULL_MACHINE_ISOLATION
+@planned
+Task environments are orthogonal to full container-style machine isolation: they primarily separate repo code view, task scratch, and workflow authority rather than trying to emulate a wholly different computer.
 */
 
 /**

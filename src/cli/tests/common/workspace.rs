@@ -6,6 +6,7 @@ Shared integration-test helpers for managed workspace inspection and controlled 
 */
 // @fileimplements KIMURA.TESTS.SUPPORT.WORKSPACE
 use std::fs;
+use std::io::Read;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -14,15 +15,32 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kimura::test_support::read_archived_task_toml;
+use sha2::{Digest, Sha256};
 use toml::Value;
 
 use crate::common::{
-    active_task_workspace_lease_path, combined_output, run_cli_as_active_workspace,
-    run_cli_with_owned_env, run_jj, run_jj_ok, run_jj_ok_in, signoff_state_home,
+    active_task_workspace_lease_path, combined_output, normalized_path_string, run_cli,
+    run_cli_as_active_workspace, run_cli_with_owned_env, run_jj, run_jj_ok, run_jj_ok_in,
+    signoff_state_home,
 };
 use serde_json::Value as JsonValue;
 
+fn session_id_from_credential_path(credential_path: &str) -> String {
+    let raw = fs::read_to_string(credential_path)
+        .unwrap_or_else(|err| panic!("failed to read session credential {credential_path}: {err}"));
+    let value = serde_json::from_str::<JsonValue>(&raw).unwrap_or_else(|err| {
+        panic!("failed to parse session credential {credential_path}: {err}")
+    });
+    value
+        .get("session_id")
+        .and_then(JsonValue::as_str)
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| panic!("missing session_id in session credential {credential_path}"))
+}
+
 pub fn write_workspace_task_id(repo_root: &Path, workspace_name: &str, task_id: &str) {
+    #[cfg(unix)]
+    clear_repo_control_plane_permission_friction_for_test(repo_root);
     let path = repo_root
         .join(".kimura")
         .join("workspaces")
@@ -60,6 +78,58 @@ pub fn workspace_mode(path: &Path) -> u32 {
         .permissions()
         .mode()
         & 0o777
+}
+
+#[cfg(unix)]
+pub fn file_mode(path: &Path) -> u32 {
+    fs::metadata(path)
+        .unwrap_or_else(|err| panic!("failed to stat file {}: {err}", path.display()))
+        .permissions()
+        .mode()
+        & 0o777
+}
+
+#[cfg(unix)]
+fn set_mode_for_test(path: &Path, mode: u32) {
+    if !path.exists() {
+        return;
+    }
+    let mut permissions = fs::metadata(path)
+        .unwrap_or_else(|err| panic!("failed to stat {}: {err}", path.display()))
+        .permissions();
+    permissions.set_mode(mode);
+    fs::set_permissions(path, permissions)
+        .unwrap_or_else(|err| panic!("failed to chmod {}: {err}", path.display()));
+}
+
+#[cfg(unix)]
+fn clear_tree_friction_for_test(path: &Path) {
+    if !path.exists() {
+        return;
+    }
+    let metadata = fs::symlink_metadata(path)
+        .unwrap_or_else(|err| panic!("failed to lstat {}: {err}", path.display()));
+    if metadata.file_type().is_symlink() || metadata.is_file() {
+        set_mode_for_test(path, 0o644);
+        return;
+    }
+    set_mode_for_test(path, 0o755);
+    for entry in
+        fs::read_dir(path).unwrap_or_else(|err| panic!("failed to read {}: {err}", path.display()))
+    {
+        let entry = entry.unwrap_or_else(|err| panic!("failed to read {}: {err}", path.display()));
+        clear_tree_friction_for_test(&entry.path());
+    }
+}
+
+#[cfg(unix)]
+pub fn clear_repo_control_plane_permission_friction_for_test(repo_root: &Path) {
+    let gitignore = repo_root.join(".gitignore");
+    if gitignore.exists() {
+        set_mode_for_test(&gitignore, 0o644);
+    }
+    clear_tree_friction_for_test(&repo_root.join(".kimura").join("tasks"));
+    clear_tree_friction_for_test(&repo_root.join(".kimura").join("workspaces"));
 }
 
 pub fn archived_task_path(repo_root: &Path, task_id: &str) -> PathBuf {
@@ -147,18 +217,20 @@ pub fn jj_workspace_names(repo_root: &Path) -> Vec<String> {
 }
 
 pub fn local_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
-    repo_root
-        .join(".kimura")
-        .join("runtime")
-        .join("local")
+    let key = hex::encode(Sha256::digest(normalized_path_string(repo_root).as_bytes()));
+    signoff_state_home(repo_root)
+        .join("kimura")
+        .join("local-runtime")
+        .join(key)
         .join(format!("{workspace_name}.toml"))
 }
 
 pub fn execution_authorization_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
-    repo_root
-        .join(".kimura")
-        .join("runtime")
+    let key = hex::encode(Sha256::digest(normalized_path_string(repo_root).as_bytes()));
+    signoff_state_home(repo_root)
+        .join("kimura")
         .join("execution-auth")
+        .join(key)
         .join(format!("{workspace_name}.toml"))
 }
 
@@ -205,7 +277,7 @@ pub fn current_jj_change_id_in(cwd: &Path) -> String {
 }
 
 pub fn set_rollup_base(repo_root: &Path, base_revision: &str) {
-    let path = repo_root.join(".kimura.toml");
+    let path = repo_root.join("kimura.toml");
     let raw = fs::read_to_string(&path)
         .unwrap_or_else(|err| panic!("failed to read config {}: {err}", path.display()));
     let updated = raw.replace(
@@ -244,11 +316,14 @@ pub fn bind_task_to_managed_home(
         .find_map(|line| line.strip_prefix("Session credential path: "))
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| panic!("missing session credential path in output:\n{start_output}"));
+    let session_id = crate::common::session_id_for_workspace(&workspace_root)
+        .unwrap_or_else(|| session_id_from_credential_path(&credential_path));
     let env = vec![
         (
             "XDG_STATE_HOME".to_string(),
             signoff_state_home(repo_root).display().to_string(),
         ),
+        ("KIMURA_SESSION_ID".to_string(), session_id),
         (
             "KIMURA_SESSION_CREDENTIAL_PATH".to_string(),
             credential_path,
@@ -273,11 +348,14 @@ pub fn bind_task_to_managed_home_from(
         .find_map(|line| line.strip_prefix("Session credential path: "))
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| panic!("missing session credential path in output:\n{start_output}"));
+    let session_id = crate::common::session_id_for_workspace(&workspace_root)
+        .unwrap_or_else(|| session_id_from_credential_path(&credential_path));
     let env = vec![
         (
             "XDG_STATE_HOME".to_string(),
             signoff_state_home(repo_root).display().to_string(),
         ),
+        ("KIMURA_SESSION_ID".to_string(), session_id),
         (
             "KIMURA_SESSION_CREDENTIAL_PATH".to_string(),
             credential_path,
@@ -357,10 +435,9 @@ impl WatchGuard {
             .arg("--workspace")
             .arg(workspace_name)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .env("XDG_STATE_HOME", signoff_state_home(repo_root))
-            .env("KIMURA_WORKSPACE_NAME", workspace_name);
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .env("XDG_STATE_HOME", signoff_state_home(repo_root));
         command.args(args);
         let child = command.spawn().unwrap_or_else(|err| {
             panic!(
@@ -368,38 +445,54 @@ impl WatchGuard {
                 repo_root.display()
             )
         });
-        let guard = Self {
+        let mut guard = Self {
             repo_root: repo_root.to_path_buf(),
             workspace_name: workspace_name.to_string(),
             child,
         };
-        wait_until("watcher to report running", Duration::from_secs(5), || {
-            guard.status().contains("Watcher running: yes")
-        });
-        guard
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_secs(5) {
+            if guard.status().contains("Watcher running: yes") {
+                return guard;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        let _ = guard.child.kill();
+        let mut child_stdout = String::new();
+        if let Some(mut stdout) = guard.child.stdout.take() {
+            let _ = stdout.read_to_string(&mut child_stdout);
+        }
+        let mut child_stderr = String::new();
+        if let Some(mut stderr) = guard.child.stderr.take() {
+            let _ = stderr.read_to_string(&mut child_stderr);
+        }
+        let _ = guard.child.wait();
+        panic!(
+            "timed out waiting for watcher to report running\n{}\nwatch run stdout:\n{}\nwatch run stderr:\n{}",
+            guard.status(),
+            child_stdout,
+            child_stderr
+        );
     }
 
     pub fn status(&self) -> String {
-        combined_output(&run_cli_with_owned_env(
+        combined_output(&run_cli(
             &self.repo_root,
-            &["watch", "status"],
-            &[(
-                "KIMURA_WORKSPACE_NAME".to_string(),
-                self.workspace_name.clone(),
-            )],
+            &[
+                "watch",
+                "status",
+                "--workspace",
+                self.workspace_name.as_str(),
+            ],
         ))
     }
 }
 
 impl Drop for WatchGuard {
     fn drop(&mut self) {
-        let _ = run_cli_with_owned_env(
+        let _ = run_cli(
             &self.repo_root,
-            &["watch", "stop"],
-            &[(
-                "KIMURA_WORKSPACE_NAME".to_string(),
-                self.workspace_name.clone(),
-            )],
+            &["watch", "stop", "--workspace", self.workspace_name.as_str()],
         );
         let deadline = Instant::now() + Duration::from_secs(2);
         while Instant::now() < deadline {

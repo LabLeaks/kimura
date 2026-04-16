@@ -6,15 +6,37 @@ Provides low-level managed workspace filesystem helpers and workspace-state pers
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::error::{KimuraError, Result};
 use crate::wire::WorkspaceStateDto;
 
-fn normalize_path(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+fn atomic_write_text(path: &Path, rendered: &str) -> Result<()> {
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let tmp_path = path.with_extension(format!("toml.tmp-{}-{unique}", std::process::id()));
+    fs::write(&tmp_path, rendered).map_err(|source| KimuraError::Io {
+        context: format!("writing {}", tmp_path.display()),
+        source,
+    })?;
+    fs::rename(&tmp_path, path).map_err(|source| KimuraError::Io {
+        context: format!("renaming {} to {}", tmp_path.display(), path.display()),
+        source,
+    })?;
+    Ok(())
+}
+
+pub(crate) fn repo_root_for_kimura_state_path(path: &Path) -> Option<PathBuf> {
+    path.ancestors().find_map(|ancestor| {
+        if ancestor.file_name().and_then(|value| value.to_str()) == Some(".kimura") {
+            ancestor.parent().map(Path::to_path_buf)
+        } else {
+            None
+        }
+    })
 }
 
 fn copy_entry<Skip>(source: &Path, destination: &Path, should_skip: &Skip) -> Result<()>
@@ -147,56 +169,14 @@ where
     Ok(())
 }
 
-pub fn clear_workspace_permission_friction(repo_root: &Path, workspace_root: &Path) -> Result<()> {
-    if normalize_path(workspace_root) == normalize_path(repo_root) {
-        return Ok(());
-    }
-    #[cfg(unix)]
-    {
-        let mut permissions = fs::metadata(workspace_root)
-            .map_err(|source| KimuraError::Io {
-                context: format!("reading {}", workspace_root.display()),
-                source,
-            })?
-            .permissions();
-        permissions.set_mode(0o700);
-        fs::set_permissions(workspace_root, permissions).map_err(|source| KimuraError::Io {
-            context: format!("updating permissions on {}", workspace_root.display()),
-            source,
-        })?;
-    }
-    Ok(())
-}
-
-pub fn apply_workspace_permission_friction(repo_root: &Path, workspace_root: &Path) -> Result<()> {
-    if normalize_path(workspace_root) == normalize_path(repo_root) {
-        return Ok(());
-    }
-    #[cfg(unix)]
-    {
-        let mut permissions = fs::metadata(workspace_root)
-            .map_err(|source| KimuraError::Io {
-                context: format!("reading {}", workspace_root.display()),
-                source,
-            })?
-            .permissions();
-        permissions.set_mode(0o000);
-        fs::set_permissions(workspace_root, permissions).map_err(|source| KimuraError::Io {
-            context: format!("updating permissions on {}", workspace_root.display()),
-            source,
-        })?;
-    }
-    Ok(())
-}
-
-pub fn workspace_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
+pub(crate) fn workspace_state_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
     repo_root
         .join(".kimura")
         .join("workspaces")
         .join(format!("{workspace_name}.toml"))
 }
 
-pub fn read_workspace_state(path: &Path) -> Result<WorkspaceStateDto> {
+pub(crate) fn read_workspace_state(path: &Path) -> Result<WorkspaceStateDto> {
     let raw = match fs::read_to_string(path) {
         Ok(raw) => raw,
         Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
@@ -215,28 +195,40 @@ pub fn read_workspace_state(path: &Path) -> Result<WorkspaceStateDto> {
     })
 }
 
-pub fn read_workspace_task_id(path: &Path) -> Result<String> {
+pub(crate) fn read_workspace_task_id(path: &Path) -> Result<String> {
     Ok(read_workspace_state(path)?.task_id)
 }
 
-pub fn write_workspace_state(path: &Path, state: &WorkspaceStateDto) -> Result<()> {
+pub(crate) fn write_workspace_state(path: &Path, state: &WorkspaceStateDto) -> Result<()> {
+    let repo_root = repo_root_for_kimura_state_path(path);
+    let rendered = toml::to_string(&state).map_err(|source| KimuraError::TomlSerialize {
+        context: format!("workspace state {}", path.display()),
+        source,
+    })?;
+    if let Some(repo_root) = repo_root.as_deref() {
+        return crate::workspace_control_plane::with_repo_control_plane_write_access(
+            repo_root,
+            || {
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent).map_err(|source| KimuraError::Io {
+                        context: format!("creating {}", parent.display()),
+                        source,
+                    })?;
+                }
+                atomic_write_text(path, &rendered)
+            },
+        );
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|source| KimuraError::Io {
             context: format!("creating {}", parent.display()),
             source,
         })?;
     }
-    let rendered = toml::to_string(&state).map_err(|source| KimuraError::TomlSerialize {
-        context: format!("workspace state {}", path.display()),
-        source,
-    })?;
-    fs::write(path, rendered).map_err(|source| KimuraError::Io {
-        context: format!("writing {}", path.display()),
-        source,
-    })
+    atomic_write_text(path, &rendered)
 }
 
-pub fn write_workspace_task_id(path: &Path, task_id: &str) -> Result<()> {
+pub(crate) fn write_workspace_task_id(path: &Path, task_id: &str) -> Result<()> {
     write_workspace_state(
         path,
         &WorkspaceStateDto {

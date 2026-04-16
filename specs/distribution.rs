@@ -27,7 +27,7 @@ Kimura release planning produces checksums for its release archives.
 Homebrew distribution automation contract.
 
 @spec DISTRIBUTION.HOMEBREW.TAP_REPOSITORY
-Kimura Homebrew automation targets `LabLeaks/homebrew-tap` and the `kimura.rb` formula path.
+Kimura Homebrew automation targets `LabLeaks/homebrew-tap` and the `Formula/kimura.rb` formula path.
 
 @spec DISTRIBUTION.HOMEBREW.REQUIRED_ARCHIVES
 Kimura Homebrew automation requires the macOS and Linux release archives declared in `scripts/release-assets.json`.

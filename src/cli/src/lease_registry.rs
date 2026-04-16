@@ -4,19 +4,15 @@ Records shell/session convenience hints for task-workspace lease routing in user
 */
 // @fileimplements KIMURA.RUNTIME.WORKSPACE_LIFECYCLE.LEASE_REGISTRY
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::{KimuraError, Result, TaskStateError};
-
-fn normalized_path_string(path: &Path) -> String {
-    fs::canonicalize(path)
-        .unwrap_or_else(|_| path.to_path_buf())
-        .display()
-        .to_string()
-}
+use crate::state::normalized_path_string;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActiveLeaseBinding {
@@ -75,7 +71,15 @@ pub fn write_active_task_workspace_lease(
     fs::write(&path, rendered).map_err(|source| KimuraError::Io {
         context: format!("writing {}", path.display()),
         source,
-    })
+    })?;
+    #[cfg(unix)]
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(|source| {
+        KimuraError::Io {
+            context: format!("chmod {}", path.display()),
+            source,
+        }
+    })?;
+    Ok(())
 }
 
 pub fn clear_active_task_workspace_lease_if_matches(
@@ -106,7 +110,7 @@ pub fn require_active_session_id(
     workspace_root: &Path,
     task_id: &str,
 ) -> Result<String> {
-    crate::lease_session::read_active_session_id(
+    crate::active_session_registry::read_active_session_id(
         repo_root,
         workspace_name,
         workspace_root,

@@ -11,13 +11,15 @@ use crate::task_types::{DoCheckpoint, RedoableUndoneDoState, TaskFile, TryArchiv
 
 #[derive(Debug, Clone, Default)]
 pub struct WatchRuntimeState {
-    pub workspace: String,
+    pub scope: String,
     pub pid: u32,
     pub repo_root: String,
     pub poll_interval_ms: u64,
     pub started_at: String,
     pub heartbeat_at: String,
+    pub observed_workspaces: Vec<String>,
     pub last_restore_at: String,
+    pub last_restore_workspace: String,
     pub last_restore_paths: Vec<String>,
 }
 
@@ -66,12 +68,12 @@ pub struct ExecutionAuthorizationStatusResult {
 
 #[derive(Debug, Clone)]
 pub struct WatchStatusResult {
-    pub workspace: String,
+    pub scope: String,
     pub state_path: PathBuf,
     pub stop_path: PathBuf,
     pub running: bool,
     pub stop_requested: bool,
-    pub execution_authorization_status: ExecutionAuthorizationStatusResult,
+    pub execution_authorization_status: Option<ExecutionAuthorizationStatusResult>,
     pub state: Option<WatchRuntimeState>,
 }
 
@@ -139,6 +141,7 @@ pub struct DoneCommandResult {
 pub struct TaskStartResult {
     pub task: TaskFile,
     pub workspace_root: PathBuf,
+    pub session_id: String,
     pub session_credential_path: PathBuf,
 }
 

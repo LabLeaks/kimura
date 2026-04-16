@@ -7,7 +7,7 @@ use std::path::Path;
 
 use chrono::Utc;
 
-use crate::error::{Result, TaskStateError};
+use crate::error::{KimuraError, Result, TaskStateError};
 use crate::model::{ArchivedTryState, DoCheckpoint, RedoableUndoneDoState, TryArchiveResult};
 use crate::task_store::{load_task, parse_task_file, resolve_task_path, write_task_file};
 
@@ -47,29 +47,43 @@ pub fn append_do_checkpoint(
     Ok(checkpoint)
 }
 
-fn next_archived_try_id(task: &crate::model::TaskFile) -> String {
+fn parse_history_id(id: &str, context: &str) -> Result<usize> {
+    let parsed = id.parse::<usize>().map_err(|_| {
+        KimuraError::ConfigShape(format!(
+            "{context} must be a positive integer string, found `{id}`"
+        ))
+    })?;
+    if parsed == 0 {
+        return Err(KimuraError::ConfigShape(format!(
+            "{context} must be a positive integer string, found `{id}`"
+        )));
+    }
+    Ok(parsed)
+}
+
+fn next_archived_try_id(task: &crate::model::TaskFile) -> Result<String> {
     let highest = task
         .archived_tries
         .iter()
-        .filter_map(|item| item.id.parse::<usize>().ok())
-        .max()
-        .unwrap_or(0);
-    (highest + 1).to_string()
+        .try_fold(0usize, |highest, item| {
+            Ok::<usize, KimuraError>(highest.max(parse_history_id(&item.id, "archived try id")?))
+        })?;
+    Ok((highest + 1).to_string())
 }
 
-fn next_do_checkpoint_id(task: &crate::model::TaskFile) -> String {
-    let highest = task
-        .do_history
-        .iter()
-        .filter_map(|item| item.id.parse::<usize>().ok())
-        .chain(
-            (!task.redoable_undone_do.id.is_empty())
-                .then(|| task.redoable_undone_do.id.parse::<usize>().ok())
-                .flatten(),
-        )
-        .max()
-        .unwrap_or(0);
-    (highest + 1).to_string()
+fn next_do_checkpoint_id(task: &crate::model::TaskFile) -> Result<String> {
+    let highest = task.do_history.iter().try_fold(0usize, |highest, item| {
+        Ok::<usize, KimuraError>(highest.max(parse_history_id(&item.id, "do checkpoint id")?))
+    })?;
+    let highest = if task.redoable_undone_do.id.is_empty() {
+        highest
+    } else {
+        highest.max(parse_history_id(
+            &task.redoable_undone_do.id,
+            "redoable undone do id",
+        )?)
+    };
+    Ok((highest + 1).to_string())
 }
 
 pub fn clear_redoable_undone_do(repo_root: &Path, task_id: &str) -> Result<()> {
@@ -123,13 +137,13 @@ pub fn append_archived_try(
 pub fn next_try_id(repo_root: &Path, task_id: &str) -> Result<String> {
     let task_path = resolve_task_path(repo_root, task_id)?;
     let task = parse_task_file(&task_path)?;
-    Ok(next_archived_try_id(&task))
+    next_archived_try_id(&task)
 }
 
 pub fn next_do_id(repo_root: &Path, task_id: &str) -> Result<String> {
     let task_path = resolve_task_path(repo_root, task_id)?;
     let task = parse_task_file(&task_path)?;
-    Ok(next_do_checkpoint_id(&task))
+    next_do_checkpoint_id(&task)
 }
 
 pub fn load_archived_try_for_task(

@@ -1,6 +1,6 @@
 /**
 @module KIMURA.DOMAIN.TASK_TYPES
-Defines the core task, history, rollup, and lineage data types shared across the task domain.
+Defines the core task, history, rollup, lineage, and future task-owned `work` and `review` data types shared across the task domain, with the planned contract freeze point occurring on first start rather than at creation.
 */
 // @fileimplements KIMURA.DOMAIN.TASK_TYPES
 use std::fmt;
@@ -67,6 +67,23 @@ pub struct TaskContext {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct TaskLaunchConfig {
+    pub preset: String,
+    pub command: String,
+    pub task_environment_policy: String,
+}
+
+impl TaskLaunchConfig {
+    pub fn is_configured(&self) -> bool {
+        !self.preset.trim().is_empty() || !self.command.trim().is_empty()
+    }
+
+    pub fn has_stored_launch_data(&self) -> bool {
+        self.is_configured() || !self.task_environment_policy.trim().is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct DoCheckpoint {
     pub id: String,
     pub description: String,
@@ -110,6 +127,7 @@ pub struct TaskFile {
     pub path: PathBuf,
     pub id: String,
     pub contract_digest: String,
+    pub contract_frozen_at: String,
     pub forked_from_task: String,
     pub has_forks: bool,
     pub title: String,
@@ -119,6 +137,8 @@ pub struct TaskFile {
     pub description: String,
     pub planned_work: Vec<String>,
     pub context: TaskContext,
+    pub work: TaskLaunchConfig,
+    pub review: TaskLaunchConfig,
     pub jj: JjBinding,
     pub do_history: Vec<DoCheckpoint>,
     pub redoable_undone_do: RedoableUndoneDoState,

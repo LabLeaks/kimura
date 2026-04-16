@@ -5,12 +5,12 @@ Local release publication flow tests.
 // @fileimplements KIMURA.TESTS.QUALITY_TAG_RELEASE
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 static RELEASE_MOCK_LOG_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -51,7 +51,24 @@ fn current_package_version() -> String {
         .to_string()
 }
 
+fn dry_run_tag_matches_revision(payload: &Value) -> bool {
+    payload["tag_matches_revision"].as_bool().unwrap_or(false)
+}
+
+fn dry_run_tag_exists(payload: &Value) -> bool {
+    payload["tag_exists"].as_bool().unwrap_or(false)
+}
+
+fn release_assets_config() -> Value {
+    serde_json::from_str(
+        &fs::read_to_string(repo_root().join("scripts/release-assets.json"))
+            .expect("release assets json should be readable"),
+    )
+    .expect("release assets json should parse")
+}
+
 fn release_tag_command_output(version: &str, extra_args: &[&str]) -> Output {
+    let fake_jj = install_fake_release_jj(version, false);
     let mut command = Command::new("python3");
     command
         .arg("scripts/tag-release.py")
@@ -59,7 +76,8 @@ fn release_tag_command_output(version: &str, extra_args: &[&str]) -> Output {
         .args(extra_args)
         .arg("--allow-existing-tag")
         .arg("--dry-run")
-        .current_dir(repo_root());
+        .current_dir(repo_root())
+        .env("PATH", path_with_prefix(&fake_jj));
     command.output().expect("tag release script should run")
 }
 
@@ -75,9 +93,12 @@ fn release_tag_dry_run(version: &str, extra_args: &[&str]) -> Value {
 }
 
 fn release_rehearsal_dry_run() -> Value {
+    let version = current_package_version();
+    let fake_jj = install_fake_release_jj(&version, false);
     let output = Command::new("python3")
         .arg("scripts/rehearse-release.py")
         .current_dir(repo_root())
+        .env("PATH", path_with_prefix(&fake_jj))
         .output()
         .expect("release rehearsal script should run");
     assert!(
@@ -87,6 +108,152 @@ fn release_rehearsal_dry_run() -> Value {
         String::from_utf8_lossy(&output.stderr)
     );
     serde_json::from_slice(&output.stdout).expect("rehearsal output should be valid json")
+}
+
+fn unique_temp_dir(prefix: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system time should be after unix epoch")
+        .as_nanos();
+    let counter = RELEASE_MOCK_LOG_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "kimura-{prefix}-{}-{nanos}-{counter}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&dir).expect("temp dir should be creatable");
+    dir
+}
+
+fn write_executable_script(path: &Path, contents: &str) {
+    fs::write(path, contents).expect("script should be writable");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        let mut permissions = fs::metadata(path)
+            .expect("script should be statable")
+            .permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(path, permissions).expect("script should be chmod-able");
+    }
+}
+
+fn path_with_prefix(dir: &Path) -> String {
+    let existing = std::env::var("PATH").unwrap_or_default();
+    if existing.is_empty() {
+        dir.display().to_string()
+    } else {
+        format!("{}:{existing}", dir.display())
+    }
+}
+
+fn install_fake_release_jj(version: &str, tag_matches_revision: bool) -> PathBuf {
+    let temp = unique_temp_dir("fake-release-jj");
+    let bin_dir = temp.join("bin");
+    fs::create_dir_all(&bin_dir).expect("fake jj bin dir should be creatable");
+    let revision = "1234567890abcdef";
+    let tag_revision = if tag_matches_revision {
+        revision
+    } else {
+        "fedcba0987654321"
+    };
+    let tag = format!("v{version}");
+    let script = format!(
+        "#!/bin/sh\nset -eu\nif [ \"$#\" -ge 2 ] && [ \"$1\" = \"tag\" ] && [ \"$2\" = \"list\" ]; then\n  printf '%s: %s\\n' '{tag}' '{tag_revision}'\n  exit 0\nfi\nif [ \"$#\" -ge 6 ] && [ \"$1\" = \"log\" ] && [ \"$2\" = \"-r\" ]; then\n  if [ \"$3\" = \"@-\" ] && [ \"$4\" = \"--no-graph\" ] && [ \"$5\" = \"-T\" ] && [ \"$6\" = \"commit_id\" ]; then\n    printf '%s\\n' '{revision}'\n    exit 0\n  fi\n  if [ \"$3\" = '{tag}' ] && [ \"$4\" = \"--no-graph\" ] && [ \"$5\" = \"-T\" ] && [ \"$6\" = \"commit_id\" ]; then\n    printf '%s\\n' '{tag_revision}'\n    exit 0\n  fi\nfi\necho \"unexpected fake jj invocation: $*\" >&2\nexit 1\n"
+    );
+    write_executable_script(&bin_dir.join("jj"), &script);
+    bin_dir
+}
+
+fn fake_release_assets(include_urls_and_digests: bool) -> Value {
+    let payload = release_assets_config();
+    let assets = payload["github_release_assets"]
+        .as_array()
+        .expect("github_release_assets should be an array");
+
+    Value::Array(
+        assets
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let name = item
+                    .as_str()
+                    .expect("release asset entry should be a string");
+                if include_urls_and_digests {
+                    json!({
+                        "name": name,
+                        "url": format!("https://example.test/releases/{name}"),
+                        "digest": format!("sha256:{:064x}", index + 1),
+                    })
+                } else {
+                    json!({ "name": name })
+                }
+            })
+            .collect(),
+    )
+}
+
+fn fake_homebrew_formula(version: &str) -> String {
+    let payload = release_assets_config();
+    let github_assets = payload["github_release_assets"]
+        .as_array()
+        .expect("github_release_assets should be an array");
+    let archive_entries = payload["homebrew_formula_archives"]
+        .as_array()
+        .expect("homebrew_formula_archives should be an array")
+        .iter()
+        .map(|item| {
+            let name = item
+                .as_str()
+                .expect("homebrew_formula_archives entry should be a string");
+            let index = github_assets
+                .iter()
+                .position(|candidate| candidate.as_str() == Some(name))
+                .expect("homebrew archive should exist in github_release_assets");
+            (
+                name.to_string(),
+                format!("https://example.test/releases/{name}"),
+                format!("{:064x}", index + 1),
+            )
+        })
+        .collect::<Vec<_>>();
+
+    format!(
+        "# typed: false\n# frozen_string_literal: true\n\nclass Kimura < Formula\n  desc \"Task-first workflow engine on top of jj\"\n  homepage \"https://github.com/LabLeaks/kimura\"\n  version \"{version}\"\n\n  on_macos do\n    if Hardware::CPU.intel?\n      url \"{}\"\n      sha256 \"{}\"\n\n      define_method(:install) do\n        bin.install \"kimura\"\n      end\n    end\n\n    if Hardware::CPU.arm?\n      url \"{}\"\n      sha256 \"{}\"\n\n      define_method(:install) do\n        bin.install \"kimura\"\n      end\n    end\n  end\n\n  on_linux do\n    if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?\n      url \"{}\"\n      sha256 \"{}\"\n\n      define_method(:install) do\n        bin.install \"kimura\"\n      end\n    end\n\n    if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?\n      url \"{}\"\n      sha256 \"{}\"\n\n      define_method(:install) do\n        bin.install \"kimura\"\n      end\n    end\n  end\n\n  test do\n    system \"#{{bin}}/kimura\", \"--help\"\n  end\nend\n",
+        archive_entries[2].1,
+        archive_entries[2].2,
+        archive_entries[0].1,
+        archive_entries[0].2,
+        archive_entries[3].1,
+        archive_entries[3].2,
+        archive_entries[1].1,
+        archive_entries[1].2,
+    )
+}
+
+fn base64_encode_text(value: &str) -> String {
+    let mut child = Command::new("python3")
+        .arg("-c")
+        .arg("import base64, sys; print(base64.b64encode(sys.stdin.buffer.read()).decode())")
+        .current_dir(repo_root())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("python base64 helper should run");
+    child
+        .stdin
+        .as_mut()
+        .expect("python base64 helper stdin should be piped")
+        .write_all(value.as_bytes())
+        .expect("python base64 helper input should be writable");
+    let output = child
+        .wait_with_output()
+        .expect("python base64 helper output should be capturable");
+    assert!(output.status.success());
+    String::from_utf8(output.stdout)
+        .expect("python base64 helper output should be utf-8")
+        .trim()
+        .to_string()
 }
 
 fn release_mock_log_path() -> PathBuf {
@@ -114,6 +281,7 @@ fn read_release_tag_mock_log(path: &PathBuf) -> Vec<Value> {
 
 fn release_tag_live_output(version: &str, extra_args: &[&str]) -> ReleaseTagExecution {
     let log_path = release_mock_log_path();
+    let fake_jj = install_fake_release_jj(version, false);
     let mut command = Command::new("python3");
     command
         .arg("scripts/tag-release.py")
@@ -122,7 +290,8 @@ fn release_tag_live_output(version: &str, extra_args: &[&str]) -> ReleaseTagExec
         .arg("--allow-existing-tag")
         .arg("--allow-mock-publish")
         .current_dir(repo_root())
-        .env("KIMURA_RELEASE_MOCK_LOG_PATH", &log_path);
+        .env("KIMURA_RELEASE_MOCK_LOG_PATH", &log_path)
+        .env("PATH", path_with_prefix(&fake_jj));
     let output = command.output().expect("tag release script should run");
     let mock_log = read_release_tag_mock_log(&log_path);
     let _ = fs::remove_file(log_path);
@@ -135,6 +304,7 @@ fn release_tag_live_output_with_input(
     input: &str,
 ) -> ReleaseTagExecution {
     let log_path = release_mock_log_path();
+    let fake_jj = install_fake_release_jj(version, false);
     let mut command = Command::new("python3");
     command
         .arg("scripts/tag-release.py")
@@ -144,6 +314,7 @@ fn release_tag_live_output_with_input(
         .arg("--allow-mock-publish")
         .current_dir(repo_root())
         .env("KIMURA_RELEASE_MOCK_LOG_PATH", &log_path)
+        .env("PATH", path_with_prefix(&fake_jj))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -217,14 +388,26 @@ fn release_tag_dry_run_lists_checklist_and_publication_commands() {
         payload["tag_command"]
             .as_array()
             .expect("tag_command should be an array"),
-        &vec![
-            Value::String("jj".to_string()),
-            Value::String("tag".to_string()),
-            Value::String("set".to_string()),
-            Value::String(format!("v{version}")),
-            Value::String("-r".to_string()),
-            revision,
-        ]
+        &if dry_run_tag_exists(&payload) {
+            vec![
+                Value::String("jj".to_string()),
+                Value::String("tag".to_string()),
+                Value::String("set".to_string()),
+                Value::String("--allow-move".to_string()),
+                Value::String(format!("v{version}")),
+                Value::String("-r".to_string()),
+                revision,
+            ]
+        } else {
+            vec![
+                Value::String("jj".to_string()),
+                Value::String("tag".to_string()),
+                Value::String("set".to_string()),
+                Value::String(format!("v{version}")),
+                Value::String("-r".to_string()),
+                revision,
+            ]
+        }
     );
     assert_eq!(
         payload["push_main_command"]
@@ -336,17 +519,29 @@ fn release_tag_script_skip_checklist_bypasses_checklist_and_runs_publication_ste
         .iter()
         .map(|entry| entry["label"].as_str().expect("label should be a string"))
         .collect();
+    let dry_run = release_tag_dry_run(&version, &["--skip-checklist"]);
     assert_eq!(
         labels,
-        vec![
-            "bookmark_main",
-            "set_tag",
-            "push_main",
-            "push_tag",
-            "verify_github_release",
-            "update_homebrew_formula",
-            "verify_homebrew_formula",
-        ]
+        if dry_run_tag_matches_revision(&dry_run) {
+            vec![
+                "bookmark_main",
+                "push_main",
+                "push_tag",
+                "verify_github_release",
+                "update_homebrew_formula",
+                "verify_homebrew_formula",
+            ]
+        } else {
+            vec![
+                "bookmark_main",
+                "set_tag",
+                "push_main",
+                "push_tag",
+                "verify_github_release",
+                "update_homebrew_formula",
+                "verify_homebrew_formula",
+            ]
+        }
     );
 }
 
@@ -458,15 +653,15 @@ fn release_rehearsal_reports_destinations_tools_and_release_plan() {
     assert_eq!(payload["tag"], Value::String(format!("v{version}")));
     assert_eq!(
         payload["github_repository"],
-        Value::String("lableaks/kimura".to_string())
+        Value::String("LabLeaks/kimura".to_string())
     );
     assert_eq!(
         payload["homebrew_tap_repository"],
-        Value::String("lableaks/homebrew-tap".to_string())
+        Value::String("LabLeaks/homebrew-tap".to_string())
     );
     assert_eq!(
         payload["homebrew_formula_path"],
-        Value::String("kimura.rb".to_string())
+        Value::String("Formula/kimura.rb".to_string())
     );
 
     let required_tools = payload["required_tools"]
@@ -496,4 +691,127 @@ fn release_rehearsal_reports_destinations_tools_and_release_plan() {
     assert!(release_plan.contains_key("push_tag_command"));
     assert!(release_plan.contains_key("verify_github_release_command"));
     assert!(release_plan.contains_key("verify_homebrew_formula_command"));
+}
+
+// @verifies DISTRIBUTION.RELEASE_FLOW.VERIFIES_GITHUB_RELEASE
+#[test]
+fn github_release_verifier_accepts_declared_release_assets() {
+    let temp = unique_temp_dir("verify-github-release");
+    let bin_dir = temp.join("bin");
+    fs::create_dir_all(&bin_dir).expect("bin dir should be creatable");
+    let log_path = temp.join("gh.log");
+    let release_json = json!({
+        "tagName": format!("v{}", current_package_version()),
+        "isDraft": false,
+        "isPrerelease": false,
+        "assets": fake_release_assets(false),
+    });
+
+    write_executable_script(
+        &bin_dir.join("gh"),
+        "#!/bin/sh\nprintf '%s ' \"$@\" >> \"$GH_LOG\"\nprintf '\\n' >> \"$GH_LOG\"\nif [ \"$1\" = \"release\" ] && [ \"$2\" = \"view\" ]; then\n  printf '%s' \"$GH_RELEASE_JSON\"\n  exit 0\nfi\necho \"unexpected gh invocation: $*\" >&2\nexit 1\n",
+    );
+
+    let output = Command::new("bash")
+        .arg(repo_root().join("scripts/verify-github-release-published.sh"))
+        .current_dir(repo_root())
+        .env("PATH", path_with_prefix(&bin_dir))
+        .env("GH_LOG", &log_path)
+        .env("GH_RELEASE_JSON", release_json.to_string())
+        .output()
+        .expect("github release verifier should run");
+
+    assert!(
+        output.status.success(),
+        "stdout:\n{}\n\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let log = fs::read_to_string(&log_path).expect("gh log should be readable");
+    assert!(log.contains("--repo LabLeaks/kimura"));
+}
+
+// @verifies DISTRIBUTION.RELEASE_FLOW.UPDATES_HOMEBREW
+#[test]
+fn homebrew_formula_verifier_reads_normalized_formula_path() {
+    let temp = unique_temp_dir("verify-homebrew-formula");
+    let bin_dir = temp.join("bin");
+    fs::create_dir_all(&bin_dir).expect("bin dir should be creatable");
+    let log_path = temp.join("gh.log");
+    let version = current_package_version();
+    let release_json = json!({
+        "assets": fake_release_assets(true),
+    });
+    let formula = fake_homebrew_formula(&version);
+    let formula_b64 = base64_encode_text(&formula);
+
+    write_executable_script(
+        &bin_dir.join("gh"),
+        "#!/bin/sh\nprintf '%s ' \"$@\" >> \"$GH_LOG\"\nprintf '\\n' >> \"$GH_LOG\"\nif [ \"$1\" = \"release\" ] && [ \"$2\" = \"view\" ]; then\n  printf '%s' \"$GH_RELEASE_JSON\"\n  exit 0\nfi\nif [ \"$1\" = \"api\" ] && [ \"$2\" = \"repos/LabLeaks/homebrew-tap/contents/Formula/kimura.rb\" ]; then\n  printf '%s' \"$GH_FORMULA_BASE64\"\n  exit 0\nfi\necho \"unexpected gh invocation: $*\" >&2\nexit 1\n",
+    );
+
+    let output = Command::new("bash")
+        .arg(repo_root().join("scripts/verify-homebrew-formula.sh"))
+        .current_dir(repo_root())
+        .env("PATH", path_with_prefix(&bin_dir))
+        .env("GH_LOG", &log_path)
+        .env("GH_RELEASE_JSON", release_json.to_string())
+        .env("GH_FORMULA_BASE64", formula_b64)
+        .output()
+        .expect("homebrew verifier should run");
+
+    assert!(
+        output.status.success(),
+        "stdout:\n{}\n\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let log = fs::read_to_string(&log_path).expect("gh log should be readable");
+    assert!(log.contains("--repo LabLeaks/kimura"));
+    assert!(log.contains("repos/LabLeaks/homebrew-tap/contents/Formula/kimura.rb"));
+}
+
+#[test]
+fn homebrew_formula_updater_creates_formula_when_missing() {
+    let temp = unique_temp_dir("update-homebrew-formula");
+    let bin_dir = temp.join("bin");
+    fs::create_dir_all(&bin_dir).expect("bin dir should be creatable");
+    let log_path = temp.join("gh.log");
+    let version = current_package_version();
+    let release_json = json!({
+        "assets": fake_release_assets(true),
+    });
+
+    write_executable_script(
+        &bin_dir.join("gh"),
+        "#!/bin/sh\nprintf '%s ' \"$@\" >> \"$GH_LOG\"\nprintf '\\n' >> \"$GH_LOG\"\nif [ \"$1\" = \"release\" ] && [ \"$2\" = \"view\" ]; then\n  printf '%s' \"$GH_RELEASE_JSON\"\n  exit 0\nfi\nif [ \"$1\" = \"api\" ] && [ \"$2\" = \"repos/LabLeaks/homebrew-tap/contents/Formula/kimura.rb\" ]; then\n  if [ \"$3\" = \"--method\" ] && [ \"$4\" = \"PUT\" ]; then\n    printf '%s' '{\"content\":{\"sha\":\"new-sha\"}}'\n    exit 0\n  fi\n  echo 'gh: Not Found (HTTP 404)' >&2\n  exit 1\nfi\necho \"unexpected gh invocation: $*\" >&2\nexit 1\n",
+    );
+
+    let output = Command::new("python3")
+        .arg("scripts/update-homebrew-formula.py")
+        .current_dir(repo_root())
+        .env("PATH", path_with_prefix(&bin_dir))
+        .env("GH_LOG", &log_path)
+        .env("GH_RELEASE_JSON", release_json.to_string())
+        .output()
+        .expect("homebrew updater should run");
+
+    assert!(
+        output.status.success(),
+        "stdout:\n{}\n\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains(&format!(
+        "Created LabLeaks/homebrew-tap/Formula/kimura.rb for v{version}"
+    )));
+
+    let log = fs::read_to_string(&log_path).expect("gh log should be readable");
+    assert!(log.contains("repos/LabLeaks/homebrew-tap/contents/Formula/kimura.rb"));
+    assert!(log.contains(&format!("message=Create Formula/kimura.rb for v{version}")));
+    assert!(!log.contains("sha="));
 }

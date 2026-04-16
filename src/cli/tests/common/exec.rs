@@ -365,16 +365,6 @@ pub fn run_bash_ok_in(cwd: &Path, script: &str) -> String {
     combined_output(&output)
 }
 
-pub fn run_kimura_shell_session(repo_root: &Path, commands: &[&str]) -> Output {
-    let binary = binary_path();
-    let mut script = format!("set -e\neval \"$({} shell init bash)\"\n", binary.display());
-    for command in commands {
-        script.push_str(command);
-        script.push('\n');
-    }
-    run_bash_in(repo_root, &script)
-}
-
 pub fn run_err_with_owned_env(
     repo_root: &Path,
     args: &[&str],
@@ -462,7 +452,7 @@ pub fn signoff_state_home(repo_root: &Path) -> PathBuf {
 
 pub fn repo_root_for_test_cwd(cwd: &Path) -> PathBuf {
     for candidate in cwd.ancestors() {
-        if candidate.join(".kimura.toml").exists() {
+        if candidate.join("kimura.toml").exists() {
             return candidate.to_path_buf();
         }
     }
@@ -484,7 +474,7 @@ pub fn repo_root_for_test_cwd(cwd: &Path) -> PathBuf {
                     continue;
                 };
                 let candidate = PathBuf::from(root.trim());
-                if !candidate.join(".kimura.toml").exists() {
+                if !candidate.join("kimura.toml").exists() {
                     continue;
                 }
                 if name.trim() == "default" {
@@ -584,6 +574,16 @@ pub fn session_credential_for_workspace(cwd: &Path) -> Option<PathBuf> {
             None
         }
     })
+}
+
+pub fn session_id_for_workspace(cwd: &Path) -> Option<String> {
+    let path = session_credential_for_workspace(cwd)?;
+    let raw = fs::read_to_string(path).ok()?;
+    let value = serde_json::from_str::<JsonValue>(&raw).ok()?;
+    value
+        .get("session_id")
+        .and_then(JsonValue::as_str)
+        .map(ToOwned::to_owned)
 }
 
 fn active_workspace_binding(repo_root: &Path) -> Option<(String, String)> {

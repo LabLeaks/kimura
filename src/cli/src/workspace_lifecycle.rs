@@ -15,27 +15,30 @@ use crate::lease_registry::{
     clear_active_task_workspace_lease_if_matches, require_active_session_id,
     write_active_task_workspace_lease,
 };
-use crate::lease_session::{
-    current_session_binding_from_env, current_session_credential_path,
-    revoke_task_session_credentials,
-};
+use crate::lease_session::revoke_task_session_credentials;
 use crate::local::{clear_local_state, inspect_local_state, local_state_path};
 use crate::model::{KimuraConfig, TaskFile, TaskPauseResult, TaskStartResult};
 use crate::recovery::{
     ensure_recovery_key_from_stdin, force_revoke_task_workspace_authority, write_recovery_artifact,
     ForcedTaskOperation,
 };
+use crate::session_binding::{current_session_binding_from_env, current_session_credential_path};
 use crate::task_runtime::clear_task_runtime_bindings_except;
 use crate::task_store::{
-    find_task_path_by_id, load_task, parse_task_file, resolve_task_path, write_task_file,
+    find_task_path_by_id, freeze_task_contract, load_task, parse_task_file, resolve_task_path,
+    write_task_file,
 };
 use crate::task_workspace::{ensure_managed_task_workspace_home, ensure_task_workspace_home};
-use crate::vcs::{current_jj_change_id_in, workspace_root_for};
+use crate::vcs::current_jj_change_id_in;
 use crate::wire::WorkspaceStateDto;
 use crate::workspace::{
-    apply_workspace_permission_friction, clear_workspace_permission_friction, read_workspace_state,
-    workspace_state_path, write_workspace_state, write_workspace_task_id,
+    read_workspace_state, workspace_state_path, write_workspace_state, write_workspace_task_id,
 };
+use crate::workspace_control_plane::{
+    apply_active_workspace_control_plane_permission_friction, apply_workspace_permission_friction,
+    clear_workspace_permission_friction,
+};
+use crate::workspace_discovery::workspace_root_for;
 
 fn restore_workspace_state_snapshot(
     state_path: &Path,
@@ -115,7 +118,7 @@ fn force_pause_task_with_recovery(
         &workspace_root,
         &task.id,
     )?;
-    clear_local_state(&local_state_path(repo_root, &task.jj.workspace))?;
+    clear_local_state(&local_state_path(repo_root, &task.jj.workspace)?)?;
     write_workspace_state(
         &state_path,
         &WorkspaceStateDto {
@@ -257,11 +260,12 @@ pub(crate) fn start_task(
         clear_task_runtime_bindings_except(repo_root, &task.id, Some(&target_workspace_name))?;
         task.jj.workspace = target_workspace_name.clone();
         task.jj.change_id = current_change_id;
+        freeze_task_contract(&mut task)?;
         write_task_file(&task)?;
         write_workspace_task_id(&state_path, task_id)?;
         Ok((session_id, session_credential_path))
     })();
-    let (_session_id, session_credential_path) = match activation {
+    let (session_id, session_credential_path) = match activation {
         Ok(result) => result,
         Err(error) => {
             rollback_failed_workspace_activation(
@@ -280,9 +284,11 @@ pub(crate) fn start_task(
             return Err(error);
         }
     };
+    apply_active_workspace_control_plane_permission_friction(&target_workspace_root)?;
     Ok(TaskStartResult {
         task,
         workspace_root: target_workspace_root,
+        session_id,
         session_credential_path,
     })
 }
@@ -298,6 +304,7 @@ pub(crate) fn ensure_task_home_binding(repo_root: &Path, task_id: &str) -> Resul
     clear_task_runtime_bindings_except(repo_root, &task.id, Some(&target_workspace_name))?;
     task.jj.workspace = target_workspace_name.clone();
     task.jj.change_id = current_jj_change_id_in(&target_workspace_root)?;
+    freeze_task_contract(&mut task)?;
     write_task_file(&task)?;
     if workspace_state.paused {
         write_workspace_state(
@@ -307,7 +314,7 @@ pub(crate) fn ensure_task_home_binding(repo_root: &Path, task_id: &str) -> Resul
                 paused: true,
             },
         )?;
-        crate::workspace::apply_workspace_permission_friction(repo_root, &target_workspace_root)?;
+        apply_workspace_permission_friction(repo_root, &target_workspace_root)?;
     } else {
         write_workspace_task_id(&state_path, task_id)?;
     }
@@ -391,7 +398,7 @@ pub(crate) fn resume_task(repo_root: &Path, task_id: &str) -> Result<TaskStartRe
     }
     let task_snapshot = task.clone();
     clear_workspace_permission_friction(repo_root, &workspace_root)?;
-    let activation = (|| -> Result<std::path::PathBuf> {
+    let activation = (|| -> Result<(String, std::path::PathBuf)> {
         let current_change_id = current_jj_change_id_in(&workspace_root)?;
         let session_credential_path =
             create_task_session_credential(repo_root, &workspace_name, &workspace_root, &task.id)?;
@@ -413,11 +420,12 @@ pub(crate) fn resume_task(repo_root: &Path, task_id: &str) -> Result<TaskStartRe
             },
         )?;
         task.jj.change_id = current_change_id;
+        freeze_task_contract(&mut task)?;
         write_task_file(&task)?;
-        Ok(session_credential_path)
+        Ok((session_id, session_credential_path))
     })();
-    let session_credential_path = match activation {
-        Ok(path) => path,
+    let (session_id, session_credential_path) = match activation {
+        Ok(result) => result,
         Err(error) => {
             rollback_failed_workspace_activation(
                 repo_root,
@@ -435,21 +443,20 @@ pub(crate) fn resume_task(repo_root: &Path, task_id: &str) -> Result<TaskStartRe
             return Err(error);
         }
     };
+    apply_active_workspace_control_plane_permission_friction(&workspace_root)?;
     Ok(TaskStartResult {
         task,
         workspace_root,
+        session_id,
         session_credential_path,
     })
 }
 
-pub(crate) fn task_shell_handoff_target(
-    repo_root: &Path,
-    task_id: &str,
-) -> Result<TaskStartResult> {
+pub(crate) fn task_launch_target(repo_root: &Path, task_id: &str) -> Result<TaskStartResult> {
     let task = load_task(repo_root, task_id)?;
     if task.jj.workspace.trim().is_empty() {
         return Err(KimuraError::ConfigShape(format!(
-            "task {task_id} has no workspace binding for shell handoff"
+            "task {task_id} has no workspace binding for launched work"
         )));
     }
 
@@ -468,9 +475,13 @@ pub(crate) fn task_shell_handoff_target(
 
     let session_credential_path =
         current_session_credential_path(repo_root, &task.jj.workspace, &workspace_root, &task.id)?;
+    let session_id =
+        require_active_session_id(repo_root, &task.jj.workspace, &workspace_root, &task.id)?;
+    apply_active_workspace_control_plane_permission_friction(&workspace_root)?;
     Ok(TaskStartResult {
         task,
         workspace_root,
+        session_id,
         session_credential_path,
     })
 }
@@ -481,7 +492,7 @@ pub(crate) fn auto_pause_prior_active_lease_if_needed(
     target_workspace_root: &Path,
     target_task_id: &str,
 ) -> Result<()> {
-    let Some(binding) = current_session_binding_from_env(repo_root) else {
+    let Some(binding) = current_session_binding_from_env(repo_root)? else {
         return Ok(());
     };
     if binding.task_id == target_task_id

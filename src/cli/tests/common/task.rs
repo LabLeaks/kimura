@@ -134,6 +134,56 @@ pub fn set_task_guidance_and_planned_work(
     write_task_file(repo_root, task_id, &task);
 }
 
+pub fn set_task_launch_config(repo_root: &Path, task_id: &str, surface: &str, preset: &str) {
+    let mut task = task_file(repo_root, task_id);
+    let root = task
+        .as_table_mut()
+        .expect("task root should be a TOML table");
+    let section = root
+        .entry(surface.to_string())
+        .or_insert_with(|| Value::Table(Default::default()))
+        .as_table_mut()
+        .expect("launch config should be a TOML table");
+    section.insert("preset".to_string(), Value::String(preset.to_string()));
+    write_task_file(repo_root, task_id, &task);
+}
+
+pub fn set_task_launch_command(repo_root: &Path, task_id: &str, surface: &str, command: &str) {
+    let mut task = task_file(repo_root, task_id);
+    let root = task
+        .as_table_mut()
+        .expect("task root should be a TOML table");
+    let section = root
+        .entry(surface.to_string())
+        .or_insert_with(|| Value::Table(Default::default()))
+        .as_table_mut()
+        .expect("launch config should be a TOML table");
+    section.insert("command".to_string(), Value::String(command.to_string()));
+    write_task_file(repo_root, task_id, &task);
+}
+
+pub fn set_task_launch_environment_policy(
+    repo_root: &Path,
+    task_id: &str,
+    surface: &str,
+    policy: &str,
+) {
+    let mut task = task_file(repo_root, task_id);
+    let root = task
+        .as_table_mut()
+        .expect("task root should be a TOML table");
+    let section = root
+        .entry(surface.to_string())
+        .or_insert_with(|| Value::Table(Default::default()))
+        .as_table_mut()
+        .expect("launch config should be a TOML table");
+    section.insert(
+        "task_environment_policy".to_string(),
+        Value::String(policy.to_string()),
+    );
+    write_task_file(repo_root, task_id, &task);
+}
+
 pub fn archived_try_entry(repo_root: &Path, task_id: &str, try_id: &str) -> Value {
     task_file(repo_root, task_id)["archived_tries"]
         .as_array()

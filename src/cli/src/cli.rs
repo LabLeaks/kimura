@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-use crate::commands::{init, local, rollup, shell, task, template, watch};
+use crate::commands::{init, local, rollup, runtime, task, template, watch};
 use crate::error::Result;
 use crate::render::render_error;
 
@@ -29,10 +29,6 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Command {
     Init(init::InitArgs),
-    Shell {
-        #[command(subcommand)]
-        command: shell::ShellCommand,
-    },
     Do(local::DoArgs),
     Try(local::TryArgs),
     Done,
@@ -40,6 +36,10 @@ enum Command {
     Redo,
     Status,
     Rollup(rollup::RollupArgs),
+    Runtime {
+        #[command(subcommand)]
+        command: runtime::RuntimeCommand,
+    },
     Task {
         #[command(subcommand)]
         command: task::TaskCommand,
@@ -77,7 +77,6 @@ pub fn run_from_env() -> ExitCode {
 
     match cli.command {
         Command::Init(args) => execute(init::run(args)),
-        Command::Shell { command } => execute(shell::run(command)),
         Command::Do(args) => execute(local::run_do(args)),
         Command::Try(args) => execute(local::run_try(args)),
         Command::Done => execute(local::run_done()),
@@ -85,6 +84,7 @@ pub fn run_from_env() -> ExitCode {
         Command::Redo => execute(local::run_redo()),
         Command::Status => execute(task::run_status()),
         Command::Rollup(args) => execute(rollup::run(args)),
+        Command::Runtime { command } => execute(runtime::run(command)),
         Command::Task { command } => execute(task::run(command)),
         Command::Template { command } => execute(template::run(command)),
         Command::Watch { command } => execute(watch::run(command)),

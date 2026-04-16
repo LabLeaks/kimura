@@ -10,7 +10,9 @@ Collects the concrete DTO modules that back repo-local and XDG-backed persistenc
 mod runtime;
 mod support;
 mod task_file;
+mod task_runtime;
 
 pub use runtime::{ExecutionAuthorizationStateDto, LocalRuntimeStateDto, WatchRuntimeStateDto};
 pub use support::{RollupRecordDto, TaskIdStateDto, WorkspaceStateDto};
 pub use task_file::TaskFileDto;
+pub use task_runtime::TaskRuntimeStateDto;

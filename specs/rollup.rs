@@ -11,6 +11,9 @@ Rollup rejects an accepted parent while it still has live descendant tasks that 
 @spec LIFECYCLE.ROLLUP.FOLDS_ACCEPTED_SIBLINGS_INTO_PARENT
 Rollup folds accepted sibling tasks into their open parent, archives the sources, and records provenance.
 
+@spec LIFECYCLE.ROLLUP.FOLDS_COMPLETED_CHILD_WORK_INTO_PARENT
+Rollup folds the completed accepted child work into the parent instead of losing it when each child advances to a fresh follow-on baseline after `done`.
+
 @spec LIFECYCLE.ROLLUP.ARCHIVES_TOP_LEVEL_TASKS_ONTO_CONFIGURED_BASE
 Rollup can archive accepted top-level tasks onto the configured rollup base revision.
 
@@ -20,11 +23,12 @@ Rolling up accepted top-level tasks onto a configured base revision forgets and 
 @spec LIFECYCLE.ROLLUP.REMOVES_ARCHIVED_SOURCE_TASK_WORKSPACES
 Rolling up accepted source tasks removes their dedicated managed task workspaces instead of leaving closed task homes behind after archive.
 
-@spec LIFECYCLE.ROLLUP.SHELL_HANDOFF_ENTERS_PARENT_TASK_WORKSPACE
-Interactive rollup into an open parent task hands the shell or TUI session into the parent task workspace with fresh ordinary session authority instead of leaving the operator in the rolled-up child workspace.
+@spec LIFECYCLE.ROLLUP.ARCHIVES_ACCEPTED_CHILDREN_WHILE_PARENT_REMAINS_ACTIVE
+Rollup can archive accepted child tasks while their parent remains active instead of failing during closeout because the parent still holds task-home authority.
 
-@spec LIFECYCLE.ROLLUP.SHELL_HANDOFF_RETURNS_TO_BASE_WORKSPACE
-Interactive rollup of top-level tasks onto the configured base returns the shell or TUI session to the base or default workspace and clears task-workspace session authority.
+@spec LIFECYCLE.ROLLUP.LEAVES_PARENT_WORKSPACE_AT_THE_MERGED_RESULT
+Rollup leaves the parent workspace at the merged result instead of reverting the merged files after the child tasks are folded in.
+
 */
 
 /**

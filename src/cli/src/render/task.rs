@@ -5,7 +5,54 @@ Renders task lifecycle entry and execution-brief surfaces for start, pause, resu
 // @fileimplements KIMURA.EDGE.RENDER.TASK_LIFECYCLE
 use crate::model::{TaskFile, TaskForkResult, TaskPauseResult, TaskStartResult};
 
-pub fn render_execution_brief(task: &TaskFile) -> String {
+fn push_scalar_section(lines: &mut Vec<String>, header: &str, value: &str) {
+    lines.push(header.to_string());
+    if value.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        lines.push(format!("- {value}"));
+    }
+}
+
+fn push_list_section(lines: &mut Vec<String>, header: &str, items: &[String]) {
+    lines.push(header.to_string());
+    if items.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        for item in items {
+            lines.push(format!("- {item}"));
+        }
+    }
+}
+
+fn render_acceptance_item(item: &crate::model::AcceptanceItem) -> String {
+    let detail = if !item.command.is_empty() {
+        format!(" command={}", item.command)
+    } else if !item.reviewer_profile.is_empty() {
+        format!(" reviewer={}", item.reviewer_profile)
+    } else {
+        String::new()
+    };
+    format!(
+        "- [{}] {}: {}{} status={}",
+        item.kind(),
+        item.id,
+        item.description,
+        detail,
+        item.status
+    )
+}
+
+fn push_acceptance_section(lines: &mut Vec<String>, task: &TaskFile) {
+    lines.push("Acceptance contract:".to_string());
+    if task.acceptance.is_empty() {
+        lines.push("- (none)".to_string());
+    } else {
+        lines.extend(task.acceptance.iter().map(render_acceptance_item));
+    }
+}
+
+fn execution_brief_header(task: &TaskFile) -> Vec<String> {
     let mut lines = vec![
         "Execution brief".to_string(),
         format!("Task: {} {}", task.id, task.title),
@@ -22,58 +69,17 @@ pub fn render_execution_brief(task: &TaskFile) -> String {
     if !task.jj.change_id.is_empty() {
         lines.push(format!("Change: {}", task.jj.change_id));
     }
+    lines
+}
+
+pub fn render_execution_brief(task: &TaskFile) -> String {
+    let mut lines = execution_brief_header(task);
     lines.push(String::new());
-    lines.push("Description:".to_string());
-    if task.description.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        lines.push(format!("- {}", task.description));
-    }
-    lines.push("Planned work:".to_string());
-    if task.planned_work.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        for item in &task.planned_work {
-            lines.push(format!("- {item}"));
-        }
-    }
-    lines.push("Context refs:".to_string());
-    if task.context.refs.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        for item in &task.context.refs {
-            lines.push(format!("- {item}"));
-        }
-    }
-    lines.push("Context guidance:".to_string());
-    if task.context.guidance.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        for item in &task.context.guidance {
-            lines.push(format!("- {item}"));
-        }
-    }
-    lines.push("Acceptance contract:".to_string());
-    if task.acceptance.is_empty() {
-        lines.push("- (none)".to_string());
-    } else {
-        for item in &task.acceptance {
-            let mut detail = String::new();
-            if !item.command.is_empty() {
-                detail = format!(" command={}", item.command);
-            } else if !item.reviewer_profile.is_empty() {
-                detail = format!(" reviewer={}", item.reviewer_profile);
-            }
-            lines.push(format!(
-                "- [{}] {}: {}{} status={}",
-                item.kind(),
-                item.id,
-                item.description,
-                detail,
-                item.status
-            ));
-        }
-    }
+    push_scalar_section(&mut lines, "Description:", &task.description);
+    push_list_section(&mut lines, "Planned work:", &task.planned_work);
+    push_list_section(&mut lines, "Context refs:", &task.context.refs);
+    push_list_section(&mut lines, "Context guidance:", &task.context.guidance);
+    push_acceptance_section(&mut lines, task);
     lines.join("\n")
 }
 

@@ -1,9 +1,9 @@
 [package]
 name = "kimura"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-repository = "https://github.com/lableaks/kimura"
-homepage = "https://github.com/lableaks/kimura"
+repository = "https://github.com/LabLeaks/kimura"
+homepage = "https://github.com/LabLeaks/kimura"
 description = "Task-first workflow engine on top of jj"
 
 [dependencies]

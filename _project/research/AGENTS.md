@@ -10,9 +10,12 @@ Relevant current notes:
 - `_project/research/jj-do-try-audit.md`
 - `_project/research/jj-kimura-mapping.md`
 - `_project/research/task-rollup-substrate-audit.md`
-- `_project/research/task-world-macos-spike.md`
-- `_project/research/task-world-fs-permissions-spike.md`
-- `_project/research/codex-task-world-spike.md`
+- `_project/research/task-environment-macos-spike.md`
+- `_project/research/task-environment-fs-permissions-spike.md`
+- `_project/research/codex-task-environment-spike.md`
+- `_project/research/2026-04-17-codex-redteam-findings.md`
+- `_project/research/2026-04-17-codex-app-server-spike.md`
+- `_project/research/2026-04-17-codex-entrypoint-tradeoffs.md`
 
 Use this folder for:
 - substrate audits

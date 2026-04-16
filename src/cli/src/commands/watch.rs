@@ -11,22 +11,34 @@ use crate::config::{find_repo_root, load_repo_config};
 use crate::error::Result;
 use crate::render::{render_watch_start_result, render_watch_status, render_watch_stop_result};
 use crate::watch::{
-    run_watch_loop, start_watch, stop_watch, watch_status, WatchRunOptions, WatchStartOptions,
+    run_repo_watch_loop, run_watch_loop, start_watch, stop_watch, watch_status,
+    RepoWatchRunOptions, WatchRunOptions, WatchStartOptions,
 };
 
 #[derive(Debug, Subcommand)]
 pub enum WatchCommand {
     Start(WatchStartArgs),
-    Status,
-    Stop,
+    Status(WatchScopeArgs),
+    Stop(WatchScopeArgs),
     #[command(hide = true)]
     Run(WatchRunArgs),
+    #[command(hide = true)]
+    RunRepo(WatchRunRepoArgs),
 }
 
 #[derive(Debug, Args)]
 pub struct WatchStartArgs {
     #[arg(long = "poll-ms", value_parser = value_parser!(u64).range(1..))]
     pub poll_interval_ms: Option<u64>,
+
+    #[arg(long = "workspace", hide = true)]
+    pub workspace_name: Option<String>,
+}
+
+#[derive(Debug, Args, Default)]
+pub struct WatchScopeArgs {
+    #[arg(long = "workspace", hide = true)]
+    pub workspace_name: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -34,6 +46,12 @@ pub struct WatchRunArgs {
     #[arg(long = "workspace")]
     pub workspace_name: String,
 
+    #[arg(long = "poll-ms", value_parser = value_parser!(u64).range(1..))]
+    pub poll_interval_ms: Option<u64>,
+}
+
+#[derive(Debug, Args)]
+pub struct WatchRunRepoArgs {
     #[arg(long = "poll-ms", value_parser = value_parser!(u64).range(1..))]
     pub poll_interval_ms: Option<u64>,
 }
@@ -48,13 +66,14 @@ pub fn run(command: WatchCommand) -> Result<ExitCode> {
                 poll_interval_ms: args
                     .poll_interval_ms
                     .unwrap_or(config.default_watch_poll_ms),
+                workspace_override: args.workspace_name,
             };
             let result = start_watch(&repo_root, &config, &options)?;
             println!("{}", render_watch_start_result(&result));
             Ok(ExitCode::SUCCESS)
         }
-        WatchCommand::Status => {
-            let result = watch_status(&repo_root)?;
+        WatchCommand::Status(args) => {
+            let result = watch_status(&repo_root, args.workspace_name.as_deref())?;
             println!("{}", render_watch_status(&result));
             Ok(if result.running {
                 ExitCode::SUCCESS
@@ -62,8 +81,8 @@ pub fn run(command: WatchCommand) -> Result<ExitCode> {
                 ExitCode::from(1)
             })
         }
-        WatchCommand::Stop => {
-            let result = stop_watch(&repo_root)?;
+        WatchCommand::Stop(args) => {
+            let result = stop_watch(&repo_root, args.workspace_name.as_deref())?;
             println!("{}", render_watch_stop_result(&result));
             Ok(if result.stopped {
                 ExitCode::SUCCESS
@@ -79,6 +98,15 @@ pub fn run(command: WatchCommand) -> Result<ExitCode> {
                     .unwrap_or(config.default_watch_poll_ms),
             };
             run_watch_loop(&repo_root, &config, &options)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        WatchCommand::RunRepo(args) => {
+            let options = RepoWatchRunOptions {
+                poll_interval_ms: args
+                    .poll_interval_ms
+                    .unwrap_or(config.default_watch_poll_ms),
+            };
+            run_repo_watch_loop(&repo_root, &config, &options)?;
             Ok(ExitCode::SUCCESS)
         }
     }

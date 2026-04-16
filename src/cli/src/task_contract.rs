@@ -4,7 +4,7 @@ Owns durable task meaning and lineage where state-machine machinery would add ac
 */
 /**
 @module KIMURA.DOMAIN.TASK_CONTRACT
-Defines immutable task intent and template-derived contract data so task meaning stays stable as runtime state evolves.
+Defines task intent and template-derived contract data, with the planned direction that unstarted tasks remain editable until first start freezes the contract, so task meaning stays stable once work begins.
 */
 // @fileimplements KIMURA.DOMAIN.TASK_CONTRACT
 use std::fs;
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use crate::error::{KimuraError, Result};
 use crate::model::{
     AcceptanceStatus, CheckState, CloseoutState, JjBinding, KimuraConfig, RedoableUndoneDoState,
-    TaskFile, TaskStatus,
+    TaskFile, TaskLaunchConfig, TaskStatus,
 };
 use crate::task_ids::next_task_id;
 use crate::task_store::{load_task, parse_task_file, write_task_file};
@@ -46,10 +46,34 @@ fn create_task_file(
     parent_task: String,
     config: &KimuraConfig,
 ) -> TaskFile {
+    let mut work = TaskLaunchConfig::default();
+    if !config.default_work_preset.trim().is_empty() {
+        work.preset = config.default_work_preset.clone();
+    }
+    if !config
+        .default_work_task_environment_policy
+        .trim()
+        .is_empty()
+    {
+        work.task_environment_policy = config.default_work_task_environment_policy.clone();
+    }
+    let mut review = TaskLaunchConfig::default();
+    if !config.default_review_preset.trim().is_empty() {
+        review.preset = config.default_review_preset.clone();
+    }
+    if !config
+        .default_review_task_environment_policy
+        .trim()
+        .is_empty()
+    {
+        review.task_environment_policy = config.default_review_task_environment_policy.clone();
+    }
+
     TaskFile {
         path: task_path,
         id: task_id,
         contract_digest: String::new(),
+        contract_frozen_at: String::new(),
         forked_from_task: String::new(),
         has_forks: false,
         title,
@@ -58,6 +82,8 @@ fn create_task_file(
         depends_on: Vec::new(),
         description: String::new(),
         planned_work: Vec::new(),
+        work,
+        review,
         context: crate::task_types::TaskContext {
             refs: config.canonical_refs.clone(),
             guidance: Vec::new(),
@@ -77,6 +103,7 @@ pub fn fork_task_contract_copy(source: &TaskFile, path: PathBuf, task_id: String
         path,
         id: task_id,
         contract_digest: String::new(),
+        contract_frozen_at: String::new(),
         forked_from_task: source.id.clone(),
         has_forks: false,
         title: source.title.clone(),
@@ -85,6 +112,8 @@ pub fn fork_task_contract_copy(source: &TaskFile, path: PathBuf, task_id: String
         depends_on: source.depends_on.clone(),
         description: source.description.clone(),
         planned_work: source.planned_work.clone(),
+        work: source.work.clone(),
+        review: source.review.clone(),
         context: source.context.clone(),
         jj: JjBinding::default(),
         do_history: Vec::new(),
@@ -100,12 +129,32 @@ pub fn fork_task_contract_copy(source: &TaskFile, path: PathBuf, task_id: String
     task
 }
 
+fn merge_task_launch_config(target: &mut TaskLaunchConfig, template: &TaskLaunchConfig) {
+    if !template.preset.trim().is_empty() {
+        target.preset = template.preset.clone();
+        target.command.clear();
+    }
+    if !template.command.trim().is_empty() {
+        target.command = template.command.clone();
+        target.preset.clear();
+    }
+    if !template.task_environment_policy.trim().is_empty() {
+        target.task_environment_policy = template.task_environment_policy.clone();
+    }
+}
+
 pub fn apply_template(task: &mut TaskFile, template: &TaskFile) {
     if !template.description.is_empty() {
         task.description = template.description.clone();
     }
     if !template.planned_work.is_empty() {
         task.planned_work = template.planned_work.clone();
+    }
+    if template.work.has_stored_launch_data() {
+        merge_task_launch_config(&mut task.work, &template.work);
+    }
+    if template.review.has_stored_launch_data() {
+        merge_task_launch_config(&mut task.review, &template.review);
     }
     if !template.context.refs.is_empty() {
         task.context.refs = template.context.refs.clone();

@@ -38,7 +38,7 @@ The intended UX is:
 
 `kimura` owns:
 - repo-local workflow scaffolding
-- `.kimura.toml`
+- `kimura.toml`
 - task/template/review directories
 - protection/review defaults
 

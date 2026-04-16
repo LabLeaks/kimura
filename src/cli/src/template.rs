@@ -5,12 +5,12 @@ Owns task-template creation, resolution, listing, and editor/open behavior.
 // @fileimplements KIMURA.DOMAIN.TEMPLATES
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
+pub use crate::editor::open_in_editor;
 use crate::error::{KimuraError, Result, TaskStateError};
 use crate::model::KimuraConfig;
 
-const EMPTY_TEMPLATE: &str = "# kimura task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, and jj binding are set at task creation time.\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
+const EMPTY_TEMPLATE: &str = "# kimura task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, jj binding, and contract freeze state are set by kimura.\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
 
 fn template_name_path(template_directory: &Path, name: &str) -> PathBuf {
     template_directory.join(format!("{name}.toml"))
@@ -119,39 +119,4 @@ pub fn create_template(
         source,
     })?;
     Ok(path)
-}
-
-pub fn open_in_editor(path: &Path) -> Result<()> {
-    let editor = std::env::var("VISUAL")
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .or_else(|| {
-            std::env::var("EDITOR")
-                .ok()
-                .filter(|value| !value.trim().is_empty())
-        })
-        .ok_or(KimuraError::EditorNotConfigured)?;
-    let mut argv = shell_words::split(&editor)
-        .map_err(|err| KimuraError::ConfigShape(format!("invalid VISUAL/EDITOR command: {err}")))?;
-    if argv.is_empty() {
-        return Err(KimuraError::EditorNotConfigured);
-    }
-    let program = argv.remove(0);
-    let status = Command::new(&program)
-        .args(argv)
-        .arg(path)
-        .status()
-        .map_err(|source| crate::error::CommandError::Spawn {
-            program: format!("{program} {}", path.display()),
-            source,
-        })?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(crate::error::CommandError::Failed {
-            program: format!("{program} {}", path.display()),
-            stderr: format!(" (exit {status})"),
-        }
-        .into())
-    }
 }

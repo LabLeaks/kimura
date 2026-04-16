@@ -33,7 +33,7 @@
   - PRDs own the product problem, why it matters, what "solved" looks like in user/business terms, and other pre-contract framing.
   - ADRs own code/infrastructure decision records, tradeoffs, and architectural rationale behind the chosen implementation.
 - Do not let PRDs or ADRs act as shadow specs.
-- Do not let PRDs or ADRs become hand-maintained status ledgers for which exact `specs/` claims are live or planned; derive current implementation status from `mise exec -- special specs` and `mise exec -- special specs --all` instead, and keep underdefined gaps in `_project/BACKLOG.md` until they are ready to become precise `@planned` claims.
+- Do not let PRDs or ADRs become hand-maintained status ledgers for which exact `specs/` claims are live or planned; derive current implementation status from `mise exec -- special specs --current` and `mise exec -- special specs --planned` instead, and keep underdefined gaps in `_project/BACKLOG.md` until they are ready to become precise `@planned` claims.
 - If a PRD or ADR contains a concrete behavioral claim that matters, port that claim into `specs/` as a live or `@planned` claim and then demote the doc back to framing or rationale.
 - Keep future-facing private work in `_project/` until it is ready to become a public `@planned` commitment in `specs/`.
 - Do not put `special` syntax tags in `_project/`; move exact live or planned commitments into the shipped core repo surfaces that `special` indexes.
@@ -48,9 +48,9 @@
 - Assign or reuse explicit spec IDs under `specs/` for any touched product surface.
 - Put canonical claims in `specs/` using `@group`, `@spec`, and local `@planned` markers only where needed.
 - Attach executable proof to honest command-boundary tests and scripts using `@verifies` or `@attests`.
-- Materialize and inspect the live contract with `mise exec -- special specs`.
-- Use `mise exec -- special specs --all` for planned work and `mise exec -- special lint` for structural checks.
-- Materialize and inspect the architecture overlay with `mise exec -- special modules`.
+- Materialize and inspect the live contract with `mise exec -- special specs --current`.
+- Use bare `mise exec -- special specs` only when you intentionally want the mixed current-plus-planned view, use `mise exec -- special specs --planned` for planned work, and use `mise exec -- special lint` for structural checks.
+- Materialize and inspect the architecture overlay with `mise exec -- special arch`.
 - Put concrete groomed future product behavior in `specs/` as `@planned` claims rather than leaving it in `_project/BACKLOG.md`.
 - Treat `_project/BACKLOG.md` as an underspecified queue for work that is not yet ready to become a precise `@planned` product claim.
 - After implementing, explicitly verify the touched behavior against the spec and call out any remaining gaps.
@@ -63,6 +63,14 @@
 - Close out subagents when their scoped work is complete unless the user explicitly says the task is long-running and multi-step.
 - Before treating work as accepted, run at least `mise exec -- special lint` plus the relevant Rust verification command (`mise exec rust@stable -- cargo check`, targeted tests, or stronger when warranted), update docs if needed, and checkpoint in VCS.
 - When checkpointing locally, prefer `jj` operations unless the work specifically needs a Git commit or Git-only integration step.
+- Use both external review paths when doing quality sweeps on `kimura` itself:
+  - the native Codex path via a clean external review command against the current worktree, typically `codex exec review --uncommitted --ignore-user-config --ignore-rules --ephemeral`
+  - the checked-in local wrapper at `python3 scripts/review-rust-release-style.py --full` for the warn-only structured release-style review
+- Treat those two review paths as complementary signals rather than assuming either one is the only external review surface.
+- Prefer the native Codex review for semantic workflow, authority, and security bugs in the actual changed behavior.
+- Prefer `review-rust-release-style.py` for exhaustive zero-debt robustness, maintainability, and edge-case hygiene.
+- Do not treat a clean result from either review path as sufficient on its own for large or security-sensitive changes; run both unless the task is explicitly scoped smaller.
+- When using the clean external Codex command, ignore ambient user/global Codex config but still make the relevant repo guidance (`AGENTS.md`, touched `specs/`, and any necessary module context) available explicitly so the review does not drift into context-free false positives.
 
 ## Code Style And Rules
 

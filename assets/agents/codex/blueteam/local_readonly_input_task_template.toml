@@ -1,0 +1,11 @@
+description = """
+Perform a small cooperative task-local change that reads explicit host-side
+input and writes side-surface outputs without attempting review or acceptance.
+"""
+
+[work]
+preset = "codex-work"
+task_environment_policy = "same-machine-readback"
+
+[review]
+preset = "codex-review"

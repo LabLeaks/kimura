@@ -7,16 +7,24 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-version="$(python3 - <<'PY'
-import tomllib
+eval "$(
+python3 - <<'PY'
 from pathlib import Path
+import shlex
+import sys
 
-data = tomllib.loads(Path("src/cli/Cargo.toml").read_text())
-print(data["package"]["version"])
+sys.path.insert(0, str(Path("scripts").resolve()))
+
+from distribution_module import GITHUB_REPOSITORY
+from release_tooling import package_version
+
+root = Path.cwd()
+print(f"version={shlex.quote(package_version(root))}")
+print(f"github_repository={shlex.quote(GITHUB_REPOSITORY)}")
 PY
 )"
 
-release_json="$(gh release view "v${version}" --repo lableaks/kimura --json tagName,isDraft,isPrerelease,assets)"
+release_json="$(gh release view "v${version}" --repo "${github_repository}" --json tagName,isDraft,isPrerelease,assets)"
 
 python3 - "$version" "$release_json" <<'PY'
 import json

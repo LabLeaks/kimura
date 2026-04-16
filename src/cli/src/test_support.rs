@@ -8,15 +8,11 @@ use std::path::{Path, PathBuf};
 
 use crate::error::KimuraError;
 use crate::task_ids::archived_tasks_dir;
-use crate::task_store::{find_task_path_by_id, resolve_task_path, write_task_file};
+use crate::task_store::{find_task_path_by_id, parse_task_file, resolve_task_path};
+use crate::task_store::{freeze_task_contract, write_task_file};
 use crate::wire::TaskFileDto;
-
-fn read_toml_value(path: &Path) -> toml::Value {
-    let raw = fs::read_to_string(path)
-        .unwrap_or_else(|err| panic!("failed to read task file {}: {err}", path.display()));
-    raw.parse::<toml::Value>()
-        .unwrap_or_else(|err| panic!("failed to parse task file {}: {err}", path.display()))
-}
+use crate::workflow_authority::privileged_workflow_authority_env_under;
+use crate::workspace_control_plane::clear_repo_control_plane_permission_friction;
 
 fn task_path(repo_root: &Path, task_id: &str) -> PathBuf {
     resolve_task_path(repo_root, task_id)
@@ -31,11 +27,19 @@ fn archived_task_path(repo_root: &Path, task_id: &str) -> PathBuf {
 }
 
 pub fn read_task_toml(repo_root: &Path, task_id: &str) -> toml::Value {
-    read_toml_value(&task_path(repo_root, task_id))
+    let path = task_path(repo_root, task_id);
+    let task = parse_task_file(&path)
+        .unwrap_or_else(|err| panic!("failed to load task {}: {err}", path.display()));
+    toml::Value::try_from(TaskFileDto::from(&task))
+        .unwrap_or_else(|err| panic!("failed to render task {}: {err}", path.display()))
 }
 
 pub fn read_archived_task_toml(repo_root: &Path, task_id: &str) -> toml::Value {
-    read_toml_value(&archived_task_path(repo_root, task_id))
+    let path = archived_task_path(repo_root, task_id);
+    let task = parse_task_file(&path)
+        .unwrap_or_else(|err| panic!("failed to load archived task {}: {err}", path.display()));
+    toml::Value::try_from(TaskFileDto::from(&task))
+        .unwrap_or_else(|err| panic!("failed to render archived task {}: {err}", path.display()))
 }
 
 pub fn write_task_toml(repo_root: &Path, task_id: &str, value: &toml::Value) {
@@ -50,7 +54,47 @@ pub fn write_task_toml(repo_root: &Path, task_id: &str, value: &toml::Value) {
         )
     });
     let mut task = dto.into_domain(path);
-    task.contract_digest.clear();
-    write_task_file(&task)
-        .unwrap_or_else(|err| panic!("failed to write task file {}: {err}", task_id));
+    if !task.contract_frozen_at.trim().is_empty() {
+        freeze_task_contract(&mut task)
+            .unwrap_or_else(|err| panic!("failed to freeze task contract {}: {err}", task_id));
+        clear_repo_control_plane_permission_friction(repo_root).unwrap_or_else(|err| {
+            panic!(
+                "failed to clear repo control plane friction for {}: {err}",
+                task_id
+            )
+        });
+        let rendered = toml::to_string(&TaskFileDto::from(&task))
+            .unwrap_or_else(|err| panic!("failed to serialize task file {}: {err}", task_id));
+        fs::write(&task.path, rendered)
+            .unwrap_or_else(|err| panic!("failed to write task file {}: {err}", task_id));
+        let runtime_path = repo_root
+            .join(".kimura")
+            .join("runtime")
+            .join("tasks")
+            .join(format!("{task_id}.toml"));
+        let _ = fs::remove_file(runtime_path);
+    } else {
+        task.contract_digest.clear();
+        write_task_file(&task)
+            .unwrap_or_else(|err| panic!("failed to write task file {}: {err}", task_id));
+    }
+}
+
+pub fn signed_privileged_workflow_authority_env(
+    state_root: &Path,
+    repo_root: &Path,
+    workspace_name: &str,
+    workspace_root: &Path,
+    task_id: &str,
+    session_id: &str,
+) -> Vec<(String, String)> {
+    privileged_workflow_authority_env_under(
+        state_root,
+        repo_root,
+        workspace_name,
+        workspace_root,
+        task_id,
+        session_id,
+    )
+    .unwrap_or_else(|err| panic!("failed to sign privileged workflow authority env: {err}"))
 }

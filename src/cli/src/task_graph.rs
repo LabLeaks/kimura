@@ -11,7 +11,7 @@ use crate::config::load_repo_config;
 use crate::error::{KimuraError, Result, TaskStateError};
 use crate::model::{KimuraConfig, TaskFile, TaskStatus};
 use crate::task_ids::archived_tasks_dir;
-use crate::task_store::{load_task_or_archived, parse_task_file};
+use crate::task_store::{load_task_or_archived, parse_task_file_without_status_promotion};
 
 pub(crate) fn fork_family_root_id(repo_root: &Path, task_id: &str) -> Result<String> {
     let mut current_id = task_id.to_string();
@@ -49,7 +49,7 @@ fn load_live_tasks(tasks_dir: &Path) -> Result<Vec<TaskFile>> {
         if path.extension().and_then(|value| value.to_str()) != Some("toml") {
             continue;
         }
-        tasks.push(parse_task_file(&path)?);
+        tasks.push(parse_task_file_without_status_promotion(&path)?);
     }
     Ok(tasks)
 }
@@ -76,7 +76,7 @@ fn load_archived_tasks(tasks_dir: &Path) -> Result<Vec<TaskFile>> {
         if path.extension().and_then(|value| value.to_str()) != Some("toml") {
             continue;
         }
-        tasks.push(parse_task_file(&path)?);
+        tasks.push(parse_task_file_without_status_promotion(&path)?);
     }
     Ok(tasks)
 }

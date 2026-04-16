@@ -5,7 +5,10 @@ Integration tests that verify the do, try, done, undo, redo, and task-workspace 
 // @fileimplements KIMURA.TESTS.LOCAL_EXECUTION
 mod common;
 
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
+use std::process::Command;
 
 use common::*;
 use toml::map::Map;
@@ -22,6 +25,16 @@ fn blocked_state_home_env(repo_root: &std::path::Path, label: &str) -> Vec<(Stri
     let blocked = repo_root.join(format!("{label}-blocked-state"));
     std::fs::write(&blocked, "blocked\n").expect("failed to create blocked state path");
     vec![("XDG_STATE_HOME".to_string(), blocked.display().to_string())]
+}
+
+fn real_jj_binary() -> String {
+    let output = Command::new("sh")
+        .arg("-lc")
+        .arg("command -v jj")
+        .output()
+        .expect("failed to locate jj");
+    assert!(output.status.success(), "failed to locate jj");
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
 // @verifies LOCAL.DO_TRY.ARCHIVED_TRY_PROMOTION_RESTORES_CONTENT
@@ -157,6 +170,63 @@ fn try_ids_are_monotonic_and_scoped_per_task() {
         .expect("archived_tries should be an array");
     assert_eq!(archived_tries.len(), 1);
     assert_eq!(archived_tries[0]["id"].as_str().unwrap_or_default(), "1");
+}
+
+// @verifies LOCAL.DO.CORRUPTED_CHECKPOINT_IDS_FAIL_CLOSED
+#[test]
+fn do_rejects_malformed_checkpoint_ids_in_task_history() {
+    let repo_root = unique_temp_dir("malformed-do-history-id");
+    init_started_task(&repo_root, "1");
+
+    run_ok_in_active_workspace(&repo_root, &["do", "first", "scope"]);
+    run_ok_in_active_workspace(&repo_root, &["done"]);
+
+    let mut task = task_file(&repo_root, "1");
+    task["do_history"][0]["id"] = Value::String("broken".to_string());
+    write_task_file(&repo_root, "1", &task);
+
+    let output = run_err_in_active_workspace(&repo_root, &["do", "second", "scope"]);
+    assert!(output.contains("do checkpoint id must be a positive integer string"));
+    assert!(output.contains("broken"));
+}
+
+// @verifies LOCAL.DO.CORRUPTED_CHECKPOINT_IDS_FAIL_CLOSED
+#[test]
+fn do_rejects_zero_checkpoint_ids_in_task_history() {
+    let repo_root = unique_temp_dir("zero-do-history-id");
+    init_started_task(&repo_root, "1");
+
+    run_ok_in_active_workspace(&repo_root, &["do", "first", "scope"]);
+    run_ok_in_active_workspace(&repo_root, &["done"]);
+
+    let mut task = task_file(&repo_root, "1");
+    task["do_history"][0]["id"] = Value::String("0".to_string());
+    write_task_file(&repo_root, "1", &task);
+
+    let output = run_err_in_active_workspace(&repo_root, &["do", "second", "scope"]);
+    assert!(output.contains("do checkpoint id must be a positive integer string"));
+    assert!(output.contains("0"));
+}
+
+// @verifies LOCAL.TRY.CORRUPTED_TRY_IDS_FAIL_CLOSED
+#[test]
+fn try_rejects_malformed_active_try_node_ids() {
+    let repo_root = unique_temp_dir("malformed-active-try-id");
+    init_started_task(&repo_root, "1");
+
+    run_ok_in_active_workspace(&repo_root, &["try", "alpha"]);
+
+    let state_path = local_state_path(&repo_root, "task-1");
+    let raw = std::fs::read_to_string(&state_path).expect("failed to read local runtime state");
+    let mut state = raw
+        .parse::<Value>()
+        .expect("failed to parse local runtime state");
+    state["node_id"] = Value::String("broken".to_string());
+    std::fs::write(&state_path, state.to_string()).expect("failed to rewrite local runtime state");
+
+    let output = run_err_in_active_workspace(&repo_root, &["try", "beta"]);
+    assert!(output.contains("active try node id must be a positive integer string"));
+    assert!(output.contains("broken"));
 }
 
 // @verifies LOCAL.TRY.RECORDS_EXPLICIT_PARENT_NODE_IDENTITY
@@ -614,6 +684,23 @@ fn task_status_surfaces_the_one_redoable_undone_do() {
     assert!(status.contains("- do:1 recoverable scope"));
 }
 
+// @verifies LIFECYCLE.TASK_VIEW.STATUS_READS_LOCAL_RUNTIME_STATE_WITHOUT_CREATING_IT
+#[test]
+fn task_status_does_not_create_local_runtime_dir_when_none_exists() {
+    let repo_root = unique_temp_dir("status-read-only-local-runtime");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+    let local_runtime_dir = repo_root.join(".kimura").join("runtime").join("local");
+    if local_runtime_dir.exists() {
+        std::fs::remove_dir_all(&local_runtime_dir)
+            .expect("failed to remove preexisting local runtime dir");
+    }
+
+    let status = run_ok_in(&task_home, &["task", "status"]);
+    assert!(status.contains("Workspace: task-1"));
+    assert!(!local_runtime_dir.exists());
+}
+
 // @verifies LOCAL.DO.RENDERS_LIGHTWEIGHT_EXECUTION_HEADER
 #[test]
 fn do_renders_lightweight_execution_header_without_replaying_task_context() {
@@ -824,7 +911,12 @@ fn explicit_task_workspace_name_drives_managed_workspace_path() {
         "workspace".to_string(),
         Value::String("review-lane".to_string()),
     );
-    write_task_file(&repo_root, "2", &task);
+    clear_repo_control_plane_permission_friction_for_test(&repo_root);
+    std::fs::write(
+        repo_root.join(".kimura").join("tasks").join("2.toml"),
+        task.to_string(),
+    )
+    .expect("failed to seed task workspace fixture");
 
     let start_output = run_ok_in(&sibling, &["task", "start", "2"]);
     assert!(start_output.contains("Started task 2 in workspace review-lane"));
@@ -1064,6 +1156,97 @@ fn do_auto_resolves_current_session_authority_from_xdg_state() {
     assert!(output.contains("Current execution focus"));
 }
 
+// @verifies TASK_WORKSPACE.CREDENTIALS.LAUNCHED_CONTEXT_RESOLVES_WORKSPACE_ROOT_WITHOUT_JJ_DISCOVERY
+#[test]
+fn do_uses_launched_task_workspace_root_when_jj_workspace_discovery_fails() {
+    let repo_root = unique_temp_dir("do-launched-workspace-root");
+    init_started_task(&repo_root, "1");
+    let (task_home, mut env) = bind_task_to_managed_home(&repo_root, "1");
+
+    let fake_bin = repo_root.join("fake-jj-bin");
+    std::fs::create_dir_all(&fake_bin).expect("failed to create fake jj bin dir");
+    let fake_jj = fake_bin.join("jj");
+    let real_jj = real_jj_binary();
+    write_executable_script(
+        &fake_jj,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = \"workspace\" ] && [ \"$2\" = \"list\" ]; then\n  echo 'forced workspace list failure' >&2\n  exit 1\nfi\nexec \"{}\" \"$@\"\n",
+            real_jj
+        ),
+    );
+
+    env.push(("KIMURA_WORKSPACE_NAME".to_string(), "task-1".to_string()));
+    env.push((
+        "KIMURA_TASK_WORKSPACE_ROOT".to_string(),
+        task_home.display().to_string(),
+    ));
+    env.push((
+        "PATH".to_string(),
+        format!(
+            "{}:{}",
+            fake_bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        ),
+    ));
+
+    let output = run_ok_in_with_owned_env(&task_home, &["do", "launched", "context"], &env);
+    assert!(output.contains("Started active do"));
+    assert!(output.contains("Local intent: launched context"));
+}
+
+// @verifies TASK_WORKSPACE.CREDENTIALS.WORKSPACE_DISCOVERY_FAILURE_FAILS_CLOSED
+#[test]
+fn do_fails_closed_when_workspace_name_discovery_fails() {
+    let repo_root = unique_temp_dir("do-workspace-name-discovery-fails-closed");
+    init_started_task(&repo_root, "1");
+    let task_home = active_workspace_root(&repo_root);
+
+    let fake_bin = repo_root.join("fake-jj-bin-discovery-fails");
+    std::fs::create_dir_all(&fake_bin).expect("failed to create fake jj bin dir");
+    let fake_jj = fake_bin.join("jj");
+    let real_jj = real_jj_binary();
+    write_executable_script(
+        &fake_jj,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = \"workspace\" ] && [ \"$2\" = \"list\" ]; then\n  echo 'forced workspace list failure' >&2\n  exit 1\nfi\nexec \"{}\" \"$@\"\n",
+            real_jj
+        ),
+    );
+
+    let output = run_err_in_with_owned_env(
+        &task_home,
+        &["do", "discovery", "fails"],
+        &[(
+            "PATH".to_string(),
+            format!(
+                "{}:{}",
+                fake_bin.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )],
+    );
+    assert!(
+        output.contains("could not determine current jj workspace name")
+            || output.contains("jj workspace list")
+    );
+}
+
+// @verifies TASK_WORKSPACE.CREDENTIALS.PARTIAL_LAUNCHED_WORKSPACE_BINDING_FAILS_CLOSED
+#[test]
+fn do_rejects_partial_launched_workspace_binding_env() {
+    let repo_root = unique_temp_dir("do-partial-launched-workspace-binding");
+    init_started_task(&repo_root, "1");
+    let task_home = active_workspace_root(&repo_root);
+
+    let output = run_err_in_with_owned_env(
+        &task_home,
+        &["do", "partial", "workspace", "binding"],
+        &[("KIMURA_WORKSPACE_NAME".to_string(), "task-1".to_string())],
+    );
+    assert!(output.contains("invalid launched workspace binding"));
+    assert!(output.contains("missing KIMURA_TASK_WORKSPACE_ROOT"));
+}
+
 // @verifies LOCAL.DO.CHECKPOINT_IDS_ARE_MONOTONIC_PER_TASK
 #[test]
 fn do_checkpoint_ids_are_monotonic_per_task() {
@@ -1112,6 +1295,25 @@ fn task_workspace_authority_artifacts_live_in_user_local_xdg_state() {
     assert!(!active_lease_path.starts_with(repo_root.join(".kimura")));
     assert!(session_credential_path.exists());
     assert!(active_lease_path.exists());
+    #[cfg(unix)]
+    {
+        assert_eq!(
+            std::fs::metadata(&session_credential_path)
+                .expect("session credential metadata")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        assert_eq!(
+            std::fs::metadata(&active_lease_path)
+                .expect("active lease metadata")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+    }
 }
 
 // @verifies TASK_WORKSPACE.CREDENTIALS.DISTINCT_FROM_TASK_APPROVAL_SECRET
@@ -1172,9 +1374,11 @@ fn task_workspace_session_authority_is_distinct_from_task_approval_secret() {
 fn done_records_durable_checkpoint_and_keeps_task_open() {
     let repo_root = unique_temp_dir("done-checkpoint");
     init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
 
     run_ok_in_active_workspace(&repo_root, &["do", "checkpoint", "contract"]);
     write_file(&repo_root, "checkpoint.txt", "checkpointed\n");
+    let completed_do_change_id = current_jj_change_id_in(&task_home);
 
     let done_output = run_ok_in_active_workspace(&repo_root, &["done"]);
     assert!(done_output.contains("Closed active do"));
@@ -1199,12 +1403,13 @@ fn done_records_durable_checkpoint_and_keeps_task_open() {
     );
     assert_eq!(
         checkpoint["change_id"].as_str().unwrap_or_default(),
-        task_change_id(&repo_root, "1")
+        completed_do_change_id
     );
     assert!(!checkpoint["recorded_at"]
         .as_str()
         .unwrap_or_default()
         .is_empty());
+    assert_ne!(task_change_id(&repo_root, "1"), completed_do_change_id);
 
     assert_eq!(
         read_workspace_task_id_from_path(&workspace_state_path(&repo_root, "task-1")),
@@ -1273,6 +1478,63 @@ fn done_preserves_task_workspace_authority_for_follow_on_work() {
     assert!(reopened.contains("Current execution focus"));
 }
 
+// @verifies LOCAL.DONE.ADVANCES_TASK_WORKSPACE_BASELINE
+#[test]
+fn done_advances_task_workspace_baseline_before_watcher_friction_resumes() {
+    let repo_root = unique_temp_dir("done-advances-task-workspace-baseline");
+    init_started_task(&repo_root, "1");
+    let task_home = managed_workspace_path(&repo_root, "1");
+
+    std::fs::write(task_home.join("protected.txt"), "base\n")
+        .expect("failed to write protected baseline");
+    establish_jj_baseline_in(&task_home, &["protected.txt"]);
+
+    run_ok_in_active_workspace(&repo_root, &["do", "checkpoint", "baseline"]);
+    let _watch = WatchGuard::start(&repo_root, &["--poll-ms", "50"]);
+
+    std::fs::write(task_home.join("protected.txt"), "checkpointed\n")
+        .expect("failed to write checkpointed protected content");
+    run_ok_in_active_workspace(&repo_root, &["done"]);
+
+    wait_until(
+        "completed do content to remain durable after done",
+        std::time::Duration::from_secs(5),
+        || {
+            std::fs::read_to_string(task_home.join("protected.txt"))
+                .ok()
+                .as_deref()
+                == Some("checkpointed\n")
+        },
+    );
+    assert_eq!(
+        std::fs::read_to_string(task_home.join("protected.txt"))
+            .expect("failed to read protected.txt after done"),
+        "checkpointed\n"
+    );
+    assert_eq!(
+        task_change_id(&repo_root, "1"),
+        current_jj_change_id_in(&task_home)
+    );
+
+    std::fs::write(task_home.join("protected.txt"), "unauthorized after done\n")
+        .expect("failed to write unauthorized post-done content");
+    wait_until(
+        "watcher to restore unauthorized post-done drift to the completed do baseline",
+        std::time::Duration::from_secs(5),
+        || {
+            std::fs::read_to_string(task_home.join("protected.txt"))
+                .ok()
+                .as_deref()
+                == Some("checkpointed\n")
+        },
+    );
+    assert_eq!(
+        std::fs::read_to_string(task_home.join("protected.txt"))
+            .expect("failed to read restored protected.txt"),
+        "checkpointed\n"
+    );
+}
+
 // @verifies LOCAL.DONE.REQUIRES_VALID_SIGNED_AUTHORIZATION
 #[test]
 fn done_requires_valid_signed_authorization() {
@@ -1296,6 +1558,137 @@ fn done_requires_valid_signed_authorization() {
 
     let output = run_err_in_active_workspace(&repo_root, &["done"]);
     assert!(output.contains("active task-workspace authorization state is invalid: task-1"));
+}
+
+fn foreign_session_env(
+    repo_root: &std::path::Path,
+    task_home: &std::path::Path,
+    authority: &str,
+) -> Vec<(String, String)> {
+    vec![
+        (
+            "KIMURA_SESSION_ID".to_string(),
+            "foreign-session".to_string(),
+        ),
+        ("KIMURA_WORKSPACE_NAME".to_string(), "task-1".to_string()),
+        ("KIMURA_TASK_ID".to_string(), "1".to_string()),
+        (
+            "KIMURA_REPO_ROOT".to_string(),
+            repo_root.display().to_string(),
+        ),
+        (
+            "KIMURA_TASK_WORKSPACE_ROOT".to_string(),
+            task_home.display().to_string(),
+        ),
+        (
+            "KIMURA_WORKFLOW_AUTHORITY".to_string(),
+            authority.to_string(),
+        ),
+    ]
+}
+
+fn signed_privileged_foreign_session_env(
+    repo_root: &std::path::Path,
+    task_home: &std::path::Path,
+) -> Vec<(String, String)> {
+    let mut env = foreign_session_env(repo_root, task_home, "privileged");
+    env.extend(
+        kimura::test_support::signed_privileged_workflow_authority_env(
+            &signoff_state_home(repo_root).join("kimura"),
+            repo_root,
+            "task-1",
+            task_home,
+            "1",
+            "foreign-session",
+        ),
+    );
+    env
+}
+
+// @verifies LOCAL.DONE.PRIVILEGED_FOREIGN_SESSION_CAN_CLOSE_ACTIVE_DO
+#[test]
+fn privileged_foreign_session_can_close_an_active_do() {
+    let repo_root = unique_temp_dir("done-privileged-foreign-closeout");
+    init_started_task(&repo_root, "1");
+    let task_home = active_workspace_root(&repo_root);
+
+    run_ok_in_active_workspace(&repo_root, &["do", "foreign", "closeout"]);
+
+    let output = run_ok_in_with_owned_env(
+        &task_home,
+        &["done"],
+        &signed_privileged_foreign_session_env(&repo_root, &task_home),
+    );
+    assert!(output.contains("Closed active do"));
+    assert!(output.contains("Recorded do checkpoint"));
+    assert!(!local_state_path(&repo_root, "task-1").exists());
+    assert!(!execution_authorization_path(&repo_root, "task-1").exists());
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(
+        task["do_history"]
+            .as_array()
+            .expect("do_history should be an array")
+            .len(),
+        1
+    );
+}
+
+// @verifies LOCAL.DONE.MALFORMED_PRIVILEGED_FOREIGN_CLOSEOUT_FAILS_CLOSED
+#[test]
+fn malformed_privileged_foreign_session_closeout_fails_closed() {
+    let repo_root = unique_temp_dir("done-malformed-privileged-foreign-closeout");
+    init_started_task(&repo_root, "1");
+    let task_home = active_workspace_root(&repo_root);
+
+    run_ok_in_active_workspace(&repo_root, &["do", "foreign", "closeout"]);
+
+    let mut env = signed_privileged_foreign_session_env(&repo_root, &task_home);
+    env.retain(|(key, _)| key != "KIMURA_WORKFLOW_AUTHORITY_SIGNATURE");
+
+    let output = run_err_in_with_owned_env(&task_home, &["done"], &env);
+    assert!(output.contains("missing KIMURA_WORKFLOW_AUTHORITY_SIGNATURE"));
+    assert!(local_state_path(&repo_root, "task-1").exists());
+    assert!(execution_authorization_path(&repo_root, "task-1").exists());
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(
+        task.get("do_history")
+            .and_then(Value::as_array)
+            .map(Vec::len)
+            .unwrap_or_default(),
+        0
+    );
+}
+
+// @verifies LOCAL.DONE.REJECTS_ORDINARY_FOREIGN_SESSION_CLOSEOUT
+#[test]
+fn ordinary_foreign_session_cannot_close_an_active_do() {
+    let repo_root = unique_temp_dir("done-ordinary-foreign-closeout");
+    init_started_task(&repo_root, "1");
+    let task_home = active_workspace_root(&repo_root);
+
+    run_ok_in_active_workspace(&repo_root, &["do", "foreign", "closeout"]);
+
+    let output = run_err_in_with_owned_env(
+        &task_home,
+        &["done"],
+        &foreign_session_env(&repo_root, &task_home, "ordinary"),
+    );
+    assert!(output.contains(
+        "task-workspace session credential does not match workspace/task context: task-1"
+    ));
+    assert!(local_state_path(&repo_root, "task-1").exists());
+    assert!(execution_authorization_path(&repo_root, "task-1").exists());
+
+    let task = task_file(&repo_root, "1");
+    assert_eq!(
+        task.get("do_history")
+            .and_then(Value::as_array)
+            .map(Vec::len)
+            .unwrap_or_default(),
+        0
+    );
 }
 
 // @verifies LOCAL.DO.REQUIRES_ACTIVE_SESSION_CREDENTIAL
@@ -1538,6 +1931,26 @@ fn task_start_records_the_active_task_workspace_lease() {
         session_credential_for_workspace(&task_home)
             .expect("expected current session credential for started task workspace")
     );
+}
+
+// @verifies LIFECYCLE.TASK_STATUS.STARTED_TASKS_RENDER_ACTIVE
+#[test]
+fn started_task_status_renders_active_instead_of_planned() {
+    let repo_root = unique_temp_dir("started-task-status-active");
+    run_ok(&repo_root, &["init", "--vcs", "jj"]);
+    run_ok(&repo_root, &["task", "create", "spec", "task"]);
+
+    let start_output = run_ok(&repo_root, &["task", "start", "1"]);
+    let task_home = PathBuf::from(
+        start_output
+            .lines()
+            .find_map(|line| line.strip_prefix("Workspace root: "))
+            .unwrap_or_else(|| panic!("missing workspace root in output:\n{start_output}")),
+    );
+
+    let status_output = run_ok_in(&task_home, &["task", "status"]);
+    assert!(status_output.contains("Status: active"));
+    assert_eq!(task_status(&repo_root, "1"), "active");
 }
 
 // @verifies LIFECYCLE.TASK_RESUME.REQUIRES_EXPLICIT_RESUME_PATH
@@ -1869,6 +2282,88 @@ fn same_session_switching_tasks_auto_pauses_the_prior_idle_task_workspace() {
     assert!(task_two_status.contains("Active task: 2"));
 }
 
+// @verifies WATCH.MALFORMED_LAUNCHED_SESSION_BINDING_FAILS_CLOSED
+#[test]
+fn task_start_rejects_malformed_launched_session_binding_env() {
+    let repo_root = unique_temp_dir("malformed-launched-session-binding");
+    init_started_task(&repo_root, "1");
+
+    let sibling = repo_root.join("sibling");
+    let add_output = run_jj(&repo_root, &["workspace", "add", "sibling"]);
+    assert!(
+        add_output.status.success(),
+        "jj workspace add failed: {}",
+        combined_output(&add_output)
+    );
+    run_ok_in(&sibling, &["task", "create", "workspace", "two", "--root"]);
+
+    let output = run_err_in_with_owned_env(
+        &sibling,
+        &["task", "start", "2"],
+        &[("KIMURA_SESSION_ID".to_string(), "bogus-session".to_string())],
+    );
+    assert!(output.contains("invalid launched task-workspace session binding"));
+    assert!(output.contains("KIMURA_WORKSPACE_NAME"));
+}
+
+// @verifies WATCH.MALFORMED_LAUNCHED_SESSION_BINDING_FAILS_CLOSED
+#[test]
+fn do_rejects_partial_launched_session_binding_env() {
+    let repo_root = unique_temp_dir("do-partial-launched-session-binding");
+    init_started_task(&repo_root, "1");
+    let task_home = active_workspace_root(&repo_root);
+
+    let output = run_err_in_with_owned_env(
+        &task_home,
+        &["do", "partial", "binding"],
+        &[
+            ("KIMURA_SESSION_ID".to_string(), String::new()),
+            ("KIMURA_WORKSPACE_NAME".to_string(), "task-1".to_string()),
+            ("KIMURA_TASK_ID".to_string(), "1".to_string()),
+            (
+                "KIMURA_REPO_ROOT".to_string(),
+                repo_root.display().to_string(),
+            ),
+            (
+                "KIMURA_TASK_WORKSPACE_ROOT".to_string(),
+                task_home.display().to_string(),
+            ),
+        ],
+    );
+    assert!(output.contains("invalid launched task-workspace session binding"));
+    assert!(output.contains("empty KIMURA_SESSION_ID"));
+}
+
+// @verifies WATCH.MALFORMED_LAUNCHED_SESSION_BINDING_FAILS_CLOSED
+#[test]
+fn do_rejects_empty_launched_workspace_name_in_session_binding_env() {
+    let repo_root = unique_temp_dir("do-empty-launched-workspace-name");
+    init_started_task(&repo_root, "1");
+    let task_home = active_workspace_root(&repo_root);
+
+    let output = run_err_in_with_owned_env(
+        &task_home,
+        &["do", "empty", "workspace", "name"],
+        &[
+            (
+                "KIMURA_SESSION_ID".to_string(),
+                "launched-session".to_string(),
+            ),
+            ("KIMURA_WORKSPACE_NAME".to_string(), String::new()),
+            ("KIMURA_TASK_ID".to_string(), "1".to_string()),
+            (
+                "KIMURA_REPO_ROOT".to_string(),
+                repo_root.display().to_string(),
+            ),
+            (
+                "KIMURA_TASK_WORKSPACE_ROOT".to_string(),
+                task_home.display().to_string(),
+            ),
+        ],
+    );
+    assert!(output.contains("empty KIMURA_WORKSPACE_NAME"));
+}
+
 // @verifies WATCH.DIFFERENT_SESSIONS_CAN_HOLD_DIFFERENT_TASK_WORKSPACE_LEASES
 #[test]
 fn different_sessions_can_hold_different_task_workspace_leases() {
@@ -1998,6 +2493,57 @@ fn pausing_and_resuming_a_managed_workspace_toggles_permission_friction() {
 }
 
 #[cfg(unix)]
+// @verifies WATCH.LEASED_WORKSPACES_PROTECT_REPO_CONTROL_PLANE_FILES
+#[test]
+fn leased_task_workspaces_apply_repo_control_plane_permission_friction() {
+    let repo_root = unique_temp_dir("leased-control-plane-friction");
+    init_started_task(&repo_root, "1");
+
+    let task_home = managed_workspace_path(&repo_root, "1");
+    let task_path = repo_root.join(".kimura").join("tasks").join("1.toml");
+    let workspace_path = workspace_state_path(&repo_root, "task-1");
+    let gitignore_path = repo_root.join(".gitignore");
+
+    assert_eq!(file_mode(&task_path), 0o444);
+    assert_eq!(file_mode(&workspace_path), 0o444);
+    assert_eq!(file_mode(&gitignore_path), 0o444);
+
+    assert!(std::fs::write(&task_path, "tamper\n").is_err());
+    assert!(std::fs::write(&workspace_path, "task_id = \"1\"\n").is_err());
+    assert!(std::fs::write(&gitignore_path, "tamper\n").is_err());
+
+    run_ok_in(&task_home, &["task", "pause", "1"]);
+
+    assert!(workspace_paused(&repo_root, "task-1"));
+    assert_eq!(workspace_mode(&task_home), 0o000);
+    assert_ne!(file_mode(&task_path), 0o444);
+    assert_ne!(file_mode(&workspace_path), 0o444);
+    assert_ne!(file_mode(&gitignore_path), 0o444);
+}
+
+#[cfg(unix)]
+// @verifies WATCH.LEASED_WORKSPACES_PROTECT_WORKSPACE_LOCAL_CONTROL_SURFACES
+#[test]
+fn leased_task_workspaces_apply_workspace_local_control_surface_friction() {
+    let repo_root = unique_temp_dir("leased-workspace-control-surface-friction");
+    init_started_task(&repo_root, "1");
+
+    let task_home = managed_workspace_path(&repo_root, "1");
+    let workspace_kimura = task_home.join(".kimura");
+    let workspace_jj = task_home.join(".jj");
+    let working_copy = workspace_jj.join("working_copy");
+
+    assert_eq!(workspace_mode(&workspace_kimura), 0o555);
+    assert_eq!(workspace_mode(&workspace_jj), 0o555);
+    assert_eq!(workspace_mode(&working_copy), 0o755);
+
+    assert!(std::fs::write(workspace_kimura.join("tamper"), "tamper\n").is_err());
+    assert!(std::fs::write(workspace_jj.join("tamper"), "tamper\n").is_err());
+    std::fs::write(working_copy.join("ordinary-write"), "ok\n")
+        .expect("expected .jj/working_copy write to stay available");
+}
+
+#[cfg(unix)]
 // @verifies TASK_WORKSPACE.PATH.PAUSED_PARENT_WORKSPACE_FRICTION_IS_RESTORED_ON_CHILD_HOME_FAILURE
 #[test]
 fn paused_parent_workspace_relocks_when_child_home_creation_fails() {
@@ -2027,6 +2573,8 @@ fn corrupt_workspace_state_fails_closed_instead_of_defaulting_empty() {
     init_started_task(&repo_root, "1");
 
     let state_path = workspace_state_path(&repo_root, "task-1");
+    #[cfg(unix)]
+    clear_repo_control_plane_permission_friction_for_test(&repo_root);
     std::fs::write(&state_path, "task_id = [not valid toml")
         .expect("failed to corrupt workspace state file");
 

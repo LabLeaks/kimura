@@ -16,7 +16,7 @@ fn template_list_renders_available_templates_and_marks_default() {
     run_ok(&repo_root, &["init", "--vcs", "jj"]);
 
     run_ok(&repo_root, &["template", "create", "review"]);
-    let config_path = repo_root.join(".kimura.toml");
+    let config_path = repo_root.join("kimura.toml");
     let config = fs::read_to_string(&config_path)
         .unwrap_or_else(|err| panic!("failed to read config {}: {err}", config_path.display()));
     let updated = config.replace(

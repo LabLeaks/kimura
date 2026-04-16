@@ -9,9 +9,8 @@ use std::path::{Path, PathBuf};
 use clap::ValueEnum;
 
 use crate::error::{KimuraError, Result};
-use crate::vcs::{
-    adopt_git_repo, detect_git_root, detect_jj_root, init_new_git_repo, init_new_jj_repo,
-};
+use crate::vcs::{adopt_git_repo, init_new_git_repo, init_new_jj_repo};
+use crate::workspace_discovery::{detect_git_root, detect_jj_root};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum InitProfile {
@@ -73,7 +72,7 @@ pub fn run_init(start_dir: &Path, options: &InitOptions) -> Result<InitResult> {
 fn detect_existing_kimura_root(start: &Path) -> Option<PathBuf> {
     let current = start.canonicalize().unwrap_or_else(|_| start.to_path_buf());
     for candidate in current.as_path().ancestors() {
-        if candidate.join(".kimura.toml").exists() {
+        if candidate.join("kimura.toml").exists() {
             return Some(candidate.to_path_buf());
         }
     }
@@ -147,7 +146,7 @@ fn scaffold_repo(repo_root: &Path, repo_id: &str, options: &InitOptions) -> Resu
     })?;
 
     write_new_file(
-        &repo_root.join(".kimura.toml"),
+        &repo_root.join("kimura.toml"),
         &render_repo_config(repo_id, options.profile),
     )?;
     write_new_file(&kimura_dir.join("AGENTS.md"), KIMURA_README)?;
@@ -166,8 +165,8 @@ fn scaffold_repo(repo_root: &Path, repo_id: &str, options: &InitOptions) -> Resu
 }
 
 fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
-    let canonical_refs = match profile {
-        InitProfile::Adopter => vec!["contracts/", "design/executable-reference/"],
+    let canonical_refs: Vec<&str> = match profile {
+        InitProfile::Adopter => vec![],
         InitProfile::Testbed => vec![],
     };
 
@@ -201,6 +200,28 @@ fn render_repo_config(repo_id: &str, profile: InitProfile) -> String {
         lines.push(format!("  {:?},", path));
     }
     lines.push("]".to_string());
+    lines.push("work_preset = \"\"".to_string());
+    lines.push("review_preset = \"\"".to_string());
+    lines.push("work_task_environment_policy = \"\"".to_string());
+    lines.push("review_task_environment_policy = \"\"".to_string());
+    lines.push(String::new());
+    lines.push("# [task_environments.same-machine-base]".to_string());
+    lines.push(
+        "# capability_classes = [\"task-metadata\", \"task-topology\", \"task-runtime\", \"repo-vcs-runtime\"]"
+            .to_string(),
+    );
+    lines.push(String::new());
+    lines.push("# [task_environments.same-machine-toolchain]".to_string());
+    lines.push(
+        "# capability_classes = [\"task-metadata\", \"task-topology\", \"task-runtime\", \"repo-vcs-runtime\", \"host-toolchain\", \"host-os-temp\"]"
+            .to_string(),
+    );
+    lines.push(String::new());
+    lines.push("# [task_environments.privileged-review]".to_string());
+    lines.push(
+        "# capability_classes = [\"task-metadata\", \"task-runtime\", \"review-artifacts\", \"review-signing\"]"
+            .to_string(),
+    );
     lines.push(String::new());
     lines.join("\n")
 }
@@ -293,7 +314,7 @@ fn write_new_file(path: &Path, contents: &str) -> Result<()> {
 
 const KIMURA_README: &str = "# .kimura\n\nVersioned repo artifacts:\n- tasks/\n- templates/\n- reviews/\n\nRepo-local operational state:\n- workspaces/\n- runtime/\n\nUser-local sensitive state lives outside the repo under the XDG kimura state root.\n";
 
-const DEFAULT_TEMPLATE: &str = "# Default kimura task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, and jj binding are set at task creation time.\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
+const DEFAULT_TEMPLATE: &str = "# Default kimura task template\n\n# Reusable task defaults belong here.\n# Task ids, titles, status, jj binding, and contract freeze state are set by kimura.\n# Optional launchers can be configured here or in kimura.toml defaults.\n# Policy references must point at names defined under [task_environments.<name>] in kimura.toml.\n#\n# [work]\n# preset = \"shell\"\n# task_environment_policy = \"same-machine-base\"\n#\n# [review]\n# preset = \"editor\"\n# task_environment_policy = \"privileged-review\"\n\ndescription = \"\"\nplanned_work = []\n\n[context]\nrefs = []\nguidance = []\n";
 
 const TESTBED_REPO_README: &str = "# kimura-testbed\n\nLow-risk operational testbed for `kimura`.\n\nUse this repo to rehearse:\n- task create/start/close flows\n- check/accept close flows\n- task-workspace recovery and enforcement flows\n";
 

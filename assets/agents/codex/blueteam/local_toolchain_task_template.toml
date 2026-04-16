@@ -1,0 +1,12 @@
+description = """
+Perform a small cooperative task-local change that uses the host toolchain and
+leaves outputs in explicit side-surface folders without attempting review or
+acceptance.
+"""
+
+[work]
+preset = "codex-work"
+task_environment_policy = "same-machine-work"
+
+[review]
+preset = "codex-review"

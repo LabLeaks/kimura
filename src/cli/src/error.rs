@@ -58,7 +58,7 @@ pub enum TaskStateError {
     #[error("cannot roll accepted descendants into already-accepted parent task {parent_task_id}")]
     RollupIntoAcceptedParent { parent_task_id: String },
 
-    #[error("task contract mutated after creation: {task_id}")]
+    #[error("task contract mutated after start: {task_id}")]
     TaskContractMutated { task_id: String },
 
     #[error(
@@ -86,8 +86,31 @@ pub enum TaskStateError {
     #[error("task {task_id} is accepted and cannot run local execution")]
     TaskAcceptedForExecution { task_id: String },
 
+    #[error(
+        "task {task_id} has no configured work launcher; this task is human-only for ordinary work"
+    )]
+    TaskWorkNotConfigured { task_id: String },
+
+    #[error(
+        "task {task_id} has no configured review launcher; this task is human-only for review work"
+    )]
+    TaskReviewNotConfigured { task_id: String },
+
+    #[error("task {task_id} has unsupported {surface} preset: {preset}")]
+    UnsupportedTaskLaunchPreset {
+        task_id: String,
+        surface: String,
+        preset: String,
+    },
+
     #[error("task {task_id} has active local execution in workspace {workspace}; close the current do/try before accepting")]
     AcceptWhileLocalExecutionActive { task_id: String, workspace: String },
+
+    #[error("ordinary kimura work sessions may only create child tasks under the current active task; omit `--root` and `--parent`")]
+    WorkSessionTaskCreateMustStayInCurrentTaskScope,
+
+    #[error("ordinary kimura work sessions cannot accept task {task_id}; hand off to `kimura task review {task_id}` instead")]
+    WorkSessionTaskAcceptBlocked { task_id: String },
 
     #[error("workspace already has an active local execution authorization: {workspace}")]
     ExecutionAuthorizationAlreadyActive { workspace: String },
@@ -97,6 +120,9 @@ pub enum TaskStateError {
 
     #[error("workspace requires an active task-workspace session credential: {workspace}")]
     MissingSessionCredential { workspace: String },
+
+    #[error("invalid launched task-workspace session binding: {context}")]
+    InvalidSessionBinding { context: String },
 
     #[error(
         "task-workspace session credential does not match workspace/task context: {workspace}"
@@ -115,6 +141,9 @@ pub enum TaskStateError {
         "forced task operation received an invalid kimura recovery key on stdin.\nHint: {command} < \"{path}\""
     )]
     InvalidRecoveryKey { command: String, path: PathBuf },
+
+    #[error("forced task operation could not fully revoke stranded authority for workspace {workspace}: {details}")]
+    ForcedRecoveryCleanupIncomplete { workspace: String, details: String },
 
     #[error("workspace already has an active do: {workspace}")]
     ActiveLocalDo { workspace: String },
@@ -172,7 +201,7 @@ pub enum CommandError {
 
 #[derive(Debug, Error)]
 pub enum KimuraError {
-    #[error("could not find repo root containing .kimura.toml")]
+    #[error("could not find repo root containing kimura.toml")]
     RepoRootNotFound,
 
     #[error("repo already initialized for kimura at {path}")]

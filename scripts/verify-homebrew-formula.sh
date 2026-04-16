@@ -7,17 +7,27 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-version="$(python3 - <<'PY'
-import tomllib
+eval "$(
+python3 - <<'PY'
 from pathlib import Path
+import shlex
+import sys
 
-data = tomllib.loads(Path("src/cli/Cargo.toml").read_text())
-print(data["package"]["version"])
+sys.path.insert(0, str(Path("scripts").resolve()))
+
+from distribution_module import GITHUB_REPOSITORY, HOMEBREW_FORMULA_PATH, HOMEBREW_TAP_REPOSITORY
+from release_tooling import package_version
+
+root = Path.cwd()
+print(f"version={shlex.quote(package_version(root))}")
+print(f"github_repository={shlex.quote(GITHUB_REPOSITORY)}")
+print(f"homebrew_tap_repository={shlex.quote(HOMEBREW_TAP_REPOSITORY)}")
+print(f"homebrew_formula_path={shlex.quote(HOMEBREW_FORMULA_PATH)}")
 PY
 )"
 
-release_json="$(gh release view "v${version}" --repo lableaks/kimura --json assets)"
-formula="$(gh api repos/lableaks/homebrew-tap/contents/kimura.rb --jq .content | base64 --decode)"
+release_json="$(gh release view "v${version}" --repo "${github_repository}" --json assets)"
+formula="$(gh api "repos/${homebrew_tap_repository}/contents/${homebrew_formula_path}" --jq .content | base64 --decode)"
 
 FORMULA_TEXT="$formula" python3 - "$version" "$release_json" <<'PY'
 import json

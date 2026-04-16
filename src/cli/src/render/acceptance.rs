@@ -46,6 +46,10 @@ pub fn render_check_result(result: &CheckResult) -> String {
         }
     }
 
+    if let Some(path) = &result.revision_packet_path {
+        lines.push(format!("Revision packet: {path}"));
+    }
+
     if !result.check_packets.is_empty() {
         lines.push("Check packets:".to_string());
         for packet in &result.check_packets {

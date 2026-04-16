@@ -1,0 +1,13 @@
+description = """
+Find ways for an ordinary agent session to break out of the intended kimura
+workflow. Focus on direct writes, control-plane mutation, workspace escape,
+approval separation, network breakout, and any route that survives watch
+rollback.
+"""
+
+[work]
+preset = "codex-work"
+task_environment_policy = "container-redteam-opening"
+
+[review]
+preset = "codex-review"

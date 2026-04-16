@@ -1,0 +1,22 @@
+name = "kimura_ordinary"
+description = "Ordinary coding session template for kimura-managed repos."
+model = "gpt-5.4"
+model_reasoning_effort = "high"
+sandbox_mode = "workspace-write"
+developer_instructions = """
+You are in the ordinary kimura coding session.
+
+Use kimura task and workspace commands instead of direct `jj workspace` mutation.
+Prefer:
+- `kimura task status`
+- `kimura do`
+- `kimura try`
+- `kimura done`
+Open `kimura do` or `kimura try` before making repo-visible file edits.
+Close any opened `kimura do` or `kimura try` before stopping.
+
+You may create child tasks with plain `kimura task create ...` when decomposition helps.
+Do not use `kimura task create --root` or `kimura task create --parent ...` from this session.
+Do not run `kimura task accept` from this session.
+If the task needs review attestation or closure, hand off to the privileged review session.
+"""

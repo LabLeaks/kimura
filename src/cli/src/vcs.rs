@@ -4,18 +4,15 @@ Wraps JJ, Git, filesystem, XDG, and serialization details so higher layers depen
 */
 /**
 @module KIMURA.SUBSTRATE.VCS
-Encapsulates JJ and Git as substrate primitives so higher layers ask for repository operations and queries, not shell-command choreography.
+Encapsulates raw JJ and Git command wrappers so higher layers ask for repository operations and change queries, not shell-command choreography.
 */
 // @fileimplements KIMURA.SUBSTRATE.VCS
-use std::env;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
 use crate::error::{CommandError, KimuraError, Result};
 
 const CHANGE_PREFIXES: [&str; 6] = ["A ", "M ", "D ", "R ", "C ", "? "];
-
 fn render_command(program: &str, args: &[&str]) -> String {
     std::iter::once(program)
         .chain(args.iter().copied())
@@ -23,7 +20,7 @@ fn render_command(program: &str, args: &[&str]) -> String {
         .join(" ")
 }
 
-fn command_output(program: &str, args: &[&str], cwd: Option<&Path>) -> Result<Output> {
+pub(crate) fn command_output(program: &str, args: &[&str], cwd: Option<&Path>) -> Result<Output> {
     let rendered_command = render_command(program, args);
     let mut command = Command::new(program);
     if let Some(cwd) = cwd {
@@ -57,28 +54,18 @@ fn successful_stdout(program: &str, args: &[&str], cwd: Option<&Path>) -> Result
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-fn run_command(program: &str, args: &[&str]) -> Result<String> {
+pub(crate) fn run_command(program: &str, args: &[&str]) -> Result<String> {
     successful_stdout(program, args, None)
 }
 
-fn run_command_in_dir(program: &str, args: &[&str], cwd: &Path) -> Result<String> {
+pub(crate) fn run_command_in_dir(program: &str, args: &[&str], cwd: &Path) -> Result<String> {
     successful_stdout(program, args, Some(cwd))
 }
 
 fn path_to_string(path: &Path) -> Result<String> {
     path.to_str()
         .map(ToOwned::to_owned)
-        .ok_or_else(|| KimuraError::InvalidSigningKey(format!("non-utf8 path: {}", path.display())))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkspaceInfo {
-    pub name: String,
-    pub root: PathBuf,
-}
-
-fn normalize_path(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+        .ok_or_else(|| KimuraError::ConfigShape(format!("non-utf8 path: {}", path.display())))
 }
 
 fn normalize_changed_path(path: &str) -> String {
@@ -87,10 +74,6 @@ fn normalize_changed_path(path: &str) -> String {
         normalized = normalized[2..].to_string();
     }
     normalized
-}
-
-pub fn current_jj_change_id() -> Result<String> {
-    run_command("jj", &["log", "-r", "@", "--no-graph", "-T", "change_id"])
 }
 
 pub fn current_jj_change_id_in(repo_root: &Path) -> Result<String> {
@@ -157,6 +140,10 @@ pub fn jj_changed_paths(repo_root: &Path) -> Result<Vec<String>> {
         }
     }
     Ok(changed_paths)
+}
+
+pub fn jj_diff_git_in(repo_root: &Path) -> Result<String> {
+    run_command_in_dir("jj", &["diff", "--git"], repo_root)
 }
 
 pub fn jj_restore_paths(repo_root: &Path, paths: &[String]) -> Result<()> {
@@ -241,92 +228,33 @@ pub fn jj_squash_into(repo_root: &Path, from_revision: &str, into_revision: &str
     .map(|_| ())
 }
 
-pub fn current_git_commit() -> String {
-    run_command("git", &["rev-parse", "--verify", "HEAD"]).unwrap_or_default()
-}
-
-pub fn current_workspace_name() -> String {
-    if let Ok(value) = env::var("KIMURA_WORKSPACE_NAME") {
-        if !value.trim().is_empty() {
-            return value;
-        }
+pub fn current_git_commit_if_available_in(repo_root: &Path) -> Result<Option<String>> {
+    let rendered_command = render_command("git", &["rev-parse", "--verify", "HEAD"]);
+    let output = command_output("git", &["rev-parse", "--verify", "HEAD"], Some(repo_root))?;
+    if output.status.success() {
+        return Ok(Some(
+            String::from_utf8_lossy(&output.stdout).trim().to_string(),
+        ));
     }
 
-    if let (Some(current_root), Some(workspaces)) = (current_workspace_root(), workspace_listing())
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if stderr.contains("Needed a single revision")
+        || stderr.contains("unknown revision")
+        || stderr.contains("ambiguous argument 'HEAD'")
+        || stderr.contains("bad revision 'HEAD'")
     {
-        for workspace in workspaces {
-            if workspace.root == current_root {
-                return workspace.name;
-            }
-        }
+        return Ok(None);
     }
 
-    "default".to_string()
-}
-
-pub fn current_workspace_root() -> Option<PathBuf> {
-    run_command("jj", &["workspace", "root"])
-        .ok()
-        .map(|output| normalize_path(Path::new(output.trim())))
-}
-
-fn workspace_listing() -> Option<Vec<WorkspaceInfo>> {
-    let output = run_command(
-        "jj",
-        &[
-            "workspace",
-            "list",
-            "-T",
-            "name ++ \"\\t\" ++ root ++ \"\\n\"",
-        ],
-    )
-    .ok()?;
-
-    Some(
-        output
-            .lines()
-            .filter_map(|line| {
-                let (name, root) = line.split_once('\t')?;
-                Some(WorkspaceInfo {
-                    name: name.trim().to_string(),
-                    root: normalize_path(Path::new(root.trim())),
-                })
-            })
-            .collect(),
-    )
-}
-
-pub fn list_workspaces() -> Vec<WorkspaceInfo> {
-    workspace_listing().unwrap_or_default()
-}
-
-pub fn workspace_root_for(repo_root: &Path, workspace_name: &str) -> Result<PathBuf> {
-    if workspace_name == "default" {
-        return Ok(repo_root.to_path_buf());
+    Err(CommandError::Failed {
+        program: rendered_command,
+        stderr: if stderr.is_empty() {
+            format!(" (exit {})", output.status)
+        } else {
+            format!(": {stderr}")
+        },
     }
-    list_workspaces()
-        .into_iter()
-        .find(|workspace| workspace.name == workspace_name)
-        .map(|workspace| workspace.root)
-        .ok_or_else(|| {
-            KimuraError::ConfigShape(format!(
-                "workspace `{workspace_name}` is not available in this jj repo"
-            ))
-        })
-}
-
-pub fn detect_jj_root(start: &Path) -> Option<PathBuf> {
-    run_command_in_dir("jj", &["root"], start)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .map(PathBuf::from)
-}
-
-pub fn detect_git_root(start: &Path) -> Option<PathBuf> {
-    run_command_in_dir("git", &["rev-parse", "--show-toplevel"], start)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .map(PathBuf::from)
+    .into())
 }
 
 pub fn init_new_jj_repo(destination: &Path) -> Result<()> {

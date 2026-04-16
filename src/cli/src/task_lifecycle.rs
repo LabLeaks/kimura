@@ -7,15 +7,16 @@ use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 
+use crate::active_session_registry::read_active_session_id;
 use crate::error::{Result, TaskStateError};
-use crate::lease_session::read_active_session_id;
 use crate::model::{CancelResult, KimuraConfig, TaskForkResult};
 use crate::task_contract::fork_task_contract_copy;
 use crate::task_graph::load_fork_descendant_task_ids;
 use crate::task_ids::{archived_tasks_dir, next_task_id};
 use crate::task_runtime::clear_task_runtime_bindings_for_cancel;
 use crate::task_store::{
-    delete_task_file, load_task, parse_task_file, resolve_task_path, write_task_file,
+    archive_task_file, delete_task_file, load_task, parse_task_file, resolve_task_path,
+    write_task_file,
 };
 use crate::task_workspace::{
     cleanup_managed_workspace, default_task_workspace_name, ensure_managed_workspace_ignore_entry,
@@ -23,12 +24,13 @@ use crate::task_workspace::{
 };
 use crate::vcs::{
     current_jj_change_id_in, jj_duplicate_change, jj_edit_change, jj_restore_from_revision,
-    workspace_root_for,
 };
-use crate::workspace::{
-    apply_workspace_permission_friction, clear_workspace_permission_friction,
-    sync_directory_contents,
+use crate::workspace::sync_directory_contents;
+use crate::workspace_control_plane::{
+    apply_workspace_permission_friction, clear_repo_control_plane_permission_friction,
+    clear_workspace_permission_friction, sync_repo_control_plane_permission_friction,
 };
+use crate::workspace_discovery::workspace_root_for;
 
 fn should_skip_fork_workspace_entry(path: &Path) -> bool {
     matches!(
@@ -111,23 +113,25 @@ fn task_has_execution_history(task: &crate::model::TaskFile) -> bool {
         || !task.closeout.canceled_at.is_empty()
 }
 
-fn archive_canceled_task(tasks_dir: &Path, task: &mut crate::model::TaskFile) -> Result<PathBuf> {
+fn archive_canceled_task(
+    repo_root: &Path,
+    tasks_dir: &Path,
+    task: &mut crate::model::TaskFile,
+) -> Result<PathBuf> {
     let archive_dir = archived_tasks_dir(tasks_dir);
-    std::fs::create_dir_all(&archive_dir).map_err(|source| crate::error::KimuraError::Io {
-        context: format!("creating {}", archive_dir.display()),
-        source,
-    })?;
+    clear_repo_control_plane_permission_friction(repo_root)?;
+    let result = {
+        let original_path = task.path.clone();
+        task.status = crate::model::TaskStatus::Canceled;
+        task.closeout.canceled_at = Utc::now().to_rfc3339();
+        task.closeout.archived_at = task.closeout.canceled_at.clone();
 
-    let original_path = task.path.clone();
-    task.status = crate::model::TaskStatus::Canceled;
-    task.closeout.canceled_at = Utc::now().to_rfc3339();
-    task.closeout.archived_at = task.closeout.canceled_at.clone();
-
-    let archive_path = archive_dir.join(format!("{}.toml", task.id));
-    task.path = archive_path.clone();
-    write_task_file(task)?;
-    delete_task_file(&original_path)?;
-    Ok(archive_path)
+        let archive_path = archive_dir.join(format!("{}.toml", task.id));
+        task.path = archive_path.clone();
+        archive_task_file(task, &original_path)
+    };
+    sync_repo_control_plane_permission_friction(repo_root)?;
+    result
 }
 
 fn cancel_single_task(
@@ -158,7 +162,7 @@ fn cancel_single_task(
         delete_task_file(&task_path)?;
         None
     } else {
-        Some(archive_canceled_task(tasks_dir, &mut task)?)
+        Some(archive_canceled_task(repo_root, tasks_dir, &mut task)?)
     };
 
     Ok(CancelResult {

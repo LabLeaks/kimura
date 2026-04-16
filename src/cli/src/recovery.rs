@@ -99,15 +99,35 @@ pub(crate) fn force_revoke_task_workspace_authority(
     workspace_root: &Path,
     task_id: &str,
 ) -> Result<()> {
-    clear_execution_authorization_file(&execution_authorization_path(repo_root, workspace_name))?;
-    revoke_task_session_credentials(repo_root, workspace_name, workspace_root, task_id)?;
-    clear_active_task_workspace_lease_if_matches(
+    let mut failures = Vec::new();
+    let authorization_path = execution_authorization_path(repo_root, workspace_name)?;
+
+    if let Err(error) = clear_execution_authorization_file(&authorization_path) {
+        failures.push(error.to_string());
+    }
+    if let Err(error) =
+        revoke_task_session_credentials(repo_root, workspace_name, workspace_root, task_id)
+    {
+        failures.push(error.to_string());
+    }
+    if let Err(error) = clear_active_task_workspace_lease_if_matches(
         repo_root,
         workspace_name,
         workspace_root,
         task_id,
-    )?;
-    Ok(())
+    ) {
+        failures.push(error.to_string());
+    }
+
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(TaskStateError::ForcedRecoveryCleanupIncomplete {
+            workspace: workspace_name.to_string(),
+            details: failures.join("; "),
+        }
+        .into())
+    }
 }
 
 pub(crate) fn write_recovery_artifact(

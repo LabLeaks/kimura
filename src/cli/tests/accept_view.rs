@@ -221,6 +221,48 @@ fn task_check_reports_failed_checks_without_accepting() {
     );
 }
 
+// @verifies LIFECYCLE.TASK_CHECK.RUNS_CHECK_COMMANDS_IN_TASK_WORKSPACE
+#[test]
+fn task_check_runs_commands_in_task_workspace_context() {
+    let repo_root = unique_temp_dir("task-check-workspace-cwd");
+    init_started_task(&repo_root, "1");
+    std::fs::write(
+        repo_root
+            .join(".kimura-workspaces")
+            .join("task-1")
+            .join("PROBE.md"),
+        "workspace-only",
+    )
+    .expect("workspace probe");
+    set_task_acceptance(
+        &repo_root,
+        "1",
+        vec![Value::Table(
+            [
+                ("id".to_string(), Value::String("workspace".to_string())),
+                ("type".to_string(), Value::String("check".to_string())),
+                (
+                    "description".to_string(),
+                    Value::String("workspace-scoped check".to_string()),
+                ),
+                (
+                    "command".to_string(),
+                    Value::String(
+                        "test \"$(cat PROBE.md 2>/dev/null)\" = \"workspace-only\"".to_string(),
+                    ),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )],
+    );
+
+    let output = run_ok(&repo_root, &["task", "check", "1"]);
+    assert!(output.contains("Task check result: 1"));
+    assert!(output.contains("Ready to accept: yes"));
+    assert!(output.contains("- passed: workspace"));
+}
+
 // @verifies LIFECYCLE.TASK_CHECK.RENDERS_FAILED_CHECK_REASONS
 #[test]
 fn task_check_treats_blank_commands_as_failed_with_reason() {

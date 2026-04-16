@@ -19,4 +19,7 @@ Review artifact and immutable-contract behavior.
 
 @group WATCH
 Task-workspace watch and rollback behavior.
+
+@group TASK_LAUNCH
+Task work and review launch behavior plus preset expansion.
 */

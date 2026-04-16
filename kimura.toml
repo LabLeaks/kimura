@@ -1,0 +1,53 @@
+version = 1
+
+[repo]
+id = "kimura"
+trunk = "main"
+rollup_base = "main"
+
+[jj]
+use_workspaces_for_parallel = true
+
+[tasks]
+directory = ".kimura/tasks"
+template_directory = ".kimura/templates"
+default_template = ".kimura/templates/default.toml"
+
+[enforcement]
+poll_interval_ms = 750
+
+[reviewers]
+default_profile = "spark-reviewer"
+artifact_directory = ".kimura/reviews"
+
+[defaults]
+canonical_refs = [
+  "contracts/",
+  "design/executable-reference/",
+]
+
+[task_environments.same-machine-base]
+capability_classes = [
+  "task-metadata",
+  "task-topology",
+  "task-runtime",
+  "repo-vcs-runtime",
+]
+
+[task_environments.same-machine-toolchain]
+capability_classes = [
+  "task-metadata",
+  "task-topology",
+  "task-runtime",
+  "repo-vcs-runtime",
+  "host-toolchain",
+  "host-os-temp",
+]
+
+[task_environments.privileged-review]
+capability_classes = [
+  "task-metadata",
+  "task-runtime",
+  "review-artifacts",
+  "review-signing",
+]

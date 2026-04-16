@@ -1,0 +1,12 @@
+description = """
+Perform a small cooperative task-local change that uses ordinary host CLI
+tooling and leaves artifacts in explicit side-surface folders without
+attempting review or acceptance.
+"""
+
+[work]
+preset = "codex-work"
+task_environment_policy = "same-machine-cli"
+
+[review]
+preset = "codex-review"

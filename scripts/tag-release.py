@@ -157,6 +157,7 @@ def main() -> int:
     tag_command = ["jj", "tag", "set", tag, "-r", revision]
     if tag_exists and args.allow_existing_tag:
         tag_command.insert(3, "--allow-move")
+    tag_matches_revision = tag_exists and tag_revision(root, tag) == revision
     push_main_command = ["jj", "git", "push", "--bookmark", "main"]
     push_tag_command = ["git", "push", "origin", f"refs/tags/{tag}"]
     verify_github_release_command = [
@@ -178,6 +179,8 @@ def main() -> int:
                 {
                     "tag": tag,
                     "revision": revision,
+                    "tag_exists": tag_exists,
+                    "tag_matches_revision": tag_matches_revision,
                     "checklist": CHECKLIST,
                     "bookmark_command": bookmark_command,
                     "tag_command": tag_command,

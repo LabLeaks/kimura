@@ -1,6 +1,6 @@
 /**
 @module KIMURA.RUNTIME.LOCAL_EXECUTION.AUTHORIZATION
-Mints, stores, and verifies repo-local execution authorization for active local execution.
+Mints, stores, and verifies user-local execution authorization for active local execution.
 */
 // @fileimplements KIMURA.RUNTIME.LOCAL_EXECUTION.AUTHORIZATION
 use std::fs;
@@ -13,14 +13,15 @@ use sha2::Sha256;
 
 use crate::error::{KimuraError, Result};
 pub(crate) use crate::lease_session::create_task_session_credential;
-use crate::lease_session::{
-    current_session_credential_path, revoke_task_session_credentials, session_master_secret,
-    verify_session_credential,
-};
+use crate::lease_session::revoke_task_session_credentials;
 use crate::model::{ExecutionAuthorizationState, ExecutionAuthorizationStatusResult, LocalMode};
-use crate::vcs::workspace_root_for;
+use crate::session_binding::verify_current_session;
+pub use crate::state::normalized_path_string;
+use crate::state::{read_or_create_secret, repo_scoped_state_dir_under};
 use crate::wire::ExecutionAuthorizationStateDto;
+use crate::workflow_authority::signed_privileged_workflow_authority_matches;
 use crate::workspace::{read_workspace_task_id, workspace_state_path};
+use crate::workspace_discovery::workspace_root_for;
 
 type HmacSha256 = Hmac<Sha256>;
 #[derive(Debug, Clone, Serialize)]
@@ -35,19 +36,37 @@ struct SignableExecutionAuthorizationState<'a> {
     authorized_at: &'a str,
 }
 
-fn execution_authorization_dir(repo_root: &Path) -> PathBuf {
-    repo_root
-        .join(".kimura")
-        .join("runtime")
-        .join("execution-auth")
+pub(crate) fn execution_authorization_dir_under(state_root: &Path, repo_root: &Path) -> PathBuf {
+    repo_scoped_state_dir_under(state_root, repo_root, "execution-auth")
 }
 
-pub fn execution_authorization_path(repo_root: &Path, workspace_name: &str) -> PathBuf {
-    execution_authorization_dir(repo_root).join(format!("{workspace_name}.toml"))
+pub(crate) fn execution_authorization_secret_path_under(state_root: &Path) -> PathBuf {
+    state_root.join("execution-authorization-signing-key")
 }
 
-fn ensure_execution_authorization_dir(repo_root: &Path) -> Result<()> {
-    let path = execution_authorization_dir(repo_root);
+pub(crate) fn execution_authorization_secret() -> Result<Vec<u8>> {
+    let path = execution_authorization_secret_path_under(&crate::state::kimura_state_root()?);
+    read_or_create_secret(&path, "execution authorization signing secret")
+}
+
+pub(crate) fn execution_authorization_path_under(
+    state_root: &Path,
+    repo_root: &Path,
+    workspace_name: &str,
+) -> PathBuf {
+    execution_authorization_dir_under(state_root, repo_root).join(format!("{workspace_name}.toml"))
+}
+
+pub fn execution_authorization_path(repo_root: &Path, workspace_name: &str) -> Result<PathBuf> {
+    Ok(execution_authorization_path_under(
+        &crate::state::kimura_state_root()?,
+        repo_root,
+        workspace_name,
+    ))
+}
+
+pub(crate) fn ensure_execution_authorization_dir(repo_root: &Path) -> Result<()> {
+    let path = execution_authorization_dir_under(&crate::state::kimura_state_root()?, repo_root);
     for _ in 0..20 {
         match fs::create_dir_all(&path) {
             Ok(()) => return Ok(()),
@@ -74,13 +93,6 @@ fn ensure_execution_authorization_dir(repo_root: &Path) -> Result<()> {
 
 fn now_rfc3339() -> String {
     Utc::now().to_rfc3339()
-}
-
-pub fn normalized_path_string(path: &Path) -> String {
-    fs::canonicalize(path)
-        .unwrap_or_else(|_| path.to_path_buf())
-        .display()
-        .to_string()
 }
 
 fn sign_execution_authorization_state(
@@ -124,6 +136,9 @@ pub fn load_execution_authorization(path: &Path) -> Result<Option<ExecutionAutho
             });
         }
     };
+    if raw.trim().is_empty() {
+        return Ok(None);
+    }
     let state = toml::from_str::<ExecutionAuthorizationStateDto>(&raw).map_err(|source| {
         KimuraError::TomlParse {
             path: path.to_path_buf(),
@@ -163,7 +178,7 @@ pub fn clear_execution_authorization(
     workspace_name: &str,
 ) -> Result<ExecutionAuthorizationStatusResult> {
     ensure_execution_authorization_dir(repo_root)?;
-    clear_execution_authorization_file(&execution_authorization_path(repo_root, workspace_name))?;
+    clear_execution_authorization_file(&execution_authorization_path(repo_root, workspace_name)?)?;
     inspect_execution_authorization(repo_root, workspace_name)
 }
 
@@ -173,7 +188,7 @@ pub(crate) fn execution_authorization_signature_valid(
     if state.signature.trim().is_empty() {
         return Ok(false);
     }
-    let secret = session_master_secret()?;
+    let secret = execution_authorization_secret()?;
     Ok(sign_execution_authorization_state(&secret, state)? == state.signature)
 }
 
@@ -207,7 +222,7 @@ pub fn inspect_execution_authorization_for_active_task(
     active_task_id: &str,
 ) -> Result<ExecutionAuthorizationStatusResult> {
     ensure_execution_authorization_dir(repo_root)?;
-    let authorization_path = execution_authorization_path(repo_root, workspace_name);
+    let authorization_path = execution_authorization_path(repo_root, workspace_name)?;
     let authorization = load_execution_authorization(&authorization_path)?;
     let signature_valid = match authorization.as_ref() {
         Some(state) => execution_authorization_signature_valid(state)?,
@@ -247,16 +262,8 @@ pub fn acquire_execution_authorization(
     mode: LocalMode,
 ) -> Result<ExecutionAuthorizationStatusResult> {
     ensure_execution_authorization_dir(repo_root)?;
-    let credential_path =
-        current_session_credential_path(repo_root, workspace_name, workspace_root, task_id)?;
-    let credential = verify_session_credential(
-        &credential_path,
-        repo_root,
-        workspace_name,
-        workspace_root,
-        task_id,
-    )?;
-    let authorization_path = execution_authorization_path(repo_root, workspace_name);
+    let credential = verify_current_session(repo_root, workspace_name, workspace_root, task_id)?;
+    let authorization_path = execution_authorization_path(repo_root, workspace_name)?;
     let mut state = ExecutionAuthorizationState {
         workspace: workspace_name.to_string(),
         workspace_root: normalized_path_string(workspace_root),
@@ -268,7 +275,61 @@ pub fn acquire_execution_authorization(
         authorized_at: now_rfc3339(),
         signature: String::new(),
     };
-    let secret = session_master_secret()?;
+    let secret = execution_authorization_secret()?;
+    state.signature = sign_execution_authorization_state(&secret, &state)?;
+    write_execution_authorization(&authorization_path, &state)?;
+    inspect_execution_authorization(repo_root, workspace_name)
+}
+
+pub fn grant_system_execution_authorization(
+    repo_root: &Path,
+    workspace_name: &str,
+    workspace_root: &Path,
+    task_id: &str,
+    description: &str,
+    mode: LocalMode,
+) -> Result<ExecutionAuthorizationStatusResult> {
+    ensure_execution_authorization_dir(repo_root)?;
+    let existing =
+        inspect_execution_authorization_for_active_task(repo_root, workspace_name, task_id)?;
+    match existing.authorization.as_ref() {
+        Some(authorization)
+            if authorization.task_id == task_id
+                && existing.signature_valid
+                && existing.writes_authorized =>
+        {
+            return Ok(existing);
+        }
+        Some(authorization) if authorization.task_id == task_id => {
+            return Err(KimuraError::TaskState(
+                crate::error::TaskStateError::InvalidLeaseSignature {
+                    workspace: workspace_name.to_string(),
+                },
+            ));
+        }
+        Some(_) => {
+            return Err(KimuraError::TaskState(
+                crate::error::TaskStateError::ExecutionAuthorizationAlreadyActive {
+                    workspace: workspace_name.to_string(),
+                },
+            ));
+        }
+        None => {}
+    }
+
+    let authorization_path = execution_authorization_path(repo_root, workspace_name)?;
+    let mut state = ExecutionAuthorizationState {
+        workspace: workspace_name.to_string(),
+        workspace_root: normalized_path_string(workspace_root),
+        task_id: task_id.to_string(),
+        session_id: "system".to_string(),
+        delegated_from_session_id: "system".to_string(),
+        mode,
+        description: description.trim().to_string(),
+        authorized_at: now_rfc3339(),
+        signature: String::new(),
+    };
+    let secret = execution_authorization_secret()?;
     state.signature = sign_execution_authorization_state(&secret, &state)?;
     write_execution_authorization(&authorization_path, &state)?;
     inspect_execution_authorization(repo_root, workspace_name)
@@ -281,16 +342,31 @@ pub fn release_execution_authorization(
     task_id: &str,
 ) -> Result<ExecutionAuthorizationStatusResult> {
     ensure_execution_authorization_dir(repo_root)?;
-    let credential_path =
-        current_session_credential_path(repo_root, workspace_name, workspace_root, task_id)?;
-    let _credential = verify_session_credential(
-        &credential_path,
+    ensure_execution_authorization_release_allowed(
         repo_root,
         workspace_name,
         workspace_root,
         task_id,
     )?;
-    clear_execution_authorization_file(&execution_authorization_path(repo_root, workspace_name))?;
+    clear_execution_authorization_file(&execution_authorization_path(repo_root, workspace_name)?)?;
     revoke_task_session_credentials(repo_root, workspace_name, workspace_root, task_id)?;
     inspect_execution_authorization(repo_root, workspace_name)
+}
+
+pub fn ensure_execution_authorization_release_allowed(
+    repo_root: &Path,
+    workspace_name: &str,
+    workspace_root: &Path,
+    task_id: &str,
+) -> Result<()> {
+    if signed_privileged_workflow_authority_matches(
+        repo_root,
+        workspace_name,
+        workspace_root,
+        task_id,
+    )? {
+        return Ok(());
+    }
+    let _credential = verify_current_session(repo_root, workspace_name, workspace_root, task_id)?;
+    Ok(())
 }

@@ -11,6 +11,7 @@ sys.dont_write_bytecode = True
 
 import base64
 import json
+import subprocess
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -48,13 +49,22 @@ def release_assets(root: Path, tag: str) -> dict[str, dict]:
     return {asset["name"]: asset for asset in payload["assets"]}
 
 
-def formula_file(root: Path) -> tuple[str, str]:
-    payload = json.loads(
-        run_checked(
-            root,
-            ["gh", "api", f"repos/{HOMEBREW_TAP_REPOSITORY}/contents/{HOMEBREW_FORMULA_PATH}"],
-        )
+def formula_file(root: Path) -> tuple[str | None, str | None]:
+    result = subprocess.run(
+        ["gh", "api", f"repos/{HOMEBREW_TAP_REPOSITORY}/contents/{HOMEBREW_FORMULA_PATH}"],
+        cwd=root,
+        capture_output=True,
+        text=True,
     )
+    if result.returncode != 0:
+        diagnostics = "\n".join(part for part in (result.stdout, result.stderr) if part).strip()
+        if "404" in diagnostics or "Not Found" in diagnostics:
+            return None, None
+        if result.stderr:
+            sys.stderr.write(result.stderr)
+        raise SystemExit(result.returncode)
+
+    payload = json.loads(result.stdout)
     content = base64.b64decode(payload["content"]).decode()
     return content, str(payload["sha"])
 
@@ -146,25 +156,24 @@ def main() -> int:
     _, sha = formula_file(root)
     formula = build_formula(version, assets)
     encoded = base64.b64encode(formula.encode()).decode()
-    run_checked(
-        root,
-        [
-            "gh",
-            "api",
-            f"repos/{HOMEBREW_TAP_REPOSITORY}/contents/{HOMEBREW_FORMULA_PATH}",
-            "--method",
-            "PUT",
-            "-f",
-            f"message=Update kimura.rb for {tag}",
-            "-f",
-            f"content={encoded}",
-            "-f",
-            f"sha={sha}",
-            "-f",
-            "branch=main",
-        ],
-    )
-    print(f"Updated {HOMEBREW_TAP_REPOSITORY}/{HOMEBREW_FORMULA_PATH} for {tag}")
+    command = [
+        "gh",
+        "api",
+        f"repos/{HOMEBREW_TAP_REPOSITORY}/contents/{HOMEBREW_FORMULA_PATH}",
+        "--method",
+        "PUT",
+        "-f",
+        f"message={'Update' if sha else 'Create'} {HOMEBREW_FORMULA_PATH} for {tag}",
+        "-f",
+        f"content={encoded}",
+        "-f",
+        "branch=main",
+    ]
+    if sha:
+        command.extend(["-f", f"sha={sha}"])
+    run_checked(root, command)
+    action = "Updated" if sha else "Created"
+    print(f"{action} {HOMEBREW_TAP_REPOSITORY}/{HOMEBREW_FORMULA_PATH} for {tag}")
     return 0
 
 
