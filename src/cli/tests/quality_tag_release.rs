@@ -425,12 +425,22 @@ fn release_tag_dry_run_lists_checklist_and_publication_commands() {
         payload["push_tag_command"]
             .as_array()
             .expect("push_tag_command should be an array"),
-        &vec![
-            Value::String("git".to_string()),
-            Value::String("push".to_string()),
-            Value::String("origin".to_string()),
-            Value::String(format!("refs/tags/v{version}")),
-        ]
+        &if dry_run_tag_exists(&payload) {
+            vec![
+                Value::String("git".to_string()),
+                Value::String("push".to_string()),
+                Value::String("--force".to_string()),
+                Value::String("origin".to_string()),
+                Value::String(format!("refs/tags/v{version}")),
+            ]
+        } else {
+            vec![
+                Value::String("git".to_string()),
+                Value::String("push".to_string()),
+                Value::String("origin".to_string()),
+                Value::String(format!("refs/tags/v{version}")),
+            ]
+        }
     );
     assert_eq!(
         payload["update_homebrew_formula_command"]
@@ -566,9 +576,39 @@ fn release_tag_dry_run_pushes_main_bookmark_and_release_tag() {
         payload["push_tag_command"]
             .as_array()
             .expect("push_tag_command should be an array"),
+        &if dry_run_tag_exists(&payload) {
+            vec![
+                Value::String("git".to_string()),
+                Value::String("push".to_string()),
+                Value::String("--force".to_string()),
+                Value::String("origin".to_string()),
+                Value::String(format!("refs/tags/v{version}")),
+            ]
+        } else {
+            vec![
+                Value::String("git".to_string()),
+                Value::String("push".to_string()),
+                Value::String("origin".to_string()),
+                Value::String(format!("refs/tags/v{version}")),
+            ]
+        }
+    );
+}
+
+// @verifies DISTRIBUTION.RELEASE_FLOW.ALLOW_EXISTING_TAG_FORCE_PUSHES_TAG
+#[test]
+fn release_tag_dry_run_force_pushes_existing_tag_when_retrying() {
+    let version = current_package_version();
+    let payload = release_tag_dry_run(&version, &[]);
+    assert!(dry_run_tag_exists(&payload));
+    assert_eq!(
+        payload["push_tag_command"]
+            .as_array()
+            .expect("push_tag_command should be an array"),
         &vec![
             Value::String("git".to_string()),
             Value::String("push".to_string()),
+            Value::String("--force".to_string()),
             Value::String("origin".to_string()),
             Value::String(format!("refs/tags/v{version}")),
         ]

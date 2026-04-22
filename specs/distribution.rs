@@ -56,6 +56,9 @@ The release script requires the requested tag version to exactly match the curre
 @spec DISTRIBUTION.RELEASE_FLOW.PUSHES_MAIN_AND_TAG
 The release script publishes the release revision by pushing the `main` bookmark with Jujutsu and the release Git tag to origin.
 
+@spec DISTRIBUTION.RELEASE_FLOW.ALLOW_EXISTING_TAG_FORCE_PUSHES_TAG
+When retrying a release with `--allow-existing-tag`, the release script force-pushes the existing Git tag to the selected release revision.
+
 @spec DISTRIBUTION.RELEASE_FLOW.VERIFIES_GITHUB_RELEASE
 After pushing the release tag, the release script waits for GitHub release artifacts to publish and verifies the release asset set.
 

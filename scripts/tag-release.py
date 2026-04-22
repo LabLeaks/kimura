@@ -160,6 +160,8 @@ def main() -> int:
     tag_matches_revision = tag_exists and tag_revision(root, tag) == revision
     push_main_command = ["jj", "git", "push", "--bookmark", "main"]
     push_tag_command = ["git", "push", "origin", f"refs/tags/{tag}"]
+    if tag_exists and args.allow_existing_tag:
+        push_tag_command.insert(2, "--force")
     verify_github_release_command = [
         "bash",
         str(SCRIPT_DIR / "verify-github-release-published.sh"),
