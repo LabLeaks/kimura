@@ -66,6 +66,18 @@ fn set_tree_mode(root: &Path, dir_mode: u32, file_mode: u32) -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(unix))]
+fn set_tree_mode(root: &Path, _dir_mode: u32, _file_mode: u32) -> Result<()> {
+    if !root.exists() {
+        return Ok(());
+    }
+    let _ = fs::symlink_metadata(root).map_err(|source| KimuraError::Io {
+        context: format!("reading {}", root.display()),
+        source,
+    })?;
+    Ok(())
+}
+
 fn repo_control_plane_tasks_dir(repo_root: &Path) -> PathBuf {
     repo_root.join(".kimura").join("tasks")
 }
